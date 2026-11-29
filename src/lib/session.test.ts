@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { copy } from "./copy";
+import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
+import { changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1883,5 +1884,37 @@ describe("buildTierChecks", () => {
 
   it("an unconfirmed D is included", () => {
     expect(buildTierChecks([guess("u", "D"), ...roster.slice(1)], [M()]).map((c) => c.level)).toEqual(["D"]);
+  });
+});
+
+describe("changing a tier with matches planned ahead", () => {
+  const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), ...over });
+  const players = [P("u", "A", { tierUnconfirmed: true }), P("b1", "B"), P("b2", "B"), P("c", "C"), P("d", "B"), P("e", "B"), P("f", "B"), P("g", "B")];
+  const item = (t1: [string, string], t2: [string, string], over: Partial<QueueItem> = {}): QueueItem => ({ team1: t1, team2: t2, seed: 0, reasons: ["x"], balanceNote: "note", ...over });
+  const other = item(["d", "e"], ["f", "g"]);
+  const guessed = item(["u", "b1"], ["b2", "c"]);
+
+  it("keeping the guess re-plans from the first match the app picked with that player", () => {
+    const out = changeTier(players, [other, guessed, item(["d", "f"], ["e", "g"])], "u", "A");
+    expect(out.players.find((p) => p.id === "u")!.tierUnconfirmed).toBeUndefined();
+    expect(out.queue).toEqual([other]);
+  });
+
+  it("leaves a match the umpire set by hand", () => {
+    const hand = item(["u", "b1"], ["b2", "c"], { reasons: [copy.reason.setByUmpire], balanceNote: null });
+    expect(changeTier(players, [hand, other], "u", "C").queue).toEqual([hand, other]);
+  });
+
+  it("leaves the plan alone when nothing changes for matchmaking", () => {
+    expect(changeTier(players, [other, item(["b1", "b2"], ["c", "d"])], "b1", "B").queue).toHaveLength(2);
+  });
+
+  it("the re-picked match is split by the confirmed tier", () => {
+    const four = players.slice(0, 4);
+    const next = changeTier(four, [guessed], "u", "A");
+    const planned = planQueue({ players: next.players, matches: [], courts: [{ id: "1", name: "Court 1" }], requestedPairs: [], existing: next.queue, now: new Date(2026, 8, 30, 19, 0), enabled: true })[0];
+    expect(planned.balanceNote).not.toContain("?");
+    const side = (ids: string[]) => ids.reduce((n, id) => n + splitPoints(next.players.find((p) => p.id === id)!), 0);
+    expect(Math.abs(side(planned.team1) - side(planned.team2))).toBeLessThanOrEqual(1);
   });
 });

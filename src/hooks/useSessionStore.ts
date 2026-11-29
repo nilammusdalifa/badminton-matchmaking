@@ -51,7 +51,7 @@ import {
   scoreLabel,
   joinRotation,
   handPickWarnings,
-  setTier,
+  changeTier,
   tierLabel,
   buildTierChecks,
   pointsShare,
@@ -1292,7 +1292,7 @@ export function useSessionStore() {
   const setPlayerTier = useCallback(
     (id: string, level: SkillLevel) => {
       if (!isOwner) return;
-      setState((s) => ({ ...s, players: setTier(s.players, id, level) }));
+      setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, level) }));
       showToast(copy.toast.tierUpdated);
     },
     [isOwner, showToast],
@@ -1304,7 +1304,7 @@ export function useSessionStore() {
       if (!isOwner) return;
       setState((s) => {
         const p = s.players.find((x) => x.id === id);
-        return p ? { ...s, players: setTier(s.players, id, p.level) } : s;
+        return p ? { ...s, ...changeTier(s.players, s.queue, id, p.level) } : s;
       });
       showToast(copy.toast.tierKept);
     },
@@ -1354,20 +1354,23 @@ export function useSessionStore() {
         showToast(copy.toast.onRoster(trimmed));
         return false;
       }
-      setState((s) => ({
-        ...s,
+      setState((prev) => {
         // changing the tier here confirms it; saving other edits doesn't
-        players: (s.players.find((p) => p.id === id)?.level === level ? s.players : setTier(s.players, id, level)).map((p) => {
-          if (p.id !== id) return p;
-          const next: Player = { ...p, name: trimmed, level };
-          // an absent key, not `false` or `undefined`, for a player who isn't a host
-          if (isHost) next.isHost = true;
-          else delete next.isHost;
-          if (inRankings) delete next.inRankings;
-          else next.inRankings = false;
-          return next;
-        }),
-      }));
+        const tiered = prev.players.find((p) => p.id === id)?.level === level ? prev : { ...prev, ...changeTier(prev.players, prev.queue, id, level) };
+        return {
+          ...tiered,
+          players: tiered.players.map((p) => {
+            if (p.id !== id) return p;
+            const next: Player = { ...p, name: trimmed, level };
+            // an absent key, not `false` or `undefined`, for a player who isn't a host
+            if (isHost) next.isHost = true;
+            else delete next.isHost;
+            if (inRankings) delete next.inRankings;
+            else next.inRankings = false;
+            return next;
+          }),
+        };
+      });
       showToast(copy.toast.playerUpdated);
       return true;
     },

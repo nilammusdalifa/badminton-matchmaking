@@ -462,6 +462,19 @@ export function setTier(players: Player[], id: string, level: SkillLevel): Playe
   });
 }
 
+/** A tier change as the app applies it: sets (and so confirms) the tier and,
+ * when that changes how matchmaking counts the player, drops the planned matches
+ * from the first one the app picked with them, so it's picked again on the new
+ * tier rather than started split on the old guess. A match the umpire set by
+ * hand stays as set. */
+export function changeTier(players: Player[], queue: QueueItem[], id: string, level: SkillLevel): { players: Player[]; queue: QueueItem[] } {
+  const next = setTier(players, id, level);
+  const before = players.find((p) => p.id === id);
+  if (!before || tierLabel(before) === tierLabel(next.find((p) => p.id === id)!)) return { players: next, queue };
+  const from = queue.findIndex((item) => !item.reasons.includes(copy.reason.setByUmpire) && [...item.team1, ...item.team2].includes(id));
+  return { players: next, queue: from === -1 ? queue : queue.slice(0, from) };
+}
+
 function pairKey(aId: string, bId: string): string {
   return [aId, bId].sort().join("|");
 }
