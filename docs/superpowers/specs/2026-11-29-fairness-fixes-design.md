@@ -114,3 +114,15 @@ instead of roster order, so whoever was typed in first no longer always wins.
 - Unit tests for `handPickWarnings`, the credit on join, and the tie-break.
 - Rerun the matchmaking and rankings simulations, and the replay of `s1790691035421`:
   with the app's picks, no player should finish more than 1 game behind.
+
+## Changes during the build (agreed with the user, 2026-11-29)
+
+- **§3 tier step 0.05:** measured over 300 simulated nights, same-tier order is unchanged
+  (70–75%) and the whole order follows true skill better, but easy draws count for about
+  50% more (draw luck 0.20 → 0.29–0.33). The user kept 0.05; the rankings sim limits were
+  reset just past the new numbers.
+- **§4 tie-break dropped:** the four who come off a court share one "free since" time, so
+  ties happen after every match, not rarely. A hashed tie-break broke 11 simulation checks
+  (on 1 court, hard games almost stopped; small groups got fewer partners). Roster order stays.
+- **Late arrivals:** with matches locked and 4 arriving at 20:00, the worst of 60 nights
+  repeats one foursome once (93% new groups). That one floor is now 0.93, not 0.95.

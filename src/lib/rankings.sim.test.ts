@@ -18,7 +18,13 @@ import { buildStandings, makeBlankPlayer, pickBalancedFoursome, recomputePlayerS
  * Before the score (smoothed win rate → tougher matches → points share) these
  * read 69.9% / 0.234, 68.9% / 0.246 and 74.1% / 0.306; with it, 71.5% / 0.198,
  * 70.3% / 0.219 and 75.7% / 0.202. The floors and ceilings below sit just
- * past the new numbers, so the old rule fails every one of them. */
+ * past the new numbers, so the old rule fails every one of them.
+ *
+ * Tier step halved (0.1 → 0.05, 2026-11-29) so a wrong tier label moves a score
+ * half as much: within-tier 71.2% / 70.2% / 75.0% (unchanged), draw luck 0.288 /
+ * 0.310 / 0.326 (up from 0.198 / 0.219 / 0.202: easy draws count for more, the
+ * cost the organizer accepted), and the whole order follows true skill better
+ * (0.366 → 0.407, 0.366 → 0.409, 0.437 → 0.505). Limits reset just past these. */
 
 function rng(seed: number) {
   return () => {
@@ -133,9 +139,9 @@ describe("ranking quality on simulated nights", () => {
   const NIGHTS = 300;
   const cases: [string, number, number, number, number, number][] = [
     // label, players, courts, rounds, within-tier floor, draw-luck ceiling
-    ["12 players, 6 games each", 12, 3, 6, 0.71, 0.21],
-    ["16 players, 5 games each", 16, 4, 5, 0.7, 0.23],
-    ["16 players, 10 games each", 16, 4, 10, 0.75, 0.22],
+    ["12 players, 6 games each", 12, 3, 6, 0.71, 0.29],
+    ["16 players, 5 games each", 16, 4, 5, 0.7, 0.32],
+    ["16 players, 10 games each", 16, 4, 10, 0.74, 0.33],
   ];
   for (const [label, n, courts, rounds, floor, ceiling] of cases) {
     it(`${label}: ranks same-tier players well and doesn't reward easy draws`, () => {
@@ -148,7 +154,8 @@ describe("ranking quality on simulated nights", () => {
 
 describe("ranking quality with a fourth tier", () => {
   // Same skills, tiers set in 3 or 4 groups. Draw luck (3 -> 4 tiers): 0.169 -> 0.084,
-  // 0.142 -> 0.049, 0.090 -> 0.039. How closely the whole order follows true skill drops
+  // 0.142 -> 0.049, 0.090 -> 0.039 (with the tier step at 0.05: 0.261 -> 0.201,
+  // 0.215 -> 0.140, 0.211 -> 0.160). How closely the whole order follows true skill drops
   // (0.380 -> 0.290, 0.360 -> 0.296, 0.369 -> 0.287), and does so under the old win-rate
   // rule too (0.382 -> 0.313 ...): closer matches say less about who is strongest, so the
   // order leans more on who played above their tier. Asserted: draw luck falls, and the

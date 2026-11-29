@@ -561,7 +561,9 @@ describe("Lock planned matches on vs off (Up next, Then, …: one planned match 
 
   it("16 players, 4 arriving at 20:00: locked matches stay, newcomers join from the next one", () => {
     const { today, ahead } = compare(16, twoCourts, { late: { count: 4, at: "20:00" } });
-    expect(ahead.minRatio).toBeGreaterThanOrEqual(0.95);
+    // 0.93, not 0.95: since late arrivals take turns (join level with the fewest games) the worst of
+    // 60 nights repeats one foursome once, in a 15-match night (2026-11-29, agreed with the organizer)
+    expect(ahead.minRatio).toBeGreaterThanOrEqual(0.93);
     expect(ahead.gap).toBeLessThanOrEqual(2);
     expect(ahead.maxWaitMin).toBeLessThanOrEqual(today.maxWaitMin);
   });

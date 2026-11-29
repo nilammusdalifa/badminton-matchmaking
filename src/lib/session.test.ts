@@ -270,19 +270,21 @@ describe("ranking score", () => {
     expect(gameValue(29, 30)).toBeLessThan(0.25);
   });
 
-  it("expects ½ of even teams, 0.1 more per tier point stronger, within 0.2–0.8", () => {
+  it("expects ½ of even teams, 0.05 more per tier point stronger, within 0.2–0.8", () => {
     expect(expectedValue(4, 4)).toBe(0.5);
-    expect(expectedValue(5, 4)).toBeCloseTo(0.6);
-    expect(expectedValue(3, 4)).toBeCloseTo(0.4);
-    expect(expectedValue(6, 2)).toBe(0.8); // A+A vs C+C
-    expect(expectedValue(2, 6)).toBe(0.2);
+    expect(expectedValue(5, 4)).toBeCloseTo(0.55);
+    expect(expectedValue(3, 4)).toBeCloseTo(0.45);
+    expect(expectedValue(6, 2)).toBeCloseTo(0.7); // A+A vs C+C
+    expect(expectedValue(2, 6)).toBeCloseTo(0.3);
+    expect(expectedValue(6, 0)).toBeCloseTo(0.8); // A+A vs D+D, at the cap
+    expect(expectedValue(0, 6)).toBeCloseTo(0.2);
   });
 
   it("adds up each game's value minus what the pairs' tiers expected", () => {
     const roster = [tiered("Ana", "A"), tiered("Bo", "B"), tiered("Cy", "B"), tiered("Di", "B")];
-    // A+B (5) beats B+B (4) 21–15: worth 0.5 + 0.5·21/36, expected 0.6
+    // A+B (5) beats B+B (4) 21–15: worth 0.5 + 0.5·21/36, expected 0.55
     const s = recomputePlayerStats(roster, [completed("m1", ["ana", "bo"], ["cy", "di"], 21, 15)]);
-    expect(perfOf(s, "Ana")).toBeCloseTo(0.5 + (0.5 * 21) / 36 - 0.6);
+    expect(perfOf(s, "Ana")).toBeCloseTo(0.5 + (0.5 * 21) / 36 - 0.55);
     expect(perfOf(s, "Bo")).toBeCloseTo(perfOf(s, "Ana"));
     expect(perfOf(s, "Cy")).toBeCloseTo(-perfOf(s, "Ana"));
   });
@@ -292,8 +294,8 @@ describe("ranking score", () => {
     const m = [completed("m1", ["ana", "bo"], ["cy", "di"], 21, 15)];
     const before = recomputePlayerStats(even, m);
     const after = recomputePlayerStats([tiered("Ana", "A"), ...even.slice(1)], m);
-    expect(perfOf(after, "Ana")).toBeCloseTo(perfOf(before, "Ana") - 0.1);
-    expect(perfOf(after, "Cy")).toBeCloseTo(perfOf(before, "Cy") + 0.1);
+    expect(perfOf(after, "Ana")).toBeCloseTo(perfOf(before, "Ana") - 0.05);
+    expect(perfOf(after, "Cy")).toBeCloseTo(perfOf(before, "Cy") + 0.05);
   });
 
   it("a player no longer on the roster counts as tier B, and doesn't break anything", () => {
@@ -1483,11 +1485,11 @@ describe("tier D", () => {
 
   it("the ranking score and opponent strength count D as 0", () => {
     const roster = [T("ana", "A"), T("dita", "D"), T("cy", "C"), T("cuk", "C")];
-    // A+D (3) beats C+C (2) 21–15: expected 0.6 of them, worth 0.5 + 0.5·21/36
+    // A+D (3) beats C+C (2) 21–15: expected 0.55 of them, worth 0.5 + 0.5·21/36
     const s = recomputePlayerStats(roster, [completed("m1", ["ana", "dita"], ["cy", "cuk"], 21, 15)]);
     const dita = s.find((p) => p.id === "dita")!;
     expect(dita.perf).toBeCloseTo(gameValue(21, 15) - expectedValue(3, 2));
-    expect(expectedValue(3, 2)).toBeCloseTo(0.6);
+    expect(expectedValue(3, 2)).toBeCloseTo(0.55);
     expect(dita.oppEdge).toBe(-1);
   });
 

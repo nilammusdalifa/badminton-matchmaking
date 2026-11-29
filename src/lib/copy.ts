@@ -276,7 +276,7 @@ export const copy = {
       expected: "Against what was expected.",
       expectedViewer: "Two even teams are expected ½ each; the stronger team is expected more and the weaker less. Beating a stronger team counts for more, and an easy draw for less.",
       expectedUmpire:
-        "Two even teams are expected ½ each. Each tier point your pair has over the other (A=3, B=2, C=1, D=0) adds 0.1 to what's expected of you, and each point less takes 0.1 off. Beating a stronger pair counts for more, and an easy draw for less.",
+        "Two even teams are expected ½ each. Each tier point your pair has over the other (A=3, B=2, C=1, D=0) adds 0.05 to what's expected of you, and each point less takes 0.05 off. Beating a stronger pair counts for more, and an easy draw for less.",
       fifty: "A score of 50 is exactly as expected.",
       fiftyBody:
         "Every 0.01 your matches beat expectations by, on average, adds a point; falling short takes one off. Everyone starts with 2 matches exactly as expected, so one lucky match doesn't put you on top. Same score? Better win rate, then more matches.",

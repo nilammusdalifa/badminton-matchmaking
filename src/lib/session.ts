@@ -1257,7 +1257,7 @@ const MIN_PAIR_GAMES = 2;
  * points won. Any win is worth more than 0.75 and any loss less than 0.25. */
 const RESULT_WEIGHT = 0.5;
 /** Each tier point a pair has over the other moves what's expected of it by this. */
-const TIER_STEP = 0.1;
+const TIER_STEP = 0.05;
 const EXPECT_MIN = 0.2;
 const EXPECT_MAX = 0.8;
 /** Everyone starts with this many "as expected" games, so a lucky first game
@@ -1274,7 +1274,7 @@ export function gameValue(own: number, opp: number): number {
 }
 
 /** What a pair is expected to be worth in a game, from the tier points
- * (A=3, B=2, C=1, D=0) of both pairs: ½ when they're level, 0.1 more per point
+ * (A=3, B=2, C=1, D=0) of both pairs: ½ when they're level, 0.05 more per point
  * stronger, never past 0.2–0.8. Partners share it: tiers can't tell who carried. */
 export function expectedValue(ownTierPoints: number, oppTierPoints: number): number {
   return Math.min(EXPECT_MAX, Math.max(EXPECT_MIN, 0.5 + TIER_STEP * (ownTierPoints - oppTierPoints)));
