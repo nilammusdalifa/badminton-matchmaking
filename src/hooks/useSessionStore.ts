@@ -2210,7 +2210,9 @@ export function useSessionStore() {
   const editWarnings = useMemo<string[]>(() => {
     if (!state.editCourtId && state.editQueueIndex === null) return [];
     const chosen: HandPick = { t1: [state.editT1A, state.editT1B], t2: [state.editT2A, state.editT2B] };
-    return handPickWarnings(livePlayers, state.matches, chosen, state.editBaseline).map((w) =>
+    // a planned match after the first starts once another has, which breaks every streak
+    const afterOtherPlanned = state.editQueueIndex !== null && state.editQueueIndex > 0;
+    return handPickWarnings(livePlayers, state.matches, chosen, state.editBaseline, { afterOtherPlanned }).map((w) =>
       w.kind === "waited" ? copy.editMatch.warnWaited(w.people, w.more) : w.kind === "inARow" ? copy.editMatch.warnInARow(w.names) : copy.editMatch.warnUneven(w.chosen, w.even),
     );
   }, [state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, state.editBaseline, livePlayers, state.matches]);

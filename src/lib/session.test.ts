@@ -1709,6 +1709,12 @@ describe("handPickWarnings", () => {
     expect(handPickWarnings(players, [], pick(["a", "c"], ["b", "r"]), pick(["a", "b"], ["c", "r"]))).toEqual([]);
   });
 
+  it("no 3-in-a-row warning on a planned match that starts after another one", () => {
+    // an earlier planned match starts first and breaks everyone's streak, so nobody can reach 3
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("r", "B", { consecutiveGames: 2 }), P("x", "B")];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "r"]), pick(["a", "b"], ["c", "x"]), { afterOtherPlanned: true })).toEqual([]);
+  });
+
   it("uneven split of the same four", () => {
     const players = [P("a", "A"), P("b", "B"), P("c", "B"), P("d", "C")];
     expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "d"]), pick(["a", "d"], ["b", "c"]))).toEqual([{ kind: "uneven", chosen: [5, 3], even: [4, 4] }]);
@@ -1781,6 +1787,14 @@ describe("joinRotation", () => {
     const regular = P("a", { games: 3 });
     expect(priorityScore(credited)).toBe(priorityScore(regular));
     expect(rotationGames(credited)).toBe(3);
+  });
+
+  it("joining starts the wait count at 0, so a rest doesn't keep a place ahead of people who stayed", () => {
+    const roster = ["a", "b", "c", "d"].map((id) => P(id, { skipped: 1 }));
+    const rested = P("e", { status: "paused", skipped: 2 });
+    const out = joinRotation([...roster, rested], [], ["e"], NOW);
+    expect(out.find((p) => p.id === "e")!.skipped).toBe(0);
+    expect(out.filter((p) => p.id !== "e").map((p) => p.skipped)).toEqual([1, 1, 1, 1]);
   });
 
   it("resetPlayersForNewSession clears the credit", () => {

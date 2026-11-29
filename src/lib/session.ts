@@ -410,8 +410,9 @@ export function markReady(p: Player, now: number): Player {
  * added as ready). Someone behind everyone already in it (ready, not a host,
  * not joining now) is credited up to the fewest anyone there has, counting
  * completed matches plus credit, so they join the line and take turns instead
- * of playing every other match to catch up. Credit is never lowered; hosts
- * get none; at the start of a night there is nobody to be behind. */
+ * of playing every other match to catch up. Their wait count starts at 0, so a
+ * rest doesn't keep a place ahead of the people who stayed. Credit is never
+ * lowered; hosts get none; at the start of a night there is nobody to be behind. */
 export function joinRotation(players: Player[], matches: Match[], ids: readonly string[], now: number): Player[] {
   const played = new Map<string, number>();
   for (const m of matches) if (m.status === "completed") for (const id of [...m.t1, ...m.t2]) played.set(id, (played.get(id) ?? 0) + 1);
@@ -420,7 +421,7 @@ export function joinRotation(players: Player[], matches: Match[], ids: readonly 
   const target = here.length > 0 ? Math.min(...here.map(total)) : null;
   return players.map((p) => {
     if (!ids.includes(p.id)) return p;
-    const ready = markReady(p, now);
+    const ready = { ...markReady(p, now), skipped: 0 };
     if (target === null || p.isHost || total(p) >= target) return ready;
     return { ...ready, creditGames: (p.creditGames ?? 0) + target - total(p) };
   });
@@ -598,8 +599,16 @@ export function bestSplitGap(four: Player[]): number {
  * - inARow: picked players at the back-to-back limit whom the app didn't pick.
  * - uneven: a split further apart on tiers than the app's split of the same
  *   four, or than the best split of a different four.
- * Nothing when the four aren't four different players, or match the baseline. */
-export function handPickWarnings(players: Player[], matches: Match[], chosen: HandPick, baseline: HandPick | null): HandPickWarning[] {
+ * Nothing when the four aren't four different players, or match the baseline.
+ * `afterOtherPlanned`: a planned match with another planned before it, which
+ * starts first and breaks everyone's streak, so nobody can reach 3 in a row. */
+export function handPickWarnings(
+  players: Player[],
+  matches: Match[],
+  chosen: HandPick,
+  baseline: HandPick | null,
+  opts: { afterOtherPlanned?: boolean } = {},
+): HandPickWarning[] {
   const four = [...chosen.t1, ...chosen.t2];
   if (four.some((id) => !id) || new Set(four).size < 4) return [];
   if (baseline && matchupKey(chosen.t1, chosen.t2) === matchupKey(baseline.t1, baseline.t2)) return [];
@@ -616,7 +625,7 @@ export function handPickWarnings(players: Player[], matches: Match[], chosen: Ha
 
   const streak = four.flatMap((id) => {
     const p = byId.get(id);
-    return p && p.consecutiveGames >= MAX_CONSECUTIVE && !base4?.includes(id) ? [p.name] : [];
+    return p && !opts.afterOtherPlanned && p.consecutiveGames >= MAX_CONSECUTIVE && !base4?.includes(id) ? [p.name] : [];
   });
   if (streak.length > 0) out.push({ kind: "inARow", names: streak });
 

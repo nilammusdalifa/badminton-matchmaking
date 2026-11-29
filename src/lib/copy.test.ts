@@ -99,3 +99,9 @@ describe("edit sheet warnings", () => {
     expect(e.warnTitle).toBe("Less fair than the app's pick");
   });
 });
+
+describe("queue reasons", () => {
+  it("the 'fair' reason doesn't claim others played fewer (credited late arrivals have played fewer themselves)", () => {
+    expect(copy.session.why.fair).toBe("Others are due first");
+  });
+});

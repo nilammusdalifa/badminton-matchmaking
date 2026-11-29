@@ -128,7 +128,7 @@ export const copy = {
       relief: "A hard match is planned",
       manual: "The umpire set the next match",
       mix: "Mixing groups · avoids a repeat",
-      fair: "Others have played fewer matches",
+      fair: "Others are due first",
       balance: "Balancing teams",
       courtMix: "Next match mixes in players coming off court",
     },
