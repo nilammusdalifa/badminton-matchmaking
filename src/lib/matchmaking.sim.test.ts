@@ -3,7 +3,7 @@ import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower } from "./hardGames";
 import { queueReasons } from "./queueReasons";
-import { applyAfterMatch, applyMatchStart, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
+import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -925,5 +925,36 @@ describe("sim report", () => {
       lines.push(`| ${label} | ${r.gap} | ${r.inARow} | ${r.maxWaitMin} | ${r.partners.toFixed(2)} | ${pct(r.minRatio)} | ${pct(r.minMatchupRatio)} | ${pct(r.skipShare)} | ${r.unexplained} |`);
     }
     console.log(lines.join("\n"));
+  });
+});
+
+describe("unconfirmed newcomers", () => {
+  const TIERS: SkillLevel[] = ["A", "B", "C", "D"];
+  /** The first match a newcomer listed A (really a D) is put in, per roster: how far apart the two
+   * teams really are in tier points, and the closest any split of those four could have got. */
+  function firstMatches(unconfirmed: boolean) {
+    const random = rng(777);
+    return Array.from({ length: 200 }, () => {
+      const roster = Array.from({ length: 11 }, (_, i) => makeBlankPlayer("p" + i, "P" + i, TIERS[Math.floor(random() * 4)], "ready"));
+      const newcomer: Player = { ...makeBlankPlayer("new", "New", "A", "ready"), skipped: 3, ...(unconfirmed ? { tierUnconfirmed: true as const } : {}) };
+      const sug = buildSuggestion([...roster, newcomer], [], [], [], 0)!;
+      const truth = (p: Player) => (p.id === "new" ? 0 : tierPointsOf(p.level));
+      const side = (team: Player[]) => team.reduce((n, p) => n + truth(p), 0);
+      expect(sug.four.map((p) => p.id)).toContain("new");
+      const [a, b, c, d] = sug.four.map(truth);
+      return { gap: Math.abs(side(sug.team1) - side(sug.team2)), best: Math.min(Math.abs(a + b - c - d), Math.abs(a + c - b - d), Math.abs(a + d - b - c)) };
+    });
+  }
+
+  it("a claimed A who plays like a D gets a first match within 2 tier points whenever any split could", () => {
+    const guessed = firstMatches(true);
+    const trusted = firstMatches(false);
+    // a foursome such as A + D + D with the newcomer can't be split closer than 3 by anyone;
+    // the app doesn't make someone wait longer to avoid it (agreed with the organizer, 2026-11-29)
+    for (const m of guessed) expect(m.gap).toBeLessThanOrEqual(Math.max(2, m.best));
+    expect(guessed.filter((m) => m.best > 2).length).toBeLessThanOrEqual(2); // 1 of 200
+    expect(guessed.filter((m) => m.gap > 2).length).toBeLessThanOrEqual(2);
+    // taking the guess at face value leaves almost every one of them 3 or more apart
+    expect(trusted.filter((m) => m.gap >= 3).length).toBeGreaterThanOrEqual(180);
   });
 });
