@@ -45,6 +45,7 @@ function props(overrides: Record<string, unknown> = {}) {
     scheduleOver: false,
     scheduleEndLabel: "",
     playerOptions: [],
+    tierChecks: [],
     rankings: [],
     ...overrides,
   } as unknown as React.ComponentProps<typeof SessionTab>;
@@ -177,5 +178,13 @@ describe("SessionTab queue row text", () => {
     const rows = lines(html(<SessionTab {...props({ waitingVM })} />));
     expect(rows[5].line2).toContain("Sat out 1 · Played 2 · 3 in a row");
     expect(rows[5].line1).not.toContain("in a row");
+  });
+});
+
+describe("new players' tier card", () => {
+  const checks = [{ id: "u", name: "Dadang", level: "A" as const, tierText: "A?", matches: [], onKeep: () => {}, onSetLevel: () => {} }];
+  it("shows to the umpire and never to a watcher", () => {
+    expect(renderText(<SessionTab {...props({ tierChecks: checks })} />)).toContain(copy.tierCheck.title);
+    expect(renderText(<SessionTab {...props({ tierChecks: checks })} readOnly />)).not.toContain(copy.tierCheck.title);
   });
 });

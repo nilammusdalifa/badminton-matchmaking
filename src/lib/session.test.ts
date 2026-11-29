@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1842,5 +1842,46 @@ describe("confirming a tier", () => {
   it("balance notes show a guessed tier", () => {
     const players = [guess("u", "A"), P("b1", "B"), P("b2", "B"), P("c", "C")];
     expect(buildSuggestion(players, [], [], [], 0)!.balanceNote).toContain("A?");
+  });
+});
+
+describe("buildTierChecks", () => {
+  const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), ...over });
+  const guess = (id: string, level: SkillLevel) => P(id, level, { tierUnconfirmed: true });
+  const roster = [guess("u", "A"), P("b", "B"), P("c", "B"), P("d", "B")];
+  const M = (over: Partial<Match> = {}): Match => ({ ...completed("m1", ["u", "b"], ["c", "d"], 12, 21), ...over });
+
+  it("lists an unconfirmed player after their first completed match", () => {
+    expect(buildTierChecks(roster, [M()])).toEqual([
+      { id: "u", name: "U", level: "A", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", verdict: "below" }] },
+    ]);
+  });
+
+  it("reads the score from the player's own side", () => {
+    expect(buildTierChecks(roster, [M({ t1: ["c", "d"], t2: ["u", "b"], s1: 5, s2: 21 })])[0].matches[0]).toMatchObject({ own: 21, opp: 5, verdict: "above" });
+  });
+
+  it("a close match, won or lost, is about as predicted", () => {
+    expect(buildTierChecks(roster, [M({ s1: 21, s2: 19 })])[0].matches[0].verdict).toBe("about");
+    expect(buildTierChecks(roster, [M({ s1: 19, s2: 21 })])[0].matches[0].verdict).toBe("about");
+  });
+
+  it("in-progress and cancelled matches don't count", () => {
+    expect(buildTierChecks(roster, [M({ status: "in_progress" })])).toEqual([]);
+    expect(buildTierChecks(roster, [])).toEqual([]);
+  });
+
+  it("confirmed players never appear", () => {
+    expect(buildTierChecks(roster.map((p) => ({ ...p, tierUnconfirmed: undefined })), [M()])).toEqual([]);
+  });
+
+  it("verdicts on winner-only and none", () => {
+    expect(buildTierChecks(roster, [M({ s1: 0, s2: 1, resultMode: "winner" })])[0].matches[0].verdict).toBe("below");
+    expect(buildTierChecks(roster, [M({ s1: 0, s2: 0, resultMode: "none" })])[0].matches[0].verdict).toBeNull();
+    expect(buildTierChecks(roster, [M({ counted: false })])[0].matches[0].verdict).toBeNull();
+  });
+
+  it("an unconfirmed D is included", () => {
+    expect(buildTierChecks([guess("u", "D"), ...roster.slice(1)], [M()]).map((c) => c.level)).toEqual(["D"]);
   });
 });

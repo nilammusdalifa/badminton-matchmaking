@@ -1,4 +1,12 @@
-import type { PauseReason, ResultMode, SkillLevel } from "./types";
+import type { PauseReason, ResultMode, SkillLevel, TierCheck } from "./types";
+
+/** A new player's tier awaiting the umpire, with the actions on it. */
+export type TierCheckEntry = TierCheck & {
+  /** The tier as shown, "A?". */
+  tierText: string;
+  onKeep: () => void;
+  onSetLevel: (level: SkillLevel) => void;
+};
 
 export interface WaitingEntry {
   id: string;

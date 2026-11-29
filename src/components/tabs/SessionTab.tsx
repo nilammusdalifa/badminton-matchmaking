@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CourtCard } from "../CourtCard";
+import { TierCheckCard } from "../TierCheckCard";
 import { WinMark } from "../WinMark";
 import { copy } from "../../lib/copy";
 import { avatarStyle } from "../../lib/playerColor";
@@ -43,6 +44,7 @@ export function SessionTab({
   scheduleOver,
   scheduleEndLabel,
   playerOptions,
+  tierChecks,
   hideTier,
   readOnly,
   onSeeAllMatches,
@@ -286,6 +288,8 @@ export function SessionTab({
             </div>
           </div>
         ))}
+
+      {!readOnly && <TierCheckCard checks={tierChecks} />}
 
       <div className={styles.panel}>
         <div className={styles.panelTitle}>{copy.session.queueTitle(waitingCount)}</div>

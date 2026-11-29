@@ -1,0 +1,46 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 10px;
+  background: var(--sm-accent-2-soft);
+  border-radius: var(--radius-md);
+}
+.title { font-weight: 800; font-size: 15px; }
+.hint { font-size: 14px; color: var(--sm-text-3); margin-top: -6px; }
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sm-border-soft);
+}
+.name { font-weight: 700; font-size: 15px; }
+.level { font-weight: 600; font-size: 14px; color: var(--sm-text-3); }
+.match {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+.verdict { color: var(--color-accent-2-300); }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.keep {
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sm-accent-border);
+  background: var(--sm-accent-soft);
+  color: var(--sm-accent-hover);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-body), sans-serif;
+  cursor: pointer;
+}

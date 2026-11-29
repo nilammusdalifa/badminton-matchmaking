@@ -392,6 +392,16 @@ export const copy = {
     next: "Continue",
     consequence: (archived: number) => `Starts fresh: ${matchCount(archived)} from the last session archived. Players and courts were cleared.`,
   },
+  tierCheck: {
+    title: "Check new players' tiers",
+    hint: "First match done. Keep the tier or change it.",
+    keep: (tier: string) => `Keep ${tier}`,
+    verdict: { below: "Below what this tier predicts", about: "About what this tier predicts", above: "Above what this tier predicts" },
+    match: (partner: string, o1: string, o2: string, result: string) => `With ${partner} vs ${o1} & ${o2} \u00b7 ${result}`,
+    won: "Won",
+    lost: "Lost",
+    tied: "Tied",
+  },
   editMatch: {
     close: "Close",
     hint: "Pick the four players.",

@@ -203,6 +203,24 @@ export interface SessionHistoryEntry {
   topRankings: { rank: number; name: string; wins: number; losses: number }[];
 }
 
+/** A new player whose tier the umpire still has to keep or change, with the
+ * matches they have finished (see `buildTierChecks`). */
+export interface TierCheck {
+  id: string;
+  name: string;
+  level: SkillLevel;
+  matches: {
+    partner: string;
+    opponents: [string, string];
+    /** Their pair's points, then the other pair's. */
+    own: number;
+    opp: number;
+    resultMode: ResultMode;
+    /** How the result compares with what the listed tiers predicted; null when it doesn't count. */
+    verdict: "below" | "about" | "above" | null;
+  }[];
+}
+
 /** A match as two teams of player ids — what the edit sheet holds. */
 export interface HandPick {
   t1: [string, string];

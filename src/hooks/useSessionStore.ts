@@ -53,6 +53,7 @@ import {
   handPickWarnings,
   setTier,
   tierLabel,
+  buildTierChecks,
   pointsShare,
   readyPool as readyPoolFn,
   recomputePlayerStats,
@@ -84,6 +85,7 @@ import type {
   SessionHealth,
   ShareRankingEntry,
   WaitingEntry,
+  TierCheckEntry,
 } from "../types.viewmodel";
 
 /** The live session as it was when New Session emptied everything, kept so
@@ -1296,6 +1298,32 @@ export function useSessionStore() {
     [isOwner, showToast],
   );
 
+  // Keeping a guessed tier is setting the same one: it only confirms it.
+  const confirmTier = useCallback(
+    (id: string) => {
+      if (!isOwner) return;
+      setState((s) => {
+        const p = s.players.find((x) => x.id === id);
+        return p ? { ...s, players: setTier(s.players, id, p.level) } : s;
+      });
+      showToast(copy.toast.tierKept);
+    },
+    [isOwner, showToast],
+  );
+  // Tiers are the organizer's to change, so only their device asks.
+  const tierChecksVM = useMemo<TierCheckEntry[]>(
+    () =>
+      isOwner
+        ? buildTierChecks(state.players, state.matches).map((c) => ({
+            ...c,
+            tierText: tierLabel({ level: c.level, tierUnconfirmed: true }),
+            onKeep: () => confirmTier(c.id),
+            onSetLevel: (level: SkillLevel) => setPlayerTier(c.id, level),
+          }))
+        : [],
+    [isOwner, state.players, state.matches, confirmTier, setPlayerTier],
+  );
+
   // In or out of the rankings: for hosts and guests who play but shouldn't
   // compete for a place. Their matches still count for everyone else's partners
   // and opponents; nobody else's record changes.
@@ -2375,6 +2403,7 @@ export function useSessionStore() {
     tabs: { active: state.activeTab, setActiveTab },
 
     session: {
+      tierChecks: tierChecksVM,
       playersCount: state.players.length,
       courtsCount: state.courts.length,
       playingCount,

@@ -1,5 +1,5 @@
 import type { GamesPlayedRow, GamesPlayedVM } from "../types.viewmodel";
-import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion } from "../types";
+import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, TierCheck } from "../types";
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
@@ -1317,6 +1317,49 @@ export function gameValue(own: number, opp: number): number {
  * stronger, never past 0.2–0.8. Partners share it: tiers can't tell who carried. */
 export function expectedValue(ownTierPoints: number, oppTierPoints: number): number {
   return Math.min(EXPECT_MAX, Math.max(EXPECT_MIN, 0.5 + TIER_STEP * (ownTierPoints - oppTierPoints)));
+}
+
+/** How far from what the listed tiers predicted (see `gameValue` and
+ * `expectedValue`) a match must be to be marked below or above. Half of a game's
+ * value is the result itself, so a smaller step would mark every close loss. */
+const TIER_CHECK_MARGIN = 0.35;
+
+/** Every player whose tier is still a guess and who has finished a match, in
+ * roster order, with those matches in play order. The verdict is a fact about the
+ * match against the listed tiers, never a guess at their real tier; it's null
+ * when the result isn't recorded or doesn't count. */
+export function buildTierChecks(players: Player[], matches: Match[]): TierCheck[] {
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
+  const listed = new Map(players.map((p) => [p.id, tierPointsOf(p.level)] as const));
+  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + (listed.get(id) ?? tierPointsOf(undefined)), 0);
+  return players.flatMap((p) => {
+    if (!p.tierUnconfirmed) return [];
+    const played = matches.filter((m) => m.status === "completed" && (m.t1.includes(p.id) || m.t2.includes(p.id)));
+    if (played.length === 0) return [];
+    return [
+      {
+        id: p.id,
+        name: p.name,
+        level: p.level,
+        matches: played.map((m) => {
+          const onT1 = m.t1.includes(p.id);
+          const [mine, theirs] = onT1 ? [m.t1, m.t2] : [m.t2, m.t1];
+          const [own, opp] = onT1 ? [m.s1, m.s2] : [m.s2, m.s1];
+          const resultMode = m.resultMode ?? "score";
+          const off = gameValue(own, opp) - expectedValue(points(mine), points(theirs));
+          const judged = m.counted !== false && resultMode !== "none";
+          return {
+            partner: nameOf(mine.find((id) => id !== p.id)!),
+            opponents: [nameOf(theirs[0]), nameOf(theirs[1])] as [string, string],
+            own,
+            opp,
+            resultMode,
+            verdict: !judged ? null : off <= -TIER_CHECK_MARGIN ? ("below" as const) : off >= TIER_CHECK_MARGIN ? ("above" as const) : ("about" as const),
+          };
+        }),
+      },
+    ];
+  });
 }
 
 /** Every stat on Rankings (games/wins/losses/point diff/trend/favorite
