@@ -447,6 +447,21 @@ export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed">): numbe
   return p.tierUnconfirmed ? points / 2 : points;
 }
 
+/** A tier as the umpire reads it: "A?" while it's still a guess. */
+export function tierLabel(p: Pick<Player, "level" | "tierUnconfirmed">): string {
+  return p.tierUnconfirmed ? p.level + "?" : p.level;
+}
+
+/** Sets a player's tier and so confirms it, even when it's the same tier. */
+export function setTier(players: Player[], id: string, level: SkillLevel): Player[] {
+  return players.map((p) => {
+    if (p.id !== id) return p;
+    const next: Player = { ...p, level };
+    delete next.tierUnconfirmed;
+    return next;
+  });
+}
+
 function pairKey(aId: string, bId: string): string {
   return [aId, bId].sort().join("|");
 }
@@ -912,7 +927,7 @@ export function buildSuggestion(
       // Requested partners stay fixed; Shuffle steps through who fills the
       // other side — otherwise Shuffle would silently do nothing while a request is pending.
       const fillers = pickFillers([a, b], rest, mustPlayers(pool, options.extraReady ?? 0), seed);
-      const tiers = (team: [Player, Player]) => team.map((p) => p.level).join("+");
+      const tiers = (team: [Player, Player]) => team.map(tierLabel).join("+");
       return {
         team1: [a, b],
         team2: fillers,
@@ -978,7 +993,7 @@ export function buildSuggestion(
   if (everyonePlayed && familiarity === 0) reasons.push(copy.reason.newGroup);
   const streak = four.find((p) => p.consecutiveGames >= 2);
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
-  const levels = (team: [Player, Player]) => team.map((p) => p.level).join("+");
+  const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
   const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2));
   // `hard` is the all-A/B game, `noD` the D-free one for a C who carried a D; each only when true
   return { team1: split.team1, team2: split.team2, four, reasons, balanceNote, ...(reliefKind === "upper" ? { hard: true } : {}), ...(reliefKind === "mid" ? { noD: true } : {}) };

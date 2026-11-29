@@ -99,7 +99,7 @@ export function ManageTab({
                 <div className={styles.rosterMain}>
                   <div className={styles.rosterInfo}>
                     <div className={styles.rosterName}>
-                      {p.name} <span className={styles.rosterLevel}>{copy.manage.tierWord(p.level)}</span>
+                      {p.name} <span className={styles.rosterLevel}>{copy.manage.tierWord(p.tierText)}</span>
                     </div>
                     <div className={`${styles.rosterStatus} ${styles[p.statusTone]}`}>{p.statusLabel} · {p.gamesLabel}</div>
                   </div>

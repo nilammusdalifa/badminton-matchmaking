@@ -11,6 +11,7 @@ function manageProps(overrides: Partial<SessionStore["manage"]> = {}): SessionSt
     id: String(i + 1),
     name: `Player ${i + 1}`,
     level: "B",
+    tierText: "B",
     isHost: false,
     inRankings: true,
     statusTone: "default",

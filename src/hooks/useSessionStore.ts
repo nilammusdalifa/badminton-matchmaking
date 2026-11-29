@@ -51,6 +51,8 @@ import {
   scoreLabel,
   joinRotation,
   handPickWarnings,
+  setTier,
+  tierLabel,
   pointsShare,
   readyPool as readyPoolFn,
   recomputePlayerStats,
@@ -1247,7 +1249,8 @@ export function useSessionStore() {
         return;
       }
       const now = Date.now();
-      const blank = makeBlankPlayer("p" + now, name, state.newPlayerLevel, status === "ready" ? "expected" : status);
+      // a new player's tier is a guess until the umpire keeps or changes it
+      const blank = { ...makeBlankPlayer("p" + now, name, state.newPlayerLevel, status === "ready" ? "expected" : status), tierUnconfirmed: true as const };
       setState((s) => {
         const players = [...s.players, blank];
         return { ...s, players: status === "ready" ? joinRotation(players, s.matches, [blank.id], now) : players, newPlayerName: "" };
@@ -1275,7 +1278,7 @@ export function useSessionStore() {
       }
       const now = Date.now();
       setState((s) => {
-        const newPlayers = toAdd.map((name, i) => makeBlankPlayer("p" + now + "_" + i, name, s.newPlayerLevel, status === "ready" ? "expected" : status));
+        const newPlayers = toAdd.map((name, i) => ({ ...makeBlankPlayer("p" + now + "_" + i, name, s.newPlayerLevel, status === "ready" ? "expected" : status), tierUnconfirmed: true as const }));
         const players = [...s.players, ...newPlayers];
         return { ...s, players: status === "ready" ? joinRotation(players, s.matches, newPlayers.map((p) => p.id), now) : players, newPlayerName: "" };
       });
@@ -1287,7 +1290,7 @@ export function useSessionStore() {
   const setPlayerTier = useCallback(
     (id: string, level: SkillLevel) => {
       if (!isOwner) return;
-      setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, level } : p)) }));
+      setState((s) => ({ ...s, players: setTier(s.players, id, level) }));
       showToast(copy.toast.tierUpdated);
     },
     [isOwner, showToast],
@@ -1325,7 +1328,8 @@ export function useSessionStore() {
       }
       setState((s) => ({
         ...s,
-        players: s.players.map((p) => {
+        // changing the tier here confirms it; saving other edits doesn't
+        players: (s.players.find((p) => p.id === id)?.level === level ? s.players : setTier(s.players, id, level)).map((p) => {
           if (p.id !== id) return p;
           const next: Player = { ...p, name: trimmed, level };
           // an absent key, not `false` or `undefined`, for a player who isn't a host
@@ -1822,6 +1826,7 @@ export function useSessionStore() {
       onToggleCounted: isOwner ? () => setPlayerCounted(p.id, p.inRankings === false) : null,
       name: p.name,
       level: p.level,
+      tierText: tierLabel(p),
       initials: initialsFor(p.name),
       played: p.rankGames,
       mostGames: standings.maxGames,
@@ -2069,6 +2074,7 @@ export function useSessionStore() {
           id: p.id,
           name: p.name,
           level: p.level,
+          tierText: tierLabel(p),
           statusLabel,
           statusTone,
           actions,
@@ -2105,7 +2111,7 @@ export function useSessionStore() {
     return orderedReady.map((p) => ({
         id: p.id,
         name: p.name,
-        level: p.level,
+        level: tierLabel(p),
         initials: initialsFor(p.name),
         skipped: p.skipped,
         games: p.games,
@@ -2539,7 +2545,7 @@ export function useSessionStore() {
       onScheduleChange: onSetupScheduleChange,
       reviewName: state.setupName.trim() || state.sessionName,
       reviewSchedule: state.setupSchedule.trim() || state.sessionSchedule,
-      rosterNames: state.players.map((p) => ({ name: p.name, level: p.level })),
+      rosterNames: state.players.map((p) => ({ name: p.name, level: tierLabel(p) })),
       reviewHasHistory: !!state.setupBackup && (state.setupBackup.completedCount > 0 || state.setupBackup.players.some((p) => p.status !== "expected")),
       reviewConsequence: copy.setup.consequence(state.setupBackup?.completedCount ?? 0),
       canBack: state.setupStep > 0,

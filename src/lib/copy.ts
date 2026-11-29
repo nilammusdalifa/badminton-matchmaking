@@ -545,6 +545,7 @@ export const copy = {
     addedRoster: (name: string) => `${name} added to the roster`,
     addedMany: (added: number, skipped: number) => (skipped > 0 ? `${added} added, ${skipped} already on roster` : `${playerCount(added)} added`),
     tierUpdated: "Tier updated",
+    tierKept: "Tier kept",
     countsInRankings: "Counts in the rankings",
     notInRankings: "Not in the rankings",
     playerUpdated: "Player updated",

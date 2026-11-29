@@ -3,7 +3,8 @@ import type { PauseReason, ResultMode, SkillLevel } from "./types";
 export interface WaitingEntry {
   id: string;
   name: string;
-  level: SkillLevel;
+  /** The tier as shown, "A?" while it's still a guess. */
+  level: string;
   initials: string;
   skipped: number;
   games: number;
@@ -142,6 +143,8 @@ export interface RankingEntry {
   onToggleCounted: (() => void) | null;
   name: string;
   level: SkillLevel;
+  /** The tier as shown, "A?" while it's still a guess. */
+  tierText: string;
   initials: string;
   /** Games whose result counts — what the record and the rank are built on. */
   played: number;
@@ -179,6 +182,8 @@ export interface ManagePlayerEntry {
   id: string;
   name: string;
   level: SkillLevel;
+  /** The tier as shown, "A?" while it's still a guess. */
+  tierText: string;
   statusLabel: string;
   statusTone: "default" | "warning" | "accent";
   /** The state changes that fit where the player is right now. */

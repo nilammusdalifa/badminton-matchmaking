@@ -74,7 +74,7 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
             {r.initials}
           </div>
           <span className={styles.name}>
-            {r.name} {!hideTier && <span className={styles.level}>Tier {r.level}</span>}
+            {r.name} {!hideTier && <span className={styles.level}>Tier {r.tierText}</span>}
             {isYou && <span className={styles.youTag}>{copy.rankings.you}</span>}
           </span>
           {showRate && <span className={styles.winBig}>{r.score}</span>}

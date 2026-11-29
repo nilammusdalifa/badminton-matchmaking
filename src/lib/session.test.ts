@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1816,5 +1816,31 @@ describe("unconfirmed tiers in team splits", () => {
     const withU = [team1, team2].find((t) => t.some((p) => p.id === "u"))!;
     expect(withU.some((p) => p.id === "c")).toBe(false); // today the guessed A is paired with the C
     expect(Math.abs(team1.reduce((n, p) => n + splitPoints(p), 0) - team2.reduce((n, p) => n + splitPoints(p), 0))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("confirming a tier", () => {
+  const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), ...over });
+  const guess = (id: string, level: SkillLevel) => P(id, level, { tierUnconfirmed: true });
+
+  it("tierLabel marks a guess", () => {
+    expect(tierLabel(guess("u", "A"))).toBe("A?");
+    expect(tierLabel(P("c", "A"))).toBe("A");
+  });
+
+  it("setTier with the same level confirms, and touches only that player", () => {
+    const [u, other] = setTier([guess("u", "B"), guess("o", "B")], "u", "B");
+    expect([u.level, "tierUnconfirmed" in u]).toEqual(["B", false]);
+    expect(other.tierUnconfirmed).toBe(true);
+  });
+
+  it("setTier to another level confirms", () => {
+    const [u] = setTier([guess("u", "A")], "u", "C");
+    expect([u.level, "tierUnconfirmed" in u]).toEqual(["C", false]);
+  });
+
+  it("balance notes show a guessed tier", () => {
+    const players = [guess("u", "A"), P("b1", "B"), P("b2", "B"), P("c", "C")];
+    expect(buildSuggestion(players, [], [], [], 0)!.balanceNote).toContain("A?");
   });
 });

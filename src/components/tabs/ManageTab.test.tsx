@@ -8,6 +8,7 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
     id,
     name,
     level: "B",
+    tierText: "B",
     isHost: false,
     inRankings: true,
     statusTone: "ready",
