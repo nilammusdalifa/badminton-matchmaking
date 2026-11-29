@@ -3,7 +3,7 @@ import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, 
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
-import { carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower } from "./hardGames";
+import { carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, matchLevel } from "./hardGames";
 
 const PHOTO_REMINDER_LEAD_MINUTES = 30;
 
@@ -438,6 +438,15 @@ export function tierPointsOf(level: SkillLevel | undefined): number {
   return (level ? LEVEL_RANK[level] : undefined) ?? 2;
 }
 
+/** Tier points as team balance counts them. A tier that's still a guess
+ * (`tierUnconfirmed`) counts halfway to D: overclaims are common and big, so a
+ * newcomer's first match stays reasonable whichever way the guess is wrong.
+ * Rankings keep the listed tier (`tierPointsOf`). */
+export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed">): number {
+  const points = tierPointsOf(p.level);
+  return p.tierUnconfirmed ? points / 2 : points;
+}
+
 function pairKey(aId: string, bId: string): string {
   return [aId, bId].sort().join("|");
 }
@@ -504,11 +513,17 @@ export function tinyGroup(players: Player[]): boolean {
   return isTiny(readyCount(players));
 }
 
+/** `splitPoints` by id; a player no longer known counts as B, as `tierPointsOf` does. */
+function pointsById(byId: Map<string, Player>, id: string): number {
+  const p = byId.get(id);
+  return p ? splitPoints(p) : tierPointsOf(undefined);
+}
+
 /** Players who have played an uneven match tonight (teams 2+ tier points
  * apart), counting matches on court and planned ones in `matches`. */
 function unevenPlayers(players: Player[], matches: Match[]): Set<string> {
-  const level = new Map(players.map((p) => [p.id, p.level] as const));
-  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + tierPointsOf(level.get(id)), 0);
+  const byId = new Map(players.map((p) => [p.id, p] as const));
+  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + pointsById(byId, id), 0);
   const out = new Set<string>();
   for (const m of matches) if (Math.abs(points(m.t1) - points(m.t2)) >= 2) for (const id of [...m.t1, ...m.t2]) out.add(id);
   return out;
@@ -548,14 +563,14 @@ export function pickBalancedFoursome(
   matchupCount: Map<string, number> = new Map(),
   uneven?: Set<string>,
 ): { team1: [Player, Player]; team2: [Player, Player] } {
-  const [a, b, c, d] = [...four].sort((x, y) => tierPointsOf(y.level) - tierPointsOf(x.level));
+  const [a, b, c, d] = [...four].sort((x, y) => splitPoints(y) - splitPoints(x));
   const candidates: [[Player, Player], [Player, Player]][] = [
     [[a, d], [b, c]],
     [[a, c], [b, d]],
     [[a, b], [c, d]],
   ];
   const skillGap = (t1: [Player, Player], t2: [Player, Player]) =>
-    Math.abs(tierPointsOf(t1[0].level) + tierPointsOf(t1[1].level) - (tierPointsOf(t2[0].level) + tierPointsOf(t2[1].level)));
+    Math.abs(splitPoints(t1[0]) + splitPoints(t1[1]) - (splitPoints(t2[0]) + splitPoints(t2[1])));
   const repeatCount = (t1: [Player, Player], t2: [Player, Player]) =>
     (partnerCount.get(pairKey(t1[0].id, t1[1].id)) || 0) + (partnerCount.get(pairKey(t2[0].id, t2[1].id)) || 0);
   const matchupRepeats = (t1: [Player, Player], t2: [Player, Player]) => matchupCount.get(matchupKey([t1[0].id, t1[1].id], [t2[0].id, t2[1].id])) || 0;
@@ -574,9 +589,9 @@ export function pickBalancedFoursome(
 /** How many ways of splitting these four, as even as the best one (within one
  * tier point), are matchups not yet played. */
 function freshSplits(four: Player[], matchupCount: Map<string, number>): number {
-  const [a, b, c, d] = [...four].sort((x, y) => tierPointsOf(y.level) - tierPointsOf(x.level));
+  const [a, b, c, d] = [...four].sort((x, y) => splitPoints(y) - splitPoints(x));
   const splits: [Player, Player][][] = [[[a, d], [b, c]], [[a, c], [b, d]], [[a, b], [c, d]]];
-  const points = (team: [Player, Player]) => tierPointsOf(team[0].level) + tierPointsOf(team[1].level);
+  const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
   const gaps = splits.map(([t1, t2]) => Math.abs(points(t1) - points(t2)));
   const bestGap = Math.min(...gaps);
   return splits.filter(([t1, t2], i) => gaps[i] <= bestGap + 1 && !matchupCount.get(matchupKey([t1[0].id, t1[1].id], [t2[0].id, t2[1].id]))).length;
@@ -586,7 +601,7 @@ function freshSplits(four: Player[], matchupCount: Map<string, number>): number 
  * into two pairs can reach: 0 when they can be split evenly (A+C vs B+B),
  * 2 for groups no split can even out (A+A+A+C, A+C+C+C). */
 export function bestSplitGap(four: Player[]): number {
-  const [a, b, c, d] = four.map((p) => tierPointsOf(p.level));
+  const [a, b, c, d] = four.map(splitPoints);
   return Math.min(Math.abs(a + b - c - d), Math.abs(a + c - b - d), Math.abs(a + d - b - c));
 }
 
@@ -629,7 +644,7 @@ export function handPickWarnings(
   });
   if (streak.length > 0) out.push({ kind: "inARow", names: streak });
 
-  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + tierPointsOf(byId.get(id)?.level), 0);
+  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + pointsById(byId, id), 0);
   const pair = (t1: readonly string[], t2: readonly string[]): [number, number] => {
     const [x, y] = [points(t1), points(t2)];
     return x >= y ? [x, y] : [y, x];
@@ -714,7 +729,7 @@ export function groupCost(
 ): { cost: number; familiarity: number; spread: number } {
   let familiarity = 0;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
-  const mixesAC = avoidAC && four.some((p) => p.level === "A") && four.some((p) => isLower(p.level));
+  const mixesAC = avoidAC && four.some((p) => matchLevel(p) === "A") && four.some((p) => isLower(matchLevel(p)));
   const spread = four.reduce((sum, p) => sum + (rotationGames(p) - minGames), 0);
   const cost = 8 * familiarity - waitWeight * four.reduce((sum, p) => sum + priorityScore(p), 0) + 6 * spread + (mixesAC ? AVOID_AC_PENALTY : 0);
   return { cost, familiarity, spread };
@@ -773,7 +788,7 @@ export function pickFour(
       const split = pickBalancedFoursome(four, opts.partner, opts.matchup, opts.uneven);
       const repeats =
         (opts.partner?.get(pairKey(split.team1[0].id, split.team1[1].id)) || 0) + (opts.partner?.get(pairKey(split.team2[0].id, split.team2[1].id)) || 0);
-      const points = (team: [Player, Player]) => tierPointsOf(team[0].level) + tierPointsOf(team[1].level);
+      const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
       const unsplittable = !opts.avoidAC && bestSplitGap(four) >= 2;
       const gap = Math.abs(points(split.team1) - points(split.team2));
       const ahead = opts.lookahead ? freshAhead(pool, four, split, meet, singleCourt, extraReady, opts, gap) : 0;
@@ -835,7 +850,7 @@ function pickFillers(pair: [Player, Player], rest: Player[], must: Player[], see
   if (forced.length === 2) return [forced[0], forced[1]];
   const window = line.filter((p) => !forced.includes(p)).slice(0, FILLER_WINDOW - forced.length);
   const options: [Player, Player][] = forced.length === 1 ? window.map((p) => [forced[0], p]) : combinations(window, 2).map(([x, y]) => [x, y]);
-  const points = (team: [Player, Player]) => tierPointsOf(team[0].level) + tierPointsOf(team[1].level);
+  const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
   const gap = (team: [Player, Player]) => Math.abs(points(pair) - points(team));
   const place = (team: [Player, Player]) => line.indexOf(team[0]) + line.indexOf(team[1]);
   const ranked = [...options].sort((x, y) => gap(x) - gap(y) || place(x) - place(y));
@@ -915,7 +930,7 @@ export function buildSuggestion(
   let hardNote: string | null = null;
   let reliefKind: "upper" | "mid" | null = null;
   if (options.hardGames) {
-    const level = new Map(players.map((p) => [p.id, p.level] as const));
+    const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
     const hardActive = !!options.hardPlanned || matches.some((m) => m.status === "in_progress" && isHardMatch(m, (id) => level.get(id)));
     const carries = carriesSinceHard(players, matches);
     const dCarries = dCarriesSinceRelief(players, matches);
@@ -1132,7 +1147,7 @@ export function planQueue(args: {
   const running = matches.filter((m) => m.status === "in_progress"); // in the order they started
   const depth = open.length; // one match per open court; stops early at the first slot that can't find four
   const options: SuggestionOptions = { singleCourt: open.length === 1 };
-  const level = new Map(players.map((p) => [p.id, p.level] as const));
+  const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   // a kept hard game goes when the switch is off, or when a tier change means it is no longer all A/B
   const staleHard = (item: QueueItem) =>
     (!!item.hard && (!hardGames || !isHardMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id)))) ||
@@ -1225,7 +1240,7 @@ export function courtSuggestions(
     hardGames,
   };
   // by the current tiers, not the stored flag: a tier changed mid-session may have made it (not) hard
-  const level = new Map(players.map((p) => [p.id, p.level] as const));
+  const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   let hardPlanned = queue.some((q) => isHardMatch({ t1: q.team1, t2: q.team2 }, (id) => level.get(id)));
   let next = 0; // how far into the queue the free courts have got
   for (const court of courts) {

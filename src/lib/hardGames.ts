@@ -4,6 +4,13 @@ import type { Match, Player, SkillLevel } from "../types";
  * times since their last all-A/B ("hard") game is due a hard game. */
 export const HARD_GAME_AFTER_CARRIES = 2;
 
+/** The tier a player counts as in relief games and A-with-C avoidance: none
+ * while it's still a guess (`tierUnconfirmed`), so they're neither upper nor
+ * lower, and no match holding them is hard or D-free. */
+export function matchLevel(p: Pick<Player, "level" | "tierUnconfirmed">): SkillLevel | undefined {
+  return p.tierUnconfirmed ? undefined : p.level;
+}
+
 /** Upper tier: A or B. */
 export function isUpper(level: SkillLevel | undefined): boolean {
   return level === "A" || level === "B";
@@ -41,10 +48,10 @@ export function isHardMatch(
  * four to 0; a completed non-hard match adds 1 for each upper player whose
  * partner is lower tier (C or D). */
 export function carriesSinceHard(players: Player[], matches: Match[]): Map<string, number> {
-  const level = new Map(players.map((p) => [p.id, p.level] as const));
+  const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   const levelOf = (id: string) => level.get(id);
   const carries = new Map<string, number>();
-  for (const p of players) if (isUpper(p.level)) carries.set(p.id, 0);
+  for (const p of players) if (isUpper(matchLevel(p))) carries.set(p.id, 0);
 
   for (const m of matches) {
     if (isHardMatch(m, levelOf)) {
@@ -65,10 +72,10 @@ export function carriesSinceHard(players: Player[], matches: Match[]): Map<strin
  * walk as `carriesSinceHard`: any D-free match (even one still on court) resets
  * its C players to 0; a completed match adds 1 for each C whose partner is a D. */
 export function dCarriesSinceRelief(players: Player[], matches: Match[]): Map<string, number> {
-  const level = new Map(players.map((p) => [p.id, p.level] as const));
+  const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   const levelOf = (id: string) => level.get(id);
   const carries = new Map<string, number>();
-  for (const p of players) if (p.level === "C") carries.set(p.id, 0);
+  for (const p of players) if (matchLevel(p) === "C") carries.set(p.id, 0);
 
   for (const m of matches) {
     if (isDFreeMatch(m, levelOf)) {
@@ -125,14 +132,21 @@ function nearDue(pool: Player[], left: (p: Player) => boolean, waitLimit: number
   return pool.some((p) => left(p) && p.skipped + 1 >= waitLimit);
 }
 
+/** Whether a D-free match can hold them: A, B or C, and not just a guess. */
+function inDFree(p: Player): boolean {
+  const level = matchLevel(p);
+  return level === "A" || level === "B" || level === "C";
+}
+
 /** A C who has carried a D partner HARD_GAME_AFTER_CARRIES times is due a D-free match. */
 function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, number>, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
-  if (mustPlay.some((p) => p.level === "D")) return null;
-  if (nearDue(pool, (p) => p.level === "D", waitLimit)) return null;
-  const candidates = pool.filter((p) => p.level === "A" || p.level === "B" || p.level === "C");
+  const leftOut = (p: Player) => !inDFree(p);
+  if (mustPlay.some(leftOut)) return null;
+  if (nearDue(pool, leftOut, waitLimit)) return null;
+  const candidates = pool.filter(inDFree);
   if (candidates.length < 4) return null;
   const carriesOf = (p: Player) => dCarries.get(p.id) ?? 0;
-  const due = candidates.filter((p) => p.level === "C" && carriesOf(p) >= HARD_GAME_AFTER_CARRIES).sort((a, b) => carriesOf(b) - carriesOf(a));
+  const due = candidates.filter((p) => matchLevel(p) === "C" && carriesOf(p) >= HARD_GAME_AFTER_CARRIES).sort((a, b) => carriesOf(b) - carriesOf(a));
   if (due.length === 0) return null;
   const forced: Player[] = [];
   for (const p of [...mustPlay, ...due]) {
@@ -142,10 +156,12 @@ function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, numbe
 }
 
 function upperPick(pool: Player[], mustPlay: Player[], carries: Map<string, number>, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
-  if (mustPlay.some((p) => isLower(p.level))) return null;
-  if (nearDue(pool, (p) => isLower(p.level), waitLimit)) return null;
+  const upper = (p: Player) => isUpper(matchLevel(p));
+  const leftOut = (p: Player) => !upper(p);
+  if (mustPlay.some(leftOut)) return null;
+  if (nearDue(pool, leftOut, waitLimit)) return null;
 
-  const candidates = pool.filter((p) => isUpper(p.level));
+  const candidates = pool.filter(upper);
   if (candidates.length < 4) return null;
 
   const carriesOf = (p: Player) => carries.get(p.id) ?? 0;
@@ -156,7 +172,7 @@ function upperPick(pool: Player[], mustPlay: Player[], carries: Map<string, numb
   if (due.length === 0) return null;
 
   const forced: Player[] = [];
-  for (const p of [...mustPlay.filter((q) => isUpper(q.level)), ...due]) {
+  for (const p of [...mustPlay.filter(upper), ...due]) {
     if (!forced.some((f) => f.id === p.id)) forced.push(p);
   }
   return { forced: forced.slice(0, 4), candidates, due };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, SkillLevel } from "../types";
 import { makeBlankPlayer } from "./session";
-import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper } from "./hardGames";
+import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper, matchLevel } from "./hardGames";
 
 const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...over });
 const M = (id: string, t1: [string, string], t2: [string, string], status: Match["status"] = "completed"): Match => ({ id, round: 0, num: 1, courtId: "1", status, t1, t2, s1: 21, s2: 15, elapsedAtTick0: 0 });
@@ -168,5 +168,34 @@ describe("relief games: a C who has carried a D", () => {
   it("a C who must play is forced in alongside the due one", () => {
     const pick = hardGamePick({ ...args, mustPlay: [P("c3", "C")] })!;
     expect(pick.forced.map((p) => p.id)).toEqual(["c3", "c1"]);
+  });
+});
+
+describe("unconfirmed players are left out of relief games", () => {
+  const guess = (id: string, level: SkillLevel, over: Partial<Player> = {}) => P(id, level, { tierUnconfirmed: true, ...over });
+
+  it("has no matching tier, so no match holding one is hard or D-free", () => {
+    const roster = [P("a1", "A"), P("b1", "B"), P("b2", "B"), guess("u", "B")];
+    const levelOf = (id: string) => matchLevel(roster.find((p) => p.id === id)!);
+    expect(matchLevel(guess("u", "A"))).toBeUndefined();
+    expect(matchLevel(P("a1", "A"))).toBe("A");
+    expect(isHardMatch(M("m", ["a1", "b1"], ["b2", "u"]), levelOf)).toBe(false);
+    expect(isDFreeMatch(M("m", ["a1", "b1"], ["b2", "u"]), levelOf)).toBe(false);
+  });
+
+  it("neither carries nor is carried", () => {
+    const roster = [P("a1", "A"), P("b1", "B"), P("c1", "C"), guess("ub", "B"), guess("uc", "C")];
+    const carries = carriesSinceHard(roster, [M("m1", ["a1", "uc"], ["b1", "c1"])]);
+    expect(carries.has("ub")).toBe(false);
+    expect(carries.get("a1")).toBe(0); // partner uc is only a guess
+    expect(carries.get("b1")).toBe(1);
+    expect(dCarriesSinceRelief([...roster, guess("ud", "D")], [M("m2", ["c1", "ud"], ["a1", "b1"])]).get("c1")).toBe(0);
+  });
+
+  it("a relief game that would leave one waiting to the must-play line waits", () => {
+    const due = ["a1", "a2", "b1", "b2"].map((id) => P(id, id.startsWith("a") ? "A" : "B"));
+    const waiting = guess("u", "B", { skipped: 2 });
+    const carries = new Map(due.map((p) => [p.id, 2] as const));
+    expect(hardGamePick({ pool: [waiting, ...due], mustPlay: [], carries, enabled: true, hardActive: false, waitLimit: 3 })).toBeNull();
   });
 });

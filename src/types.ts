@@ -15,6 +15,11 @@ export interface Player {
   id: string;
   name: string;
   level: SkillLevel;
+  /** True while the tier is a guess (a new player's self-rating, or the default):
+   * matchmaking counts them halfway to D and keeps them out of relief games until
+   * the umpire keeps or changes the tier. Missing means confirmed; only ever
+   * `true` or absent, since Firebase rejects `undefined`. */
+  tierUnconfirmed?: true;
   /** Every completed match they played, whether or not its result counts:
    * rotation (who is due next) works from this. */
   games: number;
