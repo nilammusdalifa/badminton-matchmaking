@@ -118,3 +118,20 @@
   cursor: pointer;
   font-family: var(--font-body), sans-serif;
 }
+
+/* What a hand-picked match costs next to the app's pick: a note, never a block. */
+.warn {
+  background: var(--sm-accent-2-soft);
+  color: var(--color-accent-2-300);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.warnTitle { font-weight: 700; margin-bottom: 4px; }
+.warnList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

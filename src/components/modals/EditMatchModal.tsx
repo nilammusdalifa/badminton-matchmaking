@@ -20,6 +20,7 @@ export function EditMatchModal({
   onStart,
   onAutoFill,
   close,
+  warnings,
 }: EditMatchProps) {
   if (!open) return null;
   return (
@@ -93,6 +94,16 @@ export function EditMatchModal({
             </select>
           </div>
         </div>
+        {warnings.length > 0 && (
+          <div className={styles.warn} role="status">
+            <div className={styles.warnTitle}>{copy.editMatch.warnTitle}</div>
+            <ul className={styles.warnList}>
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className={styles.footer}>
           <button className={styles.cancelBtn} onClick={close}>
             {copy.editMatch.cancel}

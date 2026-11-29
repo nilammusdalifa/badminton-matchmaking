@@ -49,7 +49,8 @@ import {
   buildHighlights,
   buildStandings,
   scoreLabel,
-  markReady,
+  joinRotation,
+  handPickWarnings,
   pointsShare,
   readyPool as readyPoolFn,
   recomputePlayerStats,
@@ -66,7 +67,7 @@ import { copy } from "../lib/copy";
 import { queueReasons } from "../lib/queueReasons";
 import { SHARE_CARD_W } from "../lib/shareCard";
 import { prepareSharePhoto } from "../lib/sharePhoto";
-import type { Court, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
+import type { Court, HandPick, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
 import type {
   CourtViewModel,
   GamesPlayedVM,
@@ -137,6 +138,9 @@ interface AppState {
   editT1B: string;
   editT2A: string;
   editT2B: string;
+  /** The teams the edit sheet opened with or last auto-filled: the app's pick the
+   * warnings compare a hand change against. Null when it opened empty. Local only. */
+  editBaseline: HandPick | null;
   setupOpen: boolean;
   setupStep: 0 | 1 | 2 | 3;
   setupName: string;
@@ -197,6 +201,7 @@ function initialState(): AppState {
     editT1B: "",
     editT2A: "",
     editT2B: "",
+    editBaseline: null,
     setupOpen: false,
     setupStep: 0,
     setupName: "",
@@ -980,6 +985,7 @@ export function useSessionStore() {
         editT1B: sug ? sug.team1[1].id : "",
         editT2A: sug ? sug.team2[0].id : "",
         editT2B: sug ? sug.team2[1].id : "",
+        editBaseline: sug ? { t1: [sug.team1[0].id, sug.team1[1].id], t2: [sug.team2[0].id, sug.team2[1].id] } : null,
       }));
     },
     [suggestions],
@@ -997,6 +1003,7 @@ export function useSessionStore() {
         editT1B: item.team1[1],
         editT2A: item.team2[0],
         editT2B: item.team2[1],
+        editBaseline: { t1: [...item.team1], t2: [...item.team2] },
       }));
     },
     [state.queue],
@@ -1031,6 +1038,7 @@ export function useSessionStore() {
         editT1B: pick.team1[1],
         editT2A: pick.team2[0],
         editT2B: pick.team2[1],
+        editBaseline: { t1: [...pick.team1], t2: [...pick.team2] },
         suggestSeed: { ...s.suggestSeed, ["q" + qIndex]: seed },
       }));
       return;
@@ -1072,6 +1080,7 @@ export function useSessionStore() {
         editT1B: pick.team1[1],
         editT2A: pick.team2[0],
         editT2B: pick.team2[1],
+        editBaseline: { t1: [...pick.team1], t2: [...pick.team2] },
         suggestSeed: { ...s.suggestSeed, [key]: seed },
       }));
       return;
@@ -1082,10 +1091,11 @@ export function useSessionStore() {
       editT1B: sug.team1[1].id,
       editT2A: sug.team2[0].id,
       editT2B: sug.team2[1].id,
+      editBaseline: { t1: [sug.team1[0].id, sug.team1[1].id], t2: [sug.team2[0].id, sug.team2[1].id] },
       suggestSeed: { ...s.suggestSeed, [courtId]: (s.suggestSeed[courtId] || 0) + 1 },
     }));
   }, [state.editCourtId, state.editQueueIndex, state.suggestSeed, state.queue, state.matches, state.courts, state.requestedPairs, state.hardGames, livePlayers, suggestions, plan, planSeeds, showToast]);
-  const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null })), []);
+  const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null, editBaseline: null })), []);
   const onEditStart = useCallback(() => {
     const { editCourtId, editQueueIndex, editT1A, editT1B, editT2A, editT2B } = state;
     const ids = [editT1A, editT1B, editT2A, editT2B];
@@ -1117,7 +1127,7 @@ export function useSessionStore() {
         showToast(copy.toast.notAllFree);
         return;
       }
-      setState((s) => ({ ...s, queue: next, editQueueIndex: null }));
+      setState((s) => ({ ...s, queue: next, editQueueIndex: null, editBaseline: null }));
       return;
     }
     if (!editCourtId || ids.some((x) => !x) || new Set(ids).size < 4) {
@@ -1125,7 +1135,7 @@ export function useSessionStore() {
       return;
     }
     startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B]);
-    setState((s) => ({ ...s, editCourtId: null }));
+    setState((s) => ({ ...s, editCourtId: null, editBaseline: null }));
   }, [state, livePlayers, showToast, startMatchWithPlayers]);
 
   // ---- roster / player state --------------------------------------------
@@ -1133,14 +1143,14 @@ export function useSessionStore() {
     (id: string) => {
       const p = getPlayer(id);
       const now = Date.now();
-      setState((s) => ({ ...s, players: s.players.map((pl) => (pl.id === id ? markReady(pl, now) : pl)) }));
+      setState((s) => ({ ...s, players: joinRotation(s.players, s.matches, [id], now) }));
       showToast(copy.toast.checkedIn(p ? p.name : "Player"));
     },
     [getPlayer, showToast],
   );
   const checkInAll = useCallback(() => {
     const now = Date.now();
-    setState((s) => ({ ...s, players: s.players.map((p) => (p.status === "expected" ? markReady(p, now) : p)) }));
+    setState((s) => ({ ...s, players: joinRotation(s.players, s.matches, s.players.filter((p) => p.status === "expected").map((p) => p.id), now) }));
     showToast(copy.toast.everyoneIn);
   }, [showToast]);
   const pausePlayer = useCallback(
@@ -1156,7 +1166,7 @@ export function useSessionStore() {
       const now = Date.now();
       setState((s) => ({
         ...s,
-        players: s.players.map((p) => (p.id === id ? { ...markReady(p, now), pauseReason: null, consecutiveGames: 0 } : p)),
+        players: joinRotation(s.players, s.matches, [id], now).map((p) => (p.id === id ? { ...p, pauseReason: null, consecutiveGames: 0 } : p)),
       }));
       showToast(copy.toast.backInRotation);
     },
@@ -1214,7 +1224,7 @@ export function useSessionStore() {
   const rejoinPlayer = useCallback(
     (id: string) => {
       const now = Date.now();
-      setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? markReady(p, now) : p)) }));
+      setState((s) => ({ ...s, players: joinRotation(s.players, s.matches, [id], now) }));
       showToast(copy.toast.welcomeBack);
     },
     [showToast],
@@ -1237,9 +1247,11 @@ export function useSessionStore() {
         return;
       }
       const now = Date.now();
-      const blank = makeBlankPlayer("p" + now, name, state.newPlayerLevel, status);
-      const player = status === "ready" ? markReady(blank, now) : blank;
-      setState((s) => ({ ...s, players: [...s.players, player], newPlayerName: "" }));
+      const blank = makeBlankPlayer("p" + now, name, state.newPlayerLevel, status === "ready" ? "expected" : status);
+      setState((s) => {
+        const players = [...s.players, blank];
+        return { ...s, players: status === "ready" ? joinRotation(players, s.matches, [blank.id], now) : players, newPlayerName: "" };
+      });
       showToast(status === "expected" ? copy.toast.addedExpected(name) : copy.toast.addedRoster(name));
     },
     [state.newPlayerName, state.newPlayerLevel, state.players, showToast],
@@ -1263,11 +1275,9 @@ export function useSessionStore() {
       }
       const now = Date.now();
       setState((s) => {
-        const newPlayers = toAdd.map((name, i) => {
-          const blank = makeBlankPlayer("p" + now + "_" + i, name, s.newPlayerLevel, status);
-          return status === "ready" ? markReady(blank, now) : blank;
-        });
-        return { ...s, players: [...s.players, ...newPlayers], newPlayerName: "" };
+        const newPlayers = toAdd.map((name, i) => makeBlankPlayer("p" + now + "_" + i, name, s.newPlayerLevel, status === "ready" ? "expected" : status));
+        const players = [...s.players, ...newPlayers];
+        return { ...s, players: status === "ready" ? joinRotation(players, s.matches, newPlayers.map((p) => p.id), now) : players, newPlayerName: "" };
       });
       showToast(copy.toast.addedMany(toAdd.length, skipped));
     },
@@ -2196,6 +2206,14 @@ export function useSessionStore() {
     [state.requestedPairs, getPlayer, removeRequestedPair],
   );
 
+  // What the host's picks cost next to the app's pick, as the sheet shows it.
+  const editWarnings = useMemo<string[]>(() => {
+    if (!state.editCourtId && state.editQueueIndex === null) return [];
+    const chosen: HandPick = { t1: [state.editT1A, state.editT1B], t2: [state.editT2A, state.editT2B] };
+    return handPickWarnings(livePlayers, state.matches, chosen, state.editBaseline).map((w) =>
+      w.kind === "waited" ? copy.editMatch.warnWaited(w.people, w.more) : w.kind === "inARow" ? copy.editMatch.warnInARow(w.names) : copy.editMatch.warnUneven(w.chosen, w.even),
+    );
+  }, [state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, state.editBaseline, livePlayers, state.matches]);
   const editablePlayers = useMemo(() => {
     const picking = state.editCourtId || state.editQueueIndex !== null;
     const inMatch = picking ? [state.editT1A, state.editT1B, state.editT2A, state.editT2B].map((id) => getPlayer(id)).filter((p): p is Player => Boolean(p)) : [];
@@ -2467,6 +2485,7 @@ export function useSessionStore() {
       onStart: onEditStart,
       onAutoFill: autoFillEdit,
       close: closeEdit,
+      warnings: editWarnings,
     },
 
     confirm: {
