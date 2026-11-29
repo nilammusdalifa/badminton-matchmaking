@@ -81,3 +81,21 @@ describe("copy: house style", () => {
     expect(copy.header.line(["Go Badmin", "Wed 19:00–22:00", copy.header.matches(12, null)])).toBe("Go Badmin · Wed 19:00–22:00 · 12 matches");
   });
 });
+
+describe("edit sheet warnings", () => {
+  const e = copy.editMatch;
+  it("one waiter, with the count spelled out", () => {
+    expect(e.warnWaited([{ name: "Arief", waited: 1 }], 0)).toBe("Arief has waited 1 match");
+    expect(e.warnWaited([{ name: "Arief", waited: 2 }], 0)).toBe("Arief has waited 2 matches");
+  });
+  it("two waiters, and the rest as a count", () => {
+    expect(e.warnWaited([{ name: "Arief", waited: 2 }, { name: "Dadang", waited: 1 }], 0)).toBe("Arief (2) and Dadang (1) have waited longer");
+    expect(e.warnWaited([{ name: "Arief", waited: 2 }, { name: "Dadang", waited: 1 }], 3)).toBe("Arief (2), Dadang (1) and 3 more have waited longer");
+  });
+  it("3 in a row and uneven teams", () => {
+    expect(e.warnInARow(["Rifaldi"])).toBe("Rifaldi would play 3 in a row");
+    expect(e.warnInARow(["A", "B"])).toBe("A & B would play 3 in a row");
+    expect(e.warnUneven([5, 3], [4, 4])).toBe("Teams 5 v 3 on tiers (even split: 4 v 4)");
+    expect(e.warnTitle).toBe("Less fair than the app's pick");
+  });
+});

@@ -1,5 +1,5 @@
 import type { GamesPlayedRow, GamesPlayedVM } from "../types.viewmodel";
-import type { CounterSnapshot, Court, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion } from "../types";
+import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion } from "../types";
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
@@ -560,6 +560,56 @@ function freshSplits(four: Player[], matchupCount: Map<string, number>): number 
 export function bestSplitGap(four: Player[]): number {
   const [a, b, c, d] = four.map((p) => tierPointsOf(p.level));
   return Math.min(Math.abs(a + b - c - d), Math.abs(a + c - b - d), Math.abs(a + d - b - c));
+}
+
+/** What a match picked by hand costs, next to the app's pick (`baseline`, the
+ * teams the edit sheet opened with or last auto-filled; null when it opened
+ * empty, and the rules then apply to anyone). In this order, each at most once:
+ * - waited: players left out who have waited more matches than someone picked
+ *   (only those the app had picked; waiting means ready, not a host, not
+ *   skipping, not on court). The two longest waiters by name, a count for the rest.
+ * - inARow: picked players at the back-to-back limit whom the app didn't pick.
+ * - uneven: a split further apart on tiers than the app's split of the same
+ *   four, or than the best split of a different four.
+ * Nothing when the four aren't four different players, or match the baseline. */
+export function handPickWarnings(players: Player[], matches: Match[], chosen: HandPick, baseline: HandPick | null): HandPickWarning[] {
+  const four = [...chosen.t1, ...chosen.t2];
+  if (four.some((id) => !id) || new Set(four).size < 4) return [];
+  if (baseline && matchupKey(chosen.t1, chosen.t2) === matchupKey(baseline.t1, baseline.t2)) return [];
+  const byId = new Map(players.map((p) => [p.id, p] as const));
+  const base4 = baseline ? [...baseline.t1, ...baseline.t2] : null;
+  const out: HandPickWarning[] = [];
+
+  const minWait = Math.min(...four.map((id) => byId.get(id)?.skipped ?? 0));
+  const waiting = players
+    .filter((p) => p.status === "ready" && !p.isHost && !p.skipNextRound && !four.includes(p.id) && !isPlaying(p.id, matches))
+    .filter((p) => p.skipped > minWait && (!base4 || base4.includes(p.id)))
+    .sort((a, b) => b.skipped - a.skipped || a.name.localeCompare(b.name));
+  if (waiting.length > 0) out.push({ kind: "waited", people: waiting.slice(0, 2).map((p) => ({ name: p.name, waited: p.skipped })), more: Math.max(0, waiting.length - 2) });
+
+  const streak = four.flatMap((id) => {
+    const p = byId.get(id);
+    return p && p.consecutiveGames >= MAX_CONSECUTIVE && !base4?.includes(id) ? [p.name] : [];
+  });
+  if (streak.length > 0) out.push({ kind: "inARow", names: streak });
+
+  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + tierPointsOf(byId.get(id)?.level), 0);
+  const pair = (t1: readonly string[], t2: readonly string[]): [number, number] => {
+    const [x, y] = [points(t1), points(t2)];
+    return x >= y ? [x, y] : [y, x];
+  };
+  const chosenPts = pair(chosen.t1, chosen.t2);
+  const sameFour = !!base4 && base4.every((id) => four.includes(id));
+  let even: [number, number];
+  if (sameFour) even = pair(baseline!.t1, baseline!.t2);
+  else {
+    const fourPlayers = four.map((id) => byId.get(id)).filter((p): p is Player => !!p);
+    if (fourPlayers.length < 4) return out;
+    const best = pickBalancedFoursome(fourPlayers);
+    even = pair(best.team1.map((p) => p.id), best.team2.map((p) => p.id));
+  }
+  if (chosenPts[0] - chosenPts[1] > even[0] - even[1]) out.push({ kind: "uneven", chosen: chosenPts, even });
+  return out;
 }
 
 export function readyPool(players: Player[], matches: Match[]): Player[] {

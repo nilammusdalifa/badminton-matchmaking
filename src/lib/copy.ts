@@ -403,6 +403,14 @@ export const copy = {
     titleCourt: (court: string) => `Edit match – Court ${court}`,
     saveMatch: "Save match",
     startThis: "Start this match",
+    warnTitle: "Less fair than the app's pick",
+    warnWaited: (people: { name: string; waited: number }[], more: number) => {
+      if (people.length === 1 && more === 0) return `${people[0].name} has waited ${people[0].waited} match${people[0].waited === 1 ? "" : "es"}`;
+      const items = [...people.map((p) => `${p.name} (${p.waited})`), ...(more > 0 ? [`${more} more`] : [])];
+      return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]} have waited longer`;
+    },
+    warnInARow: (names: string[]) => `${names.join(" & ")} would play 3 in a row`,
+    warnUneven: (chosen: [number, number], even: [number, number]) => `Teams ${chosen[0]} v ${chosen[1]} on tiers (even split: ${even[0]} v ${even[1]})`,
   },
   scorekeeper: {
     close: "Close scorekeeper",

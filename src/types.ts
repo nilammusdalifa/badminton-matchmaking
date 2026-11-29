@@ -192,3 +192,17 @@ export interface SessionHistoryEntry {
   courtsCount: number;
   topRankings: { rank: number; name: string; wins: number; losses: number }[];
 }
+
+/** A match as two teams of player ids — what the edit sheet holds. */
+export interface HandPick {
+  t1: [string, string];
+  t2: [string, string];
+}
+
+/** What a hand-picked match costs compared with the app's pick (see
+ * `handPickWarnings`): longer waiters left out, someone at 3 in a row, or
+ * teams less even on tiers than they could be. */
+export type HandPickWarning =
+  | { kind: "waited"; people: { name: string; waited: number }[]; more: number }
+  | { kind: "inARow"; names: string[] }
+  | { kind: "uneven"; chosen: [number, number]; even: [number, number] };

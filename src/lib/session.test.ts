@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { handPickWarnings, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1665,5 +1665,56 @@ describe("relief games in suggestions and plans", () => {
       const next = plan({ players: demoted, existing: q });
       expect(next[0].noD && [...next[0].team1, ...next[0].team2].some((id) => demoted.find((p) => p.id === id)!.level === "D")).toBeFalsy();
     });
+  });
+});
+
+describe("handPickWarnings", () => {
+  const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), ...over });
+  const pick = (t1: [string, string], t2: [string, string]) => ({ t1, t2 });
+
+  it("same teams as the baseline → no warnings", () => {
+    const players = [P("a", "A"), P("b", "B"), P("c", "B"), P("d", "C", { consecutiveGames: 2 }), P("w", "B", { skipped: 3 })];
+    expect(handPickWarnings(players, [], pick(["b", "a"], ["d", "c"]), pick(["c", "d"], ["a", "b"]))).toEqual([]);
+  });
+
+  it("names a longer waiter the app had picked", () => {
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("w", "B", { skipped: 2 }), P("x", "B")];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "x"]), pick(["a", "b"], ["c", "w"]))).toEqual([{ kind: "waited", people: [{ name: "W", waited: 2 }], more: 0 }]);
+  });
+
+  it("a waiter the app also left out is not named", () => {
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("w", "B", { skipped: 2 }), P("x", "B"), P("z", "B", { skipped: 3 })];
+    const out = handPickWarnings(players, [], pick(["a", "b"], ["c", "x"]), pick(["a", "b"], ["c", "w"]));
+    expect(out).toEqual([{ kind: "waited", people: [{ name: "W", waited: 2 }], more: 0 }]);
+  });
+
+  it("with no baseline, names the two longest waiters and counts the rest", () => {
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("d", "B"), P("q", "B", { skipped: 2 }), P("p", "B", { skipped: 2 }), P("r", "B", { skipped: 3 }), P("s", "B", { skipped: 1 })];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "d"]), null)).toEqual([
+      { kind: "waited", people: [{ name: "R", waited: 3 }, { name: "P", waited: 2 }], more: 2 },
+    ]);
+  });
+
+  it("on-court players are not waiting", () => {
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("d", "B"), P("e", "B", { skipped: 5 }), P("f", "B"), P("g", "B"), P("h", "B")];
+    const onCourt: Match = { ...completed("m1", ["e", "f"], ["g", "h"], 0, 0), status: "in_progress" };
+    expect(handPickWarnings(players, [onCourt], pick(["a", "b"], ["c", "d"]), null)).toEqual([]);
+  });
+
+  it("3 in a row only for players the app didn't pick", () => {
+    const players = [P("a", "B"), P("b", "B"), P("c", "B"), P("r", "B", { consecutiveGames: 2 }), P("x", "B")];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "r"]), pick(["a", "b"], ["c", "x"]))).toEqual([{ kind: "inARow", names: ["R"] }]);
+    expect(handPickWarnings(players, [], pick(["a", "c"], ["b", "r"]), pick(["a", "b"], ["c", "r"]))).toEqual([]);
+  });
+
+  it("uneven split of the same four", () => {
+    const players = [P("a", "A"), P("b", "B"), P("c", "B"), P("d", "C")];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "d"]), pick(["a", "d"], ["b", "c"]))).toEqual([{ kind: "uneven", chosen: [5, 3], even: [4, 4] }]);
+  });
+
+  it("different four: compared with its own best split", () => {
+    const players = [P("a", "A"), P("b", "A"), P("c", "C"), P("d", "C")];
+    expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "d"]), null)).toEqual([{ kind: "uneven", chosen: [6, 2], even: [4, 4] }]);
+    expect(handPickWarnings(players, [], pick(["a", "c"], ["b", "d"]), null)).toEqual([]);
   });
 });
