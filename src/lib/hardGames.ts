@@ -90,9 +90,15 @@ export function dCarriesSinceRelief(players: Player[], matches: Match[]): Map<st
  * already removed. Null unless the feature is on and no hard game is already
  * on court or planned. Two kinds, the upper one first:
  * - "upper": all A/B, for an A/B player who has carried a C or D partner
- *   (`carries`). Not while a C or D must play; needs 4+ upper players.
+ *   (`carries`). Not while a C or D must play, nor when leaving one out would
+ *   take them to the must-play line (`waitLimit`); needs 4+ upper players.
  * - "mid": a match with no D, for a C who has carried a D partner
- *   (`dCarries`). Not while a D must play; needs 4+ players in A–C. */
+ *   (`dCarries`). The same, for D players only; needs 4+ players in A–C.
+ *
+ * The wait guard: a hard game leaves every lower-tier player out, so one who
+ * has already waited `waitLimit − 1` matches would reach the must-play line
+ * because of it. The game waits for a later match instead; the due players
+ * keep their carries. */
 export function hardGamePick(args: {
   pool: Player[];
   mustPlay: Player[];
@@ -101,18 +107,28 @@ export function hardGamePick(args: {
   dCarries?: Map<string, number>;
   enabled: boolean;
   hardActive: boolean;
+  /** The must-play line: players who have waited this many matches must play
+   * (`mustPlayAfter` in session.ts). Without it only must-play players block. */
+  waitLimit?: number;
 }): { forced: Player[]; candidates: Player[]; due: Player[]; kind: "upper" | "mid" } | null {
-  const { pool, mustPlay, carries, dCarries, enabled, hardActive } = args;
+  const { pool, mustPlay, carries, dCarries, enabled, hardActive, waitLimit = Infinity } = args;
   if (!enabled || hardActive) return null;
-  const upper = upperPick(pool, mustPlay, carries);
+  const upper = upperPick(pool, mustPlay, carries, waitLimit);
   if (upper) return { ...upper, kind: "upper" };
-  const mid = dCarries ? midPick(pool, mustPlay, dCarries) : null;
+  const mid = dCarries ? midPick(pool, mustPlay, dCarries, waitLimit) : null;
   return mid ? { ...mid, kind: "mid" } : null;
 }
 
+/** Whether leaving out the players `left` matches would make any of them wait
+ * to the must-play line: they have waited `waitLimit − 1` or more. */
+function nearDue(pool: Player[], left: (p: Player) => boolean, waitLimit: number): boolean {
+  return pool.some((p) => left(p) && p.skipped + 1 >= waitLimit);
+}
+
 /** A C who has carried a D partner HARD_GAME_AFTER_CARRIES times is due a D-free match. */
-function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, number>): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
+function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, number>, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
   if (mustPlay.some((p) => p.level === "D")) return null;
+  if (nearDue(pool, (p) => p.level === "D", waitLimit)) return null;
   const candidates = pool.filter((p) => p.level === "A" || p.level === "B" || p.level === "C");
   if (candidates.length < 4) return null;
   const carriesOf = (p: Player) => dCarries.get(p.id) ?? 0;
@@ -125,8 +141,9 @@ function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, numbe
   return { forced: forced.slice(0, 4), candidates, due };
 }
 
-function upperPick(pool: Player[], mustPlay: Player[], carries: Map<string, number>): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
+function upperPick(pool: Player[], mustPlay: Player[], carries: Map<string, number>, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
   if (mustPlay.some((p) => isLower(p.level))) return null;
+  if (nearDue(pool, (p) => isLower(p.level), waitLimit)) return null;
 
   const candidates = pool.filter((p) => isUpper(p.level));
   if (candidates.length < 4) return null;

@@ -1347,6 +1347,52 @@ describe("hard games", () => {
     const players = [...roster(), T("a3", "A")].map((p) => (p.id === "b2" ? { ...p, consecutiveGames: 2, skipped: 5 } : p));
     const sug = buildSuggestion(players, history, [], [], 0, { hardGames: true })!;
     expect(sug.hard).toBe(true);
+describe("hard games: the wait guard (25 Nov, match 7)", () => {
+  // The real night: 10 ready on one court, so must-play is at 3 waits. Timothy, Setyo, Geraldo and
+  // Mario had each carried twice; Dadang (C) was first in line after waiting 2. The all-B game sent
+  // him to a third wait (and Geraldo and Mario to a second match in a row).
+  const T = (id: string, level: SkillLevel, skipped: number, consecutiveGames: number, games: number, status: Player["status"] = "ready"): Player => ({
+    ...makeBlankPlayer(id, id, level, status),
+    skipped,
+    consecutiveGames,
+    games,
+  });
+  const players = (dadangWaited: number) => [
+    T("nilam", "A", 0, 0, 1, "paused"),
+    T("arief", "A", 1, 0, 2),
+    T("rifaldi", "C", 1, 0, 3),
+    T("geraldo", "B", 0, 1, 3),
+    T("setyo", "B", 1, 0, 2),
+    T("ulfa", "C", 0, 1, 3),
+    T("florencia", "D", 1, 0, 2),
+    T("timothy", "B", 2, 0, 2),
+    T("mario", "B", 0, 1, 3),
+    T("dadang", "C", dadangWaited, 0, 2),
+    T("arria", "D", 0, 1, 1),
+  ];
+  const history = [
+    completed("m1", ["nilam", "geraldo"], ["mario", "rifaldi"], 30, 20),
+    completed("m2", ["dadang", "ulfa"], ["timothy", "florencia"], 30, 27),
+    completed("m3", ["arief", "mario"], ["rifaldi", "geraldo"], 30, 18),
+    completed("m4", ["setyo", "ulfa"], ["timothy", "dadang"], 30, 25),
+    completed("m5", ["arief", "florencia"], ["setyo", "rifaldi"], 30, 29),
+    completed("m6", ["geraldo", "arria"], ["mario", "ulfa"], 28, 30),
+  ];
+  const opts = { singleCourt: true, hardGames: true };
+
+  it("no hard game while a C one wait from must-play would be left out; the C plays", () => {
+    const sug = buildSuggestion(players(2), history, [], [], 0, opts)!;
+    expect(sug.hard).toBeFalsy();
+    expect(sug.four.map((p) => p.id)).toContain("dadang");
+  });
+
+  it("the same night with Dadang one wait less still gets the hard game", () => {
+    const sug = buildSuggestion(players(1), history, [], [], 0, opts)!;
+    expect(sug.hard).toBe(true);
+    expect(sug.four.map((p) => p.id).sort()).toEqual(["geraldo", "mario", "setyo", "timothy"]);
+  });
+});
+
     expect(new Set(four(sug)).size).toBe(4);
     expect(four(sug)).toEqual(expect.arrayContaining(["a1", "b2"]));
   });

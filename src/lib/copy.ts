@@ -336,7 +336,7 @@ export const copy = {
     rulesNone: "no scoring",
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     hardHint:
-      "A/B players who have carried a C or D partner twice get an all-A/B match, and C players who have carried a D twice get a match with no D – never while the players they'd leave out are overdue.",
+      "A/B players who have carried a C or D partner twice get an all-A/B match, and C players who have carried a D twice get a match with no D – never when it would leave the players they skip waiting too long.",
     courtCloses: (name: string) => `${name} closes at`,
     newSession: "+ New session",
     roster: (n: number) => `Roster (${n})`,

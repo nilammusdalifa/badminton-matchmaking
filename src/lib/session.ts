@@ -763,7 +763,8 @@ export interface SuggestionOptions {
   /** Players beyond the pool that the must-play cap should also count (see `pickFour`). */
   extraReady?: number;
   /** The "Hard games" switch: an A/B player who has carried a C partner twice
-   * since their last all-A/B match may be given one (see `hardGamePick`). */
+   * since their last all-A/B match may be given one (see `hardGamePick`),
+   * unless it would leave a C or D waiting to the must-play line. */
   hardGames?: boolean;
   /** A hard game exists outside `matches` (e.g. in the plan), so no other may
    * be picked and this pick avoids an A with a C. */
@@ -841,6 +842,8 @@ export function buildSuggestion(
       dCarries,
       enabled: true,
       hardActive,
+      // the same line `mustPlayers` draws, so the guard and must-play agree on "too long"
+      waitLimit: mustPlayAfter(pool.length + extraReady),
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });

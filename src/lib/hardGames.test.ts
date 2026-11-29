@@ -61,6 +61,27 @@ describe("hard games: when one can be planned", () => {
     expect(hardGamePick({ ...base, pool: pool.filter((p) => p.id !== "b3") })).toBeNull();
     expect(hardGamePick({ ...base, carries: new Map([["a1", 1], ["b2", 1]]) })).toBeNull();
   });
+
+  describe("the wait guard: never leave a C or D waiting to the must-play line", () => {
+    const waited = (id: string, skipped: number) => pool.map((p) => (p.id === id ? { ...p, skipped } : p));
+
+    it("a C one wait short of the line blocks it", () => {
+      expect(hardGamePick({ ...base, pool: waited("c1", 2), waitLimit: 3 })).toBeNull();
+      expect(hardGamePick({ ...base, pool: waited("c1", 1), waitLimit: 2 })).toBeNull();
+    });
+
+    it("a C further from the line does not", () => {
+      expect(hardGamePick({ ...base, pool: waited("c1", 1), waitLimit: 3 })!.kind).toBe("upper");
+    });
+
+    it("an A/B near the line does not (they can be in the game)", () => {
+      expect(hardGamePick({ ...base, pool: waited("b1", 2), waitLimit: 3 })!.kind).toBe("upper");
+    });
+
+    it("without a line, only must-play players block, as before", () => {
+      expect(hardGamePick({ ...base, pool: waited("c1", 2) })).not.toBeNull();
+    });
+  });
 });
 
 describe("hard games with tier D", () => {
@@ -135,6 +156,13 @@ describe("relief games: a C who has carried a D", () => {
     expect(hardGamePick({ ...args, pool: roster.filter((p) => p.level === "D" || ["c1", "b1", "b2"].includes(p.id)) })).toBeNull();
     expect(hardGamePick({ ...args, enabled: false })).toBeNull();
     expect(hardGamePick({ ...args, dCarries: undefined })).toBeNull();
+  });
+
+  it("the wait guard: a D one wait short of the line blocks it, a C doesn't (a C can be in it)", () => {
+    const waited = (id: string, skipped: number) => roster.map((p) => (p.id === id ? { ...p, skipped } : p));
+    expect(hardGamePick({ ...args, pool: waited("d2", 2), waitLimit: 3 })).toBeNull();
+    expect(hardGamePick({ ...args, pool: waited("d2", 1), waitLimit: 3 })!.kind).toBe("mid");
+    expect(hardGamePick({ ...args, pool: waited("c3", 2), waitLimit: 3 })!.kind).toBe("mid");
   });
 
   it("a C who must play is forced in alongside the due one", () => {
