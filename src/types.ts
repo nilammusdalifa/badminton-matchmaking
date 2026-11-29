@@ -68,6 +68,11 @@ export interface Player {
    * came off court). Breaks ties in who is suggested next: earliest first.
    * Absent on players saved before this existed. */
   idleSince?: number;
+  /** Matches credited for rotation only, never shown: set when a player joins
+   * the rotation behind everyone (late check-in, back from a rest) so they
+   * start level with the fewest-games player and take turns instead of
+   * catching up (see `joinRotation`). Left out when 0; missing means 0. */
+  creditGames?: number;
 }
 
 /** A player's rotation-fairness fields, captured just before a match-start

@@ -1,6 +1,6 @@
 import type { Match, Player, QueueItem } from "../types";
 import { copy } from "./copy";
-import { groupCost, MAX_CONSECUTIVE, pairCounts, playerPriority, SINGLE_COURT_WAIT_WEIGHT } from "./session";
+import { groupCost, MAX_CONSECUTIVE, pairCounts, playerPriority, rotationGames, SINGLE_COURT_WAIT_WEIGHT } from "./session";
 
 /** Why a waiting player is where they are in the plan (texts in `copy.session.why`). */
 export type QueueReason = "next" | "after" | "streak" | "host" | "request" | "relief" | "manual" | "mix" | "fair" | "balance" | "courtMix";
@@ -56,7 +56,7 @@ export function queueReasons(args: {
     if (four.length < 4) return "balance";
     const last = playerPriority(four)[3];
     const swapped = four.map((p) => (p.id === last.id ? x : p));
-    const minGames = Math.min(...[...ordered, ...four].map((p) => p.games));
+    const minGames = Math.min(...[...ordered, ...four].map(rotationGames));
     const waitWeight = singleCourt ? SINGLE_COURT_WAIT_WEIGHT : 1;
     const f = groupCost(four, meet, minGames, waitWeight);
     const g = groupCost(swapped, meet, minGames, waitWeight);

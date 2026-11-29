@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { handPickWarnings, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1716,5 +1716,72 @@ describe("handPickWarnings", () => {
     const players = [P("a", "A"), P("b", "A"), P("c", "C"), P("d", "C")];
     expect(handPickWarnings(players, [], pick(["a", "b"], ["c", "d"]), null)).toEqual([{ kind: "uneven", chosen: [6, 2], even: [4, 4] }]);
     expect(handPickWarnings(players, [], pick(["a", "c"], ["b", "d"]), null)).toEqual([]);
+  });
+});
+
+describe("joinRotation", () => {
+  const P = (id: string, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), "B", "ready"), ...over });
+  /** n completed matches for the four ids, so their real games come from matches. */
+  const played = (n: number, four: [string, string, string, string], tag: string): Match[] =>
+    Array.from({ length: n }, (_, i) => completed(`${tag}${i}`, [four[0], four[1]], [four[2], four[3]], 21, 15));
+  const NOW = 1_000;
+
+  it("a late arrival joins level with the fewest-games player", () => {
+    const roster = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => P(id));
+    const late = P("z", { status: "expected" });
+    // a,b,c,d play 3; e,f,g,h play 4 — fewest in the rotation is 3
+    const matches = [...played(3, ["a", "b", "c", "d"], "x"), ...played(4, ["e", "f", "g", "h"], "y")];
+    const out = joinRotation([...roster, late], matches, ["z"], NOW).find((p) => p.id === "z")!;
+    expect(out.creditGames).toBe(3);
+    expect([out.status, out.idleSince, out.skipped]).toEqual(["ready", NOW, 0]);
+  });
+
+  it("no credit at the start of the night", () => {
+    const out = joinRotation([P("a"), P("b"), P("z", { status: "expected" })], [], ["z"], NOW).find((p) => p.id === "z")!;
+    expect("creditGames" in out).toBe(false);
+  });
+
+  it("no credit when not behind", () => {
+    const roster = ["a", "b", "c", "d"].map((id) => P(id));
+    const rested = P("e", { status: "paused" });
+    const matches = [...played(3, ["a", "b", "c", "d"], "x"), ...played(4, ["e", "a", "b", "c"], "y")];
+    const out = joinRotation([...roster, rested], matches, ["e"], NOW).find((p) => p.id === "e")!;
+    expect("creditGames" in out).toBe(false);
+  });
+
+  it("credit is never lowered", () => {
+    const roster = ["a", "b", "c", "d"].map((id) => P(id));
+    const z = P("z", { status: "paused", creditGames: 2 });
+    const matches = [...played(3, ["a", "b", "c", "d"], "x"), ...played(3, ["z", "a", "b", "c"], "y")];
+    // z: 3 real + 2 credit = 5, fewest in the rotation (d) = 3
+    expect(joinRotation([...roster, z], matches, ["z"], NOW).find((p) => p.id === "z")!.creditGames).toBe(2);
+  });
+
+  it("batch: newcomers are credited against the people already here, not each other", () => {
+    const roster = ["a", "b", "c", "d"].map((id) => P(id));
+    const newcomers = [P("y", { status: "expected" }), P("z", { status: "expected" })];
+    const out = joinRotation([...roster, ...newcomers], played(2, ["a", "b", "c", "d"], "x"), ["y", "z"], NOW);
+    expect(out.filter((p) => ["y", "z"].includes(p.id)).map((p) => p.creditGames)).toEqual([2, 2]);
+  });
+
+  it("hosts are left out", () => {
+    const roster = ["a", "b", "c", "d"].map((id) => P(id));
+    const host = P("h", { isHost: true });
+    const lateHost = P("k", { isHost: true, status: "expected" });
+    const late = P("z", { status: "expected" });
+    const out = joinRotation([...roster, host, lateHost, late], played(2, ["a", "b", "c", "d"], "x"), ["z", "k"], NOW);
+    expect(out.find((p) => p.id === "z")!.creditGames).toBe(2); // the host's 0 doesn't set the bar
+    expect("creditGames" in out.find((p) => p.id === "k")!).toBe(false);
+  });
+
+  it("priorityScore and the picker read credited games", () => {
+    const credited = P("z", { games: 0, creditGames: 3 });
+    const regular = P("a", { games: 3 });
+    expect(priorityScore(credited)).toBe(priorityScore(regular));
+    expect(rotationGames(credited)).toBe(3);
+  });
+
+  it("resetPlayersForNewSession clears the credit", () => {
+    expect("creditGames" in resetPlayersForNewSession([P("z", { creditGames: 3 })])[0]).toBe(false);
   });
 });

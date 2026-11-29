@@ -74,6 +74,10 @@ describe("behind", () => {
     expect(isBehind(player("B", 4), most)).toBe(false);
     expect(isBehind(player("C", 5), most)).toBe(false);
   });
+  it("isBehind counts credited games", () => {
+    expect(isBehind({ ...player("A", 1), creditGames: 3 }, 5)).toBe(false);
+    expect(isBehind(player("A", 1), 5)).toBe(true);
+  });
   it("never flags someone who has left", () => {
     expect(isBehind(player("A", 0, "left"), 5)).toBe(false);
   });

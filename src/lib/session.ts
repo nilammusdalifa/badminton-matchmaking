@@ -377,7 +377,14 @@ export function formatElapsed(match: Match, tick: number): string {
  * suggested next: rounds skipped dominate, back-to-back play and total
  * games act as tiebreakers so no one gets stuck sitting out forever. */
 export function priorityScore(p: Player): number {
-  return p.skipped * 10 - p.consecutiveGames * 3 - p.games * 0.5;
+  return p.skipped * 10 - p.consecutiveGames * 3 - rotationGames(p) * 0.5;
+}
+
+/** Games as the rotation counts them: played plus any credited on joining late
+ * (`Player.creditGames`). What who-plays-next and "behind" read; the numbers
+ * players see and rankings use real games. */
+export function rotationGames(p: Pick<Player, "games" | "creditGames">): number {
+  return p.games + (p.creditGames ?? 0);
 }
 
 /** Highest priority first. Equal scores go to whoever became free earliest
@@ -397,6 +404,26 @@ export function playerPriority(pool: Player[]): Player[] {
 /** Marks a player ready and records when they became free to play. */
 export function markReady(p: Player, now: number): Player {
   return { ...p, status: "ready", idleSince: now };
+}
+
+/** Puts `ids` into the rotation at `now` (check-in, back from a rest, rejoin,
+ * added as ready). Someone behind everyone already in it (ready, not a host,
+ * not joining now) is credited up to the fewest anyone there has, counting
+ * completed matches plus credit, so they join the line and take turns instead
+ * of playing every other match to catch up. Credit is never lowered; hosts
+ * get none; at the start of a night there is nobody to be behind. */
+export function joinRotation(players: Player[], matches: Match[], ids: readonly string[], now: number): Player[] {
+  const played = new Map<string, number>();
+  for (const m of matches) if (m.status === "completed") for (const id of [...m.t1, ...m.t2]) played.set(id, (played.get(id) ?? 0) + 1);
+  const total = (p: Player) => (played.get(p.id) ?? 0) + (p.creditGames ?? 0);
+  const here = players.filter((p) => p.status === "ready" && !p.isHost && !ids.includes(p.id));
+  const target = here.length > 0 ? Math.min(...here.map(total)) : null;
+  return players.map((p) => {
+    if (!ids.includes(p.id)) return p;
+    const ready = markReady(p, now);
+    if (target === null || p.isHost || total(p) >= target) return ready;
+    return { ...ready, creditGames: (p.creditGames ?? 0) + target - total(p) };
+  });
 }
 
 /** Tier as points, for comparing two teams: A=3, B=2, C=1, D=0. Only the
@@ -668,7 +695,7 @@ function mustPlayers(pool: Player[], extraReady: number): Player[] {
  * `8 × familiarity − waitWeight × Σ priority + 6 × spread`, plus
  * `AVOID_AC_PENALTY` for an A with a C when `avoidAC`. `familiarity` is how
  * often each pair of the four has shared a match tonight (`meet`), `spread` is
- * `Σ (games − minGames)`. Lower is better. */
+ * `Σ (rotationGames − minGames)` (credited games count, see `rotationGames`). Lower is better. */
 export function groupCost(
   four: Player[],
   meet: Map<string, number>,
@@ -679,7 +706,7 @@ export function groupCost(
   let familiarity = 0;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
   const mixesAC = avoidAC && four.some((p) => p.level === "A") && four.some((p) => isLower(p.level));
-  const spread = four.reduce((sum, p) => sum + (p.games - minGames), 0);
+  const spread = four.reduce((sum, p) => sum + (rotationGames(p) - minGames), 0);
   const cost = 8 * familiarity - waitWeight * four.reduce((sum, p) => sum + priorityScore(p), 0) + 6 * spread + (mixesAC ? AVOID_AC_PENALTY : 0);
   return { cost, familiarity, spread };
 }
@@ -691,7 +718,7 @@ export function groupCost(
  *     in `pool`, which then only supplies the rest.
  *  2. Nobody plays a third match in a row, unless too few others are ready.
  *  3. The rest are chosen from the next 8 by priority: every combination is
- *     costed as `8 × familiarity − Σ priority + 6 × Σ (games − fewest games)`,
+ *     costed as `8 × familiarity − Σ priority + 6 × Σ (rotation games − fewest)`,
  *     where familiarity is how often each pair of the four has already shared
  *     a match tonight, plus `AVOID_AC_PENALTY` for an A with a C when
  *     `opts.avoidAC`. Lowest cost wins. Equal costs are settled, in order, by:
@@ -728,7 +755,7 @@ export function pickFour(
   if (rested.length >= 4 - must.length) rest = rested;
   rest = rest.slice(0, CANDIDATE_WINDOW);
 
-  const minGames = Math.min(...[...pool, ...must].map((p) => p.games));
+  const minGames = Math.min(...[...pool, ...must].map(rotationGames));
   const ranked = combinations(rest, 4 - must.length)
     .map((combo) => {
       const four = [...must, ...combo];
@@ -948,8 +975,8 @@ export function mostMatchesPlayed(players: Pick<Player, "status" | "games">[]): 
  * catch up, and a host only plays when a court is short, so neither is ever
  * flagged. Used for the Session tab's "behind" count and for the "Behind" tag
  * on Rankings, so the two always agree. */
-export function isBehind(p: Pick<Player, "status" | "games" | "isHost">, most: number): boolean {
-  return most - p.games >= 2 && p.status !== "left" && !p.isHost;
+export function isBehind(p: Pick<Player, "status" | "games" | "isHost" | "creditGames">, most: number): boolean {
+  return most - rotationGames(p) >= 2 && p.status !== "left" && !p.isHost;
 }
 
 export function buildGamesPlayed(players: Player[], playingIds: Set<string>): GamesPlayedVM {
@@ -1669,6 +1696,8 @@ export function resetPlayersForNewSession(players: Player[]): Player[] {
     delete next.afterMatch;
     // arrival order belongs to the session that just ended
     delete next.idleSince;
+    // so does any credit for arriving late
+    delete next.creditGames;
     return next;
   });
 }

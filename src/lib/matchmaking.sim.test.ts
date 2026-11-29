@@ -3,7 +3,7 @@ import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower } from "./hardGames";
 import { queueReasons } from "./queueReasons";
-import { applyAfterMatch, applyMatchStart, courtSuggestions, courtsDueToPause, dropStarted, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
+import { applyAfterMatch, applyMatchStart, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -96,6 +96,9 @@ interface Night {
   tierGaps: number[];
   /** Matches whose favourite, by hidden true skill, had more than a 70% chance (with `skill` only). */
   lopsided: number;
+  /** Late check-ins only: over matches started once they arrived, the most any late player played
+   * minus what the typical (median) regular played. Above 1 means they caught up instead of taking turns. */
+  lateExtra: number;
 }
 
 function playNight(scenario: Scenario, random: () => number, shuffleRoster: boolean): Night {
@@ -167,10 +170,14 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
   for (let t = start; t <= latest; t++) {
     const now = clock(t);
     // late arrivals check in
-    if (t >= arriveAt) players = players.map((p) => (p.status === "expected" && p.name > "P" + String(lateFrom).padStart(2, "0") ? markReady(p, now.getTime()) : p));
+    if (t >= arriveAt) {
+      const arriving = players.filter((p) => p.status === "expected" && p.name > "P" + String(lateFrom).padStart(2, "0")).map((p) => p.id);
+      if (arriving.length) players = joinRotation(players, matches, arriving, now.getTime());
+    }
     // hosts checked in by hand once round 1 is under way
     if (scenario.hosts?.mode === "checkin" && matches.length >= scenario.courts.length) {
-      players = players.map((p) => (hostIds.has(p.id) && p.status === "expected" ? markReady(p, now.getTime()) : p));
+      const arriving = players.filter((p) => hostIds.has(p.id) && p.status === "expected").map((p) => p.id);
+      if (arriving.length) players = joinRotation(players, matches, arriving, now.getTime());
     }
     // finish matches whose time is up
     for (const m of matches) {
@@ -335,6 +342,15 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
           return 1 / (1 + Math.exp(-0.62 * Math.abs(sum(m.t1) - sum(m.t2)))) > 0.7;
         }).length
       : 0,
+    lateExtra: (() => {
+      if (!scenario.late) return 0;
+      const after = new Map<string, number>();
+      for (const m of matches) if ((startAt.get(m.id) ?? 0) >= arriveAt) for (const id of [...m.t1, ...m.t2]) after.set(id, (after.get(id) ?? 0) + 1);
+      const late = finished.filter((p) => Number(p.id.slice(1)) >= lateFrom).map((p) => after.get(p.id) ?? 0);
+      const regular = finished.filter((p) => Number(p.id.slice(1)) < lateFrom && !p.isHost).map((p) => after.get(p.id) ?? 0);
+      const sorted = [...regular].sort((a, b) => a - b);
+      return Math.max(...late) - sorted[Math.floor(sorted.length / 2)];
+    })(),
     hostFirstStart: hostFirstStart,
     otherGames: finished.filter((p) => !hostIds.has(p.id)).reduce((sum, p) => sum + p.games, 0) / Math.max(1, finished.filter((p) => !hostIds.has(p.id)).length),
   };
@@ -367,6 +383,7 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     gap: worst((n) => n.gamesGap),
     avgGap: avg((n) => n.gamesGap),
     inARow: worst((n) => n.maxInARow),
+    lateExtra: worst((n) => n.lateExtra),
     wait: worst((n) => n.maxWait),
     partnerTwice: avg((n) => n.partnerTwice),
     straightBack: avg((n) => n.straightBack),
@@ -462,6 +479,7 @@ describe("whole evenings, 2 courts (A until 22:00, B until 21:00)", () => {
     expect(r.minRatio).toBeGreaterThanOrEqual(0.85);
     expect(r.gap).toBeLessThanOrEqual(2);
     expect(r.inARow).toBeLessThanOrEqual(2);
+    expect(r.lateExtra).toBeLessThanOrEqual(1);
   });
 });
 
