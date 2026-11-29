@@ -18,7 +18,7 @@ const item = (ids: string[], extra: Partial<QueueItem> = {}): QueueItem => ({
 });
 /** Reasons with one planned match. The queue is in priority order, as the app shows it. */
 const reasonsFor = (ids: string[], overrides: Record<string, Partial<Player>> = {}, extra: Partial<QueueItem> = {}, matches: Match[] = []) =>
-  queueReasons({ ordered: playerPriority(six(overrides)), plan: [item(ids, extra)], matches, requestedPairs: [], holdingHosts: false, singleCourt: true });
+  queueReasons({ ordered: playerPriority(six(overrides)), plan: [item(ids, extra)], matches, requestedPairs: [], singleCourt: true });
 const done = (id: string, t1: [string, string], t2: [string, string]): Match => ({ id, round: 1, num: 1, courtId: "1", status: "completed", t1, t2, s1: 21, s2: 15, elapsedAtTick0: 0 });
 /** `who` has shared two matches with each of `others` (opponents x and y are not here tonight). */
 const metTwice = (who: string, others: string[]): Match[] =>
@@ -26,14 +26,14 @@ const metTwice = (who: string, others: string[]): Match[] =>
 
 describe("queueReasons", () => {
   it("planned players", () => {
-    const r = queueReasons({ ordered, plan: [item(["a", "b", "c", "d"]), item(["e", "f", "a", "b"])], matches: [], requestedPairs: [], holdingHosts: false, singleCourt: true });
+    const r = queueReasons({ ordered, plan: [item(["a", "b", "c", "d"]), item(["e", "f", "a", "b"])], matches: [], requestedPairs: [], singleCourt: true });
     expect([r.get("a"), r.get("e")]).toEqual(["next", "after"]);
   });
   it("nobody below planned: no reason", () => expect(reasonsFor(["a", "b", "c", "d"]).get("e")).toBeNull());
   // skipped 1 keeps a first in line (priority 10 − 6) despite 2 in a row
   it("played two in a row", () => expect(reasonsFor(["b", "c", "d", "e"], { a: { consecutiveGames: 2, skipped: 1 } }).get("a")).toBe("streak"));
   it("host held back", () => {
-    const r = queueReasons({ ordered: playerPriority(six({ a: { isHost: true } })), plan: [item(["b", "c", "d", "e"])], matches: [], requestedPairs: [], holdingHosts: true, singleCourt: true });
+    const r = queueReasons({ ordered: playerPriority(six({ a: { isHost: true } })), plan: [item(["b", "c", "d", "e"])], matches: [], requestedPairs: [], singleCourt: true });
     expect(r.get("a")).toBe("host");
   });
   it("umpire edited or shuffled", () => {
@@ -45,11 +45,11 @@ describe("queueReasons", () => {
   it("hard match planned", () => expect(reasonsFor(["b", "c", "d", "e"], {}, { hard: true }).get("a")).toBe("relief"));
   it("D-free match planned", () => expect(reasonsFor(["b", "c", "d", "e"], {}, { noD: true }).get("a")).toBe("relief"));
   it("partner request", () => {
-    const r = queueReasons({ ordered, plan: [item(["b", "c", "d", "e"])], matches: [], requestedPairs: [["c", "b"]], holdingHosts: false, singleCourt: true });
+    const r = queueReasons({ ordered, plan: [item(["b", "c", "d", "e"])], matches: [], requestedPairs: [["c", "b"]], singleCourt: true });
     expect(r.get("a")).toBe("request");
   });
   it("passed over for a later match: mixes in players coming off court", () => {
-    const r = queueReasons({ ordered, plan: [item(["a", "b", "c", "d"]), item(["f", "a", "b", "c"])], matches: [], requestedPairs: [], holdingHosts: false, singleCourt: false });
+    const r = queueReasons({ ordered, plan: [item(["a", "b", "c", "d"]), item(["f", "a", "b", "c"])], matches: [], requestedPairs: [], singleCourt: false });
     expect(r.get("e")).toBe("courtMix");
   });
   it("would repeat a group", () => {

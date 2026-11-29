@@ -15,7 +15,7 @@ export const courtCount = (n: number) => count(n, "court", "courts");
 /** "2–7", or just "2" when the two are the same. */
 export const range = (min: number, max: number) => (min === max ? String(min) : `${min}–${max}`);
 
-const hostLater = "Host · plays after round 1";
+const hostLater = "Host · plays when needed";
 
 export const copy = {
   common: {
@@ -324,9 +324,8 @@ export const copy = {
     playerA: "Player A",
     playerB: "Player B",
     pairThem: "Pair them",
-    hostTitle: "Host · plays later",
-    hostLocked: "Round 1 has started, so this only applies to the next session.",
-    hostHint: "Sits out the first round, then joins the rotation normally.",
+    hostTitle: "Host · on standby",
+    hostHint: "Stays out of the rotation and plays only when a court is a player short.",
     countInRankings: "Count in rankings",
     countHint: `Off: still plays, but is listed under "Not ranked" and doesn't affect anyone else's rankings.`,
     tierWord: (level: string) => `Tier ${level}`,

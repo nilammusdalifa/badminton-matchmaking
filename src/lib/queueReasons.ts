@@ -26,10 +26,9 @@ export function queueReasons(args: {
   plan: QueueItem[];
   matches: Match[];
   requestedPairs: [string, string][];
-  holdingHosts: boolean;
   singleCourt: boolean;
 }): Map<string, QueueReason | null> {
-  const { ordered, plan, matches, requestedPairs, holdingHosts, singleCourt } = args;
+  const { ordered, plan, matches, requestedPairs, singleCourt } = args;
   const planned = plan.map(idsOf);
   const meet = pairCounts(matches).meet;
   const out = new Map<string, QueueReason | null>();
@@ -42,7 +41,7 @@ export function queueReasons(args: {
     const k = planned.findIndex((ids) => ids.some((id) => below.has(id)));
     if (k === -1) return null;
     if (x.consecutiveGames >= MAX_CONSECUTIVE) return "streak";
-    if (x.isHost && holdingHosts) return "host";
+    if (x.isHost) return "host";
 
     const item = plan[k];
     if (item.seed !== 0 || item.reasons.includes(copy.reason.setByUmpire)) return "manual";

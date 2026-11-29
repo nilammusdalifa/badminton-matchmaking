@@ -451,9 +451,10 @@ const LOOKAHEAD_PLAYERS = 6;
 /** Most tier points apart the teams of an uneven split may be (A+B vs B+C, A+A vs B+B). */
 const UNEVEN_MAX_GAP = 2;
 
-/** Ready players, counting those on court (they stay "ready" while they play). */
+/** Ready players, counting those on court (they stay "ready" while they play).
+ * Hosts are left out: they are on standby and only fill a short court. */
 function readyCount(players: Player[]): number {
-  return players.filter((p) => p.status === "ready").length;
+  return players.filter((p) => p.status === "ready" && !p.isHost).length;
 }
 
 const isSmall = (ready: number) => ready >= MIN_VARIETY_PLAYERS && ready <= SMALL_GROUP_MAX;
@@ -756,8 +757,6 @@ function pickFillers(pair: [Player, Player], rest: Player[], must: Player[], see
 }
 
 export interface SuggestionOptions {
-  /** Hosts wait out the first round: leave them out while enough others can fill the court. */
-  holdHosts?: boolean;
   /** Only one court can take a match, so waiting players count for more. */
   singleCourt?: boolean;
   /** Players beyond the pool that the must-play cap should also count (see `pickFour`). */
@@ -783,11 +782,10 @@ export function buildSuggestion(
   options: SuggestionOptions = {},
 ): Suggestion | null {
   let pool = readyPool(players, matches).filter((p) => !excludeIds.includes(p.id));
-  if (options.holdHosts) {
-    // Only while four others are there to play — a court never sits empty for a host.
-    const others = pool.filter((p) => !p.isHost);
-    if (others.length >= 4) pool = others;
-  }
+  // Hosts are on standby all night: they play only when four others can't fill the court,
+  // so a court never sits empty for a host.
+  const others = pool.filter((p) => !p.isHost);
+  if (others.length >= 4) pool = others;
   if (pool.length < 4) return null;
   const ordered = playerPriority(pool);
   const counts = pairCounts(matches);
@@ -874,8 +872,8 @@ export function buildSuggestion(
   ];
   let familiarity = 0;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
-  // "New group" only means something once everyone has been on court
-  const everyonePlayed = players.filter((p) => p.status === "ready").every((p) => matches.some((m) => m.t1.includes(p.id) || m.t2.includes(p.id)));
+  // "New group" only means something once everyone has been on court (hosts on standby aside)
+  const everyonePlayed = players.filter((p) => p.status === "ready" && !p.isHost).every((p) => matches.some((m) => m.t1.includes(p.id) || m.t2.includes(p.id)));
   if (everyonePlayed && familiarity === 0) reasons.push(copy.reason.newGroup);
   const streak = four.find((p) => p.consecutiveGames >= 2);
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
@@ -883,18 +881,6 @@ export function buildSuggestion(
   const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2));
   // `hard` is the all-A/B game, `noD` the D-free one for a C who carried a D; each only when true
   return { team1: split.team1, team2: split.team2, four, reasons, balanceNote, ...(reliefKind === "upper" ? { hard: true } : {}), ...(reliefKind === "mid" ? { noD: true } : {}) };
-}
-
-/** Hosts wait out the first round: until one match has started on every open court. */
-export function hostsHolding(courts: Court[], matches: Match[]): boolean {
-  return matches.length < courts.filter((c) => !c.paused).length;
-}
-
-/** The "Host" box on a player locks once round 1 has started. Counts every
- * court, paused or not: with all courts paused and no match yet, round 1 hasn't
- * started, so the box must still work. */
-export function hostSwitchLocked(courts: Court[], matches: Match[]): boolean {
-  return matches.length >= Math.max(1, courts.length);
 }
 
 /** Everyone on the roster by games played, fewest first. A player two or more
@@ -909,10 +895,11 @@ export function mostMatchesPlayed(players: Pick<Player, "status" | "games">[]): 
 }
 
 /** Two or more matches fewer than the busiest player. Someone who has left can't
- * catch up, so they're never flagged. Used for the Session tab's "behind" count
- * and for the "Behind" tag on Rankings, so the two always agree. */
-export function isBehind(p: Pick<Player, "status" | "games">, most: number): boolean {
-  return most - p.games >= 2 && p.status !== "left";
+ * catch up, and a host only plays when a court is short, so neither is ever
+ * flagged. Used for the Session tab's "behind" count and for the "Behind" tag
+ * on Rankings, so the two always agree. */
+export function isBehind(p: Pick<Player, "status" | "games" | "isHost">, most: number): boolean {
+  return most - p.games >= 2 && p.status !== "left" && !p.isHost;
 }
 
 export function buildGamesPlayed(players: Player[], playingIds: Set<string>): GamesPlayedVM {
@@ -973,7 +960,9 @@ export function fewPlayersHint(readyCount: number, openCourts: number): string |
 export function lockableWaiting(players: Player[], matches: Match[], courts: Court[], now: Date, hasLocked: boolean): number {
   const open = openCourts(courts, matches, now);
   const idle = open.filter((c) => !matches.some((m) => m.status === "in_progress" && m.courtId === c.id)).length;
-  return Math.max(0, readyPool(players, matches).length - 4 * idle) + (hasLocked ? 1 : 0);
+  // hosts on standby aren't waiting to be mixed in
+  const waiting = readyPool(players, matches).filter((p) => !p.isHost).length;
+  return Math.max(0, waiting - 4 * idle) + (hasLocked ? 1 : 0);
 }
 
 /** How many of the planned matches are locked: none when Plan ahead is off (the
@@ -1086,7 +1075,7 @@ export function planQueue(args: {
         keeping = false;
         const extraReady = 4 * Math.max(j, running.length ? 1 : 0);
         const seed = seedAt && seedAt.index === j ? seedAt.seed : (args.seeds?.[j] ?? 0);
-        const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, holdHosts: hostsHolding(courts, M), extraReady, hardGames, avoidAC: j < avoidACBefore });
+        const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore });
         if (!sug) break;
         item = {
           team1: [sug.team1[0].id, sug.team1[1].id],
@@ -1146,7 +1135,6 @@ export function courtSuggestions(
   const claimed: string[] = [];
   const out: Record<string, Suggestion | null> = {};
   const options: SuggestionOptions = {
-    holdHosts: hostsHolding(courts, matches),
     singleCourt: openCourts(courts, matches, now).length === 1,
     hardGames,
   };

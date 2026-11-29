@@ -154,7 +154,6 @@ export function ManageTab({
                       <input
                         type="checkbox"
                         checked={draftHost}
-                        disabled={p.hostLocked}
                         onChange={(e) => {
                           setDraftHost(e.target.checked);
                           // A host usually isn't competing; the box below can switch it back on.
@@ -163,9 +162,7 @@ export function ManageTab({
                       />
                       <span>
                         <span className={styles.hostToggleTitle}>{copy.manage.hostTitle}</span>
-                        <span className={styles.hostToggleHint}>
-                          {p.hostLocked ? copy.manage.hostLocked : copy.manage.hostHint}
-                        </span>
+                        <span className={styles.hostToggleHint}>{copy.manage.hostHint}</span>
                       </span>
                     </label>
                     <label className={styles.hostToggle}>

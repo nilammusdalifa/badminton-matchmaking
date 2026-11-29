@@ -18,8 +18,6 @@ import {
   planQueue,
   courtsDueToPause,
   fewPlayersHint,
-  hostsHolding,
-  hostSwitchLocked,
   formatElapsed,
   initialsFor,
   isCourtClosingSoon,
@@ -2000,12 +1998,6 @@ export function useSessionStore() {
     });
   }, [suggestions, plan, state.queue.length, state.matches, state.courts, state.tick, livePlayers, hideTiers, shuffleQueue, openEditQueue]);
 
-  // Hosts wait out the first round: until every open court has started a match.
-  const holdingHosts = hostsHolding(state.courts, state.matches);
-  // The "Host" box locks once round 1 has started. Counts every court, paused
-  // or not: with both paused and no match yet, round 1 hasn't started.
-  const hostLocked = hostSwitchLocked(state.courts, state.matches);
-
   const managePlayersVM = useMemo<ManagePlayerEntry[]>(() => {
     const liveGames = (id: string) => livePlayers.find((x) => x.id === id)?.games ?? 0;
     return [...state.players]
@@ -2056,7 +2048,7 @@ export function useSessionStore() {
           statusTone = "warning";
           actions = [{ label: copy.status.cancelSkip, onClick: () => cancelSkip(p.id) }];
         } else {
-          statusLabel = p.isHost && holdingHosts ? copy.session.hostLater : copy.status.inQueue(p.skipped);
+          statusLabel = p.isHost ? copy.session.hostLater : copy.status.inQueue(p.skipped);
           statusTone = "warning";
           actions = [{ label: copy.status.leave, onClick: () => leavePlayer(p.id) }];
           // checked in by mistake and not played yet
@@ -2073,12 +2065,11 @@ export function useSessionStore() {
           isHost: Boolean(p.isHost),
           inRankings: p.inRankings !== false,
           gamesLabel: copy.status.gamesLabel(live.games),
-          hostLocked,
           onSave: (name: string, level: SkillLevel, isHost: boolean, inRankings: boolean) => updatePlayer(p.id, name, level, isHost, inRankings),
           onRemove: canRemovePlayer(live, state.matches) ? () => removePlayer(p.id) : null,
         };
       });
-  }, [state.players, state.matches, livePlayers, holdingHosts, hostLocked, isPlaying, setAfterMatch, uncheckIn, rejoinPlayer, checkIn, resumePlayer, leavePlayer, cancelSkip, updatePlayer, removePlayer]);
+  }, [state.players, state.matches, livePlayers, isPlaying, setAfterMatch, uncheckIn, rejoinPlayer, checkIn, resumePlayer, leavePlayer, cancelSkip, updatePlayer, removePlayer]);
 
   const readyPlayers = useMemo(() => readyPool(), [readyPool]);
   const orderedReady = useMemo(() => playerPriority(readyPlayers), [readyPlayers]);
@@ -2094,7 +2085,6 @@ export function useSessionStore() {
       plan,
       matches: state.matches,
       requestedPairs: state.requestedPairs,
-      holdingHosts,
       singleCourt: openCourts(state.courts, state.matches, new Date()).length === 1,
     });
     // a watcher never learns tiers: "A hard match is planned" reads as balancing to them
@@ -2112,7 +2102,7 @@ export function useSessionStore() {
         hasStreak: p.consecutiveGames >= 2,
         consec: p.consecutiveGames,
         waitMin: p.idleSince ? Math.max(0, Math.floor((now - p.idleSince) / 60000)) : null,
-        note: p.isHost && holdingHosts ? copy.session.hostLater : undefined,
+        note: p.isHost ? copy.session.hostLater : undefined,
         queueTag: queueTagFor(p.id),
         reason: reasonText(p.id),
         onSkip: () => skipNext(p.id),
@@ -2120,7 +2110,7 @@ export function useSessionStore() {
       }));
     // state.tick keeps the minutes waited current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedReady, holdingHosts, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer]);
+  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer]);
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (p.skipNextRound && p.status === "ready" && !isPlaying(p.id)));

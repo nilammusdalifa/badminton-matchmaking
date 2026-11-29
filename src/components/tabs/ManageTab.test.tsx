@@ -10,7 +10,6 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
     level: "B",
     isHost: false,
     inRankings: true,
-    hostLocked: false,
     statusTone: "ready",
     statusLabel: "Ready",
     gamesLabel: "0 games",

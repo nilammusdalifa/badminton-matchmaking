@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion } from "../types";
-import { bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, hostSwitchLocked, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, hostsHolding, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -410,22 +410,6 @@ describe("games played list", () => {
   });
 });
 
-describe("host switch lock", () => {
-  const courts = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
-  const m = (n: number): Match[] => Array.from({ length: n }, (_, i) => ({ ...completed("m" + i, ["a", "b"], ["c", "d"], 21, 5), num: i + 1 }));
-
-  it("is open until a match has started on every court", () => {
-    expect(hostSwitchLocked(courts, m(0))).toBe(false);
-    expect(hostSwitchLocked(courts, m(1))).toBe(false);
-    expect(hostSwitchLocked(courts, m(2))).toBe(true);
-  });
-
-  it("stays open with every court paused and nothing started", () => {
-    // pausing a court doesn't make round 1 'started'
-    expect(hostSwitchLocked(courts.map((c) => ({ ...c, paused: true })), m(0))).toBe(false);
-  });
-});
-
 describe("live scoring", () => {
   const live: Match = { ...completed("live", ["ana", "bo"], ["cy", "di"], 0, 0), status: "in_progress" };
   const done = completed("done", ["ana", "bo"], ["cy", "di"], 21, 15);
@@ -808,7 +792,7 @@ describe("rotation rules", () => {
     expect(pickFour(players, new Map())!.map((p) => p.id)).toContain("p7");
   });
 
-  it("holds hosts out of the first round while enough others can play", () => {
+  it("holds hosts out of round 1 while enough others can play", () => {
     const players = roster(10).map((p, i) => (i < 2 ? { ...p, isHost: true } : p));
     const s = courtSuggestions(twoCourts, players, [], [], {}, at7);
     const played = [...s["1"]!.four, ...s["2"]!.four].map((p) => p.id);
@@ -817,26 +801,37 @@ describe("rotation rules", () => {
     expect(played).not.toContain("p1");
   });
 
-  it("lets hosts in once every open court has started a match", () => {
+  it("keeps hosts on standby after round 1, however long they have waited", () => {
+    const players = roster(10).map((p, i) => (i < 2 ? { ...p, isHost: true, skipped: 6 } : p));
+    const round1 = [done("a", ["p2", "p3", "p4", "p5"]), done("b", ["p6", "p7", "p8", "p9"])];
+    const s = courtSuggestions(twoCourts, players, round1, [], {}, at7);
+    const played = [...s["1"]!.four, ...s["2"]!.four].map((p) => p.id);
+    expect(played).toHaveLength(8);
+    expect(played).not.toContain("p0");
+    expect(played).not.toContain("p1");
+  });
+
+  it("a host fills in when a court is short of players", () => {
     const players = roster(12).map((p, i) => (i < 2 ? { ...p, isHost: true } : p));
     const started: Match[] = [done("a", ["p2", "p3", "p4", "p5"]), done("b", ["p6", "p7", "p8", "p9"])].map((m) => ({ ...m, status: "in_progress" as const }));
     // everyone else is on court; only the hosts and two others are left
-    expect(hostsHolding(twoCourts, started)).toBe(false);
-    const s = buildSuggestion(players, started, [], [], 0, { holdHosts: hostsHolding(twoCourts, started) })!;
+    const s = buildSuggestion(players, started, [], [], 0)!;
     expect(s.four.map((p) => p.id).sort()).toEqual(["p0", "p1", "p10", "p11"]);
   });
 
   it("never leaves a court empty for a host: with too few others, hosts play", () => {
     const players = roster(6).map((p, i) => (i < 3 ? { ...p, isHost: true } : p));
-    expect(buildSuggestion(players, [], [], [], 0, { holdHosts: true })).not.toBeNull();
+    expect(buildSuggestion(players, [], [], [], 0)).not.toBeNull();
   });
 
-  it("holds hosts only until each open court has a match", () => {
-    expect(hostsHolding(twoCourts, [])).toBe(true);
-    expect(hostsHolding(twoCourts, [done("a", ["p0", "p1", "p2", "p3"])])).toBe(true);
-    expect(hostsHolding(twoCourts, [done("a", ["p0", "p1", "p2", "p3"]), done("b", ["p4", "p5", "p6", "p7"])])).toBe(false);
-    // a paused court doesn't need a match of its own
-    expect(hostsHolding([twoCourts[0], { ...twoCourts[1], paused: true }], [done("a", ["p0", "p1", "p2", "p3"])])).toBe(false);
+  it("a host on standby is never flagged as behind", () => {
+    expect(isBehind({ status: "ready", games: 0, isHost: true }, 5)).toBe(false);
+    expect(isBehind({ status: "ready", games: 0 }, 5)).toBe(true);
+  });
+
+  it("a host on standby isn't counted as waiting to lock the plan", () => {
+    const players = roster(12).map((p, i) => (i < 4 ? { ...p, isHost: true } : p));
+    expect(lockableWaiting(players, [], [twoCourts[0]], at7, false)).toBe(4);
   });
 
   it("says 'New group' only once everyone ready has played", () => {
@@ -1347,6 +1342,11 @@ describe("hard games", () => {
     const players = [...roster(), T("a3", "A")].map((p) => (p.id === "b2" ? { ...p, consecutiveGames: 2, skipped: 5 } : p));
     const sug = buildSuggestion(players, history, [], [], 0, { hardGames: true })!;
     expect(sug.hard).toBe(true);
+    expect(new Set(four(sug)).size).toBe(4);
+    expect(four(sug)).toEqual(expect.arrayContaining(["a1", "b2"]));
+  });
+});
+
 describe("hard games: the wait guard (25 Nov, match 7)", () => {
   // The real night: 10 ready on one court, so must-play is at 3 waits. Timothy, Setyo, Geraldo and
   // Mario had each carried twice; Dadang (C) was first in line after waiting 2. The all-B game sent
@@ -1390,11 +1390,6 @@ describe("hard games: the wait guard (25 Nov, match 7)", () => {
     const sug = buildSuggestion(players(1), history, [], [], 0, opts)!;
     expect(sug.hard).toBe(true);
     expect(sug.four.map((p) => p.id).sort()).toEqual(["geraldo", "mario", "setyo", "timothy"]);
-  });
-});
-
-    expect(new Set(four(sug)).size).toBe(4);
-    expect(four(sug)).toEqual(expect.arrayContaining(["a1", "b2"]));
   });
 });
 

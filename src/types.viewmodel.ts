@@ -187,8 +187,6 @@ export interface ManagePlayerEntry {
   inRankings: boolean;
   /** "3 games" — every game played, counted or not. */
   gamesLabel: string;
-  /** Round 1 has started, so a host flag set now would change nothing this session. */
-  hostLocked: boolean;
   /** False when the change was refused (blank or duplicate name), so the editor stays open. */
   onSave: (name: string, level: SkillLevel, isHost: boolean, inRankings: boolean) => boolean;
   /** Null while the player has games or matches on record. */

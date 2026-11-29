@@ -3,7 +3,7 @@ import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower } from "./hardGames";
 import { queueReasons } from "./queueReasons";
-import { applyAfterMatch, applyMatchStart, courtSuggestions, courtsDueToPause, dropStarted, hostsHolding, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
+import { applyAfterMatch, applyMatchStart, courtSuggestions, courtsDueToPause, dropStarted, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -205,7 +205,8 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
       const sug = suggestions[courtId]!;
       const ids = sug.four.map((p) => p.id);
       // the Waiting list's order, as the store builds it: was anyone ranked above one of the four left out?
-      const ordered = playerPriority(readyPool(live, matches));
+      // hosts on standby sit at the top of the line by design, so they don't count as passed over
+      const ordered = playerPriority(readyPool(live, matches).filter((p) => !p.isHost || ids.includes(p.id)));
       const lastOfFour = Math.max(...ids.map((id) => ordered.findIndex((p) => p.id === id)));
       if (ordered.slice(0, lastOfFour).some((p) => !ids.includes(p.id))) skipStarts++;
       // and does everyone the plan passed over get a reason, as the Waiting list shows it?
@@ -215,7 +216,6 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
         plan: full,
         matches,
         requestedPairs: [],
-        holdingHosts: hostsHolding(courts, matches),
         singleCourt: openCourts(open, matches, now).length === 1,
       });
       ordered.forEach((p, i) => {
@@ -253,7 +253,7 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
       matches = [...matches, match];
       startAt.set(match.id, t);
       endsAt.set(match.id, t + 14 + Math.floor(random() * 10));
-      const waiting = Math.max(...players.filter((p) => p.status === "ready").map((p) => p.skipped));
+      const waiting = Math.max(...players.filter((p) => p.status === "ready" && !p.isHost).map((p) => p.skipped));
       maxWait = Math.max(maxWait, waiting);
       if (courts.filter((c) => !c.paused).length === 1) waitOneCourt = Math.max(waitOneCourt, waiting);
       if (Number.isNaN(hostFirstStart) && ids.some((id) => hostIds.has(id))) hostFirstStart = t - start;
@@ -297,7 +297,8 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
       if (four.includes("A") && four.some(isLower)) acOverlaps++;
     }
   }
-  const games = finished.filter((p) => Number(p.id.slice(1)) < lateFrom).map((p) => p.games);
+  // hosts marked as hosts are on standby: they only fill a short court, so they aren't in the games gap
+  const games = finished.filter((p) => Number(p.id.slice(1)) < lateFrom && !p.isHost).map((p) => p.games);
   const tierPoints = (team: string[]) => team.reduce((sum, id) => sum + tierPointsOf(levelOf.get(id)), 0);
   const tierGaps = matches.map((m) => Math.abs(tierPoints(m.t1) - tierPoints(m.t2)));
   return {
@@ -479,18 +480,30 @@ describe("whole evenings, 3 courts (all until 22:00)", () => {
 });
 
 describe("hosts on a 16-player night", () => {
-  // Nilam and Raden: out of round 1, then in the rotation like everyone else.
-  for (const mode of ["flag", "checkin"] as const) {
-    it(mode === "flag" ? "hosts marked as hosts" : "hosts checked in after round 1", () => {
-      const r = summarize({ players: 16, courts: twoCourts, hosts: { count: 2, mode } }, NIGHTS, false);
-      // first match ends ~14-23 minutes in, and that is when the hosts first play
-      expect(r.hostFirstStart).toBeGreaterThanOrEqual(14);
-      expect(r.latestHostStart).toBeLessThanOrEqual(25);
-      expect(Math.abs(r.hostGames - r.otherGames)).toBeLessThanOrEqual(1);
-      expect(r.minRatio).toBeGreaterThanOrEqual(0.85);
-      expect(r.gap).toBeLessThanOrEqual(2);
-    });
-  }
+  // Nilam and Raden marked as hosts are on standby all night: 14 others always fill both courts.
+  it("hosts marked as hosts never play while others can fill the courts", () => {
+    const r = summarize({ players: 16, courts: twoCourts, hosts: { count: 2, mode: "flag" } }, NIGHTS, false);
+    expect(r.hostGames).toBe(0);
+    expect(r.minRatio).toBeGreaterThanOrEqual(0.85);
+    expect(r.gap).toBeLessThanOrEqual(2);
+  });
+
+  // Not marked as hosts, just checked in once round 1 is under way: in the rotation like everyone else.
+  it("hosts checked in after round 1", () => {
+    const r = summarize({ players: 16, courts: twoCourts, hosts: { count: 2, mode: "checkin" } }, NIGHTS, false);
+    // first match ends ~14-23 minutes in, and that is when the hosts first play
+    expect(r.hostFirstStart).toBeGreaterThanOrEqual(14);
+    expect(r.latestHostStart).toBeLessThanOrEqual(25);
+    expect(Math.abs(r.hostGames - r.otherGames)).toBeLessThanOrEqual(1);
+    expect(r.minRatio).toBeGreaterThanOrEqual(0.85);
+    expect(r.gap).toBeLessThanOrEqual(2);
+  });
+
+  it("9 players with 2 hosts on 2 courts: the hosts fill the short court, and play less than the others", () => {
+    const r = summarize({ players: 9, courts: twoCourts, hosts: { count: 2, mode: "flag" } }, NIGHTS, false);
+    expect(r.hostGames).toBeGreaterThan(0);
+    expect(r.hostGames).toBeLessThan(r.otherGames);
+  });
 });
 
 describe("Lock planned matches on vs off (Up next, Then, …: one planned match per court)", () => {
@@ -549,10 +562,9 @@ describe("Lock planned matches on vs off (Up next, Then, …: one planned match 
     expect(ahead.inARow).toBeLessThanOrEqual(2);
   });
 
-  it("hosts still sit out round 1 when matches are planned ahead", () => {
+  it("hosts stay on standby when matches are planned ahead", () => {
     const r = summarize({ players: 16, courts: twoCourts, planAhead: true, hosts: { count: 2, mode: "flag" } }, NIGHTS, false);
-    expect(r.hostFirstStart).toBeGreaterThanOrEqual(14);
-    expect(r.latestHostStart).toBeLessThanOrEqual(25);
+    expect(r.hostGames).toBe(0);
     expect(r.minRatio).toBeGreaterThanOrEqual(0.95);
   });
 });

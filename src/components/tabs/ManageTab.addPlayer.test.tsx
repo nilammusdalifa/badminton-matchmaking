@@ -13,7 +13,6 @@ function manageProps(overrides: Partial<SessionStore["manage"]> = {}): SessionSt
     level: "B",
     isHost: false,
     inRankings: true,
-    hostLocked: false,
     statusTone: "default",
     statusLabel: "In queue",
     gamesLabel: "0 games",
