@@ -147,8 +147,9 @@ rounds; both built and merged).
   at most the matches they have played** (`hard × 2 ≤ played`, counting matches on court,
   matches planned in the plan's own look-ahead, and finished ones). So the first hard game
   is allowed, then a mixed match comes before the next one: their hard share stays within
-  one match of half. This binds at every setting of "How often" (at "every 2nd" the
-  rhythm usually keeps it, at "every round" it does the work).
+  one match of half. It applies only at "Every round" (agreed with the organizer, 2026-12-07:
+  at "every 2nd" and "every 3rd" the rhythm already leaves mixed matches in between, and
+  applying it there cut hard games below what happens by chance).
 - It is a rule on who joins a planned hard game: when fewer than four free upper players
   are eligible the round stays mixed and the hard game stays due, as the rhythm already
   says. A must-play upper player still plays the hard game (the must-play rule is not

@@ -1054,7 +1054,8 @@ export function buildSuggestion(
       lowerSeats: openCourts > 1 ? 4 : 0,
       // the same line `mustPlayers` draws, so the guard and must-play agree on "too long"
       waitLimit: mustPlayAfter(pool.length + extraReady),
-      hardBlocked: hardShareBlocked(matches, levelOf),
+      // upper players alternate hard and mixed matches only when a hard game is due every round; every 2nd or 3rd round already leaves mixed matches between (agreed with the organizer, 2026-12-07)
+      hardBlocked: hardEveryOf(options.hardEvery) === 1 ? hardShareBlocked(matches, levelOf) : new Set<string>(),
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });

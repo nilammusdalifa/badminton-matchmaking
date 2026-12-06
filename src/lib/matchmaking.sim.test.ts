@@ -956,11 +956,12 @@ describe("level rounds on the 2 December roster", () => {
     expect(on.lowerMatches).toBeGreaterThan(0);
   });
 
-  it("asking for every round gives more level games than every 2nd, and every 3rd gives fewer", () => {
+  it("every 3rd round gives fewer level games than every 2nd; every round no more, since upper players alternate hard and mixed matches there", () => {
     const [one, two, three] = [at(1), at(2), at(3)];
-    expect(one.hardMatches).toBeGreaterThan(two.hardMatches);
+    // every round: the same four may not play hard twice running, so it cannot beat every 2nd (agreed with the organizer, 2026-12-07)
+    expect(one.hardMatches).toBeLessThanOrEqual(two.hardMatches);
     expect(three.hardMatches).toBeLessThan(two.hardMatches);
-    expect(one.lowerMatches).toBeGreaterThan(two.lowerMatches);
+    expect(one.lowerMatches).toBeLessThanOrEqual(two.lowerMatches);
     expect(three.lowerMatches).toBeLessThan(two.lowerMatches);
   });
 });
