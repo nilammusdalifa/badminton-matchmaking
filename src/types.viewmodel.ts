@@ -63,6 +63,8 @@ export interface RecentResultEntry {
   resultMode: ResultMode;
   /** Ended early: the score is shown, but it isn't anyone's win or loss. */
   notCounted: boolean;
+  /** Closed "score later": no score yet. */
+  scorePending: boolean;
 }
 
 export interface GamesPlayedRow {
@@ -279,6 +281,8 @@ export interface MatchLogEntry {
   resultMode: ResultMode;
   /** Stopped early and not counted towards anyone's record. */
   notCounted: boolean;
+  /** Closed "score later": no score yet. */
+  scorePending: boolean;
   /** When it started: "20 min ago", or the clock time once the session is over; null when unknown. */
   startedLabel: string | null;
   onEditScore: () => void;

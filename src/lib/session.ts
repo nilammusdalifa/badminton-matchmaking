@@ -1367,6 +1367,7 @@ export function buildTierChecks(players: Player[], matches: Match[]): TierCheck[
             own,
             opp,
             resultMode,
+            scorePending: !!m.scorePending,
             verdict: !judged ? null : off <= -TIER_CHECK_MARGIN ? ("below" as const) : off >= TIER_CHECK_MARGIN ? ("above" as const) : ("about" as const),
           };
         }),

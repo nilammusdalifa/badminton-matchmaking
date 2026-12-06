@@ -106,6 +106,13 @@ describe("queue reasons", () => {
   });
 });
 
+describe("ending with scores missing", () => {
+  it("says how many matches still need a score", () => {
+    expect(copy.confirm.endPending(1)).toBe("1 match still needs a score. It won't count in Rankings.");
+    expect(copy.confirm.endPending(2)).toBe("2 matches still need a score. They won't count in Rankings.");
+  });
+});
+
 describe("next match copy", () => {
   it("says what starting a match on a running court does", () => {
     expect(copy.court.nextMatch).toBe("Next match");

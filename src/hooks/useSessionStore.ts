@@ -2254,6 +2254,7 @@ export function useSessionStore() {
         winner: m.counted === false ? null : winner,
         resultMode,
         notCounted: m.counted === false,
+        scorePending: !!m.scorePending,
       };
     });
   }, [state.matches, state.players]);
@@ -2289,6 +2290,7 @@ export function useSessionStore() {
         isTie: m.status === "completed" && m.counted !== false && m.s1 === m.s2 && resultMode === "score",
         resultMode,
         notCounted: m.counted === false,
+        scorePending: !!m.scorePending,
         startedLabel: startedAt === null ? null : formatAgo(startedAt, now, scheduleOver || state.sessionEnded),
         onEditScore: () => openScorekeeper(m.id),
         onDelete: () => openDeleteMatchConfirm(m.id),
@@ -2403,6 +2405,8 @@ export function useSessionStore() {
     openCourts(state.courts, state.matches, new Date()).length,
   );
   const activeMatchesCount = useMemo(() => state.matches.filter((m) => m.status === "in_progress").length, [state.matches]);
+  // closed "score later" and still unscored: ending the night would leave them out of Rankings
+  const pendingScoresCount = useMemo(() => pendingScores(state.matches).length, [state.matches]);
   const pendingDeleteMatch = state.pendingDeleteMatchId ? state.matches.find((m) => m.id === state.pendingDeleteMatchId) : null;
   const pendingDeleteCourtName = pendingDeleteMatch ? state.courts.find((c) => c.id === pendingDeleteMatch.courtId)?.name || "the court" : "";
 
@@ -2625,9 +2629,8 @@ export function useSessionStore() {
               : copy.confirm.deleteTitle(pendingDeleteMatch?.num ?? null),
       body:
         state.confirmAction === "end"
-          ? activeMatchesCount > 0
-            ? copy.confirm.endInProgressBody(activeMatchesCount)
-            : copy.confirm.endBody
+          ? (activeMatchesCount > 0 ? copy.confirm.endInProgressBody(activeMatchesCount) : copy.confirm.endBody) +
+            (pendingScoresCount > 0 ? " " + copy.confirm.endPending(pendingScoresCount) : "")
           : state.confirmAction === "reset"
             ? copy.confirm.resetBody
             : pendingDeleteMatch?.status === "in_progress"

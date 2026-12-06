@@ -7,6 +7,7 @@ type Played = TierCheckEntry["matches"][number];
 
 /** What happened, in the words the results list uses when there is no score. */
 function resultText(m: Played): string {
+  if (m.scorePending) return copy.court.scoreNeeded;
   if (m.resultMode === "score") return `${m.own}–${m.opp}`;
   if (m.resultMode === "none") return copy.session.played;
   return m.own > m.opp ? copy.tierCheck.won : m.own < m.opp ? copy.tierCheck.lost : copy.tierCheck.tied;

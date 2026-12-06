@@ -10,7 +10,7 @@ function entry(over: Partial<TierCheckEntry> = {}): TierCheckEntry {
     name: "Dadang",
     level: "A",
     tierText: "A?",
-    matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 12, opp: 21, resultMode: "score", verdict: "below" }],
+    matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }],
     onKeep: () => {},
     onSetLevel: () => {},
     ...over,
@@ -32,14 +32,22 @@ describe("TierCheckCard", () => {
     const text = renderText(
       <TierCheckCard
         checks={[
-          entry({ matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 1, opp: 0, resultMode: "winner", verdict: "above" }] }),
-          entry({ id: "v", name: "Arria", matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 0, opp: 0, resultMode: "none", verdict: null }] }),
+          entry({ matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 1, opp: 0, resultMode: "winner", scorePending: false, verdict: "above" }] }),
+          entry({ id: "v", name: "Arria", matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 0, opp: 0, resultMode: "none", scorePending: false, verdict: null }] }),
         ]}
       />,
     );
     expect(text).toContain("With Ulfa vs Setyo & Mario · Won");
     expect(text).toContain("With Ulfa vs Setyo & Mario · Played");
     expect(text).not.toContain("1–0");
+    expect(text).not.toContain("0–0");
+  });
+
+  it("a pending match reads Score needed in place of the score", () => {
+    const text = renderText(
+      <TierCheckCard checks={[entry({ matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 0, opp: 0, resultMode: "score", scorePending: true, verdict: null }] })]} />,
+    );
+    expect(text).toContain("With Ulfa vs Setyo & Mario · Score needed");
     expect(text).not.toContain("0–0");
   });
 });

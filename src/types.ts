@@ -220,6 +220,8 @@ export interface TierCheck {
     own: number;
     opp: number;
     resultMode: ResultMode;
+    /** Closed with no score yet: the result is not known, so there is no verdict. */
+    scorePending: boolean;
     /** How the result compares with what the listed tiers predicted; null when it doesn't count. */
     verdict: "below" | "about" | "above" | null;
   }[];

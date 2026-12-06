@@ -33,7 +33,7 @@ export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProp
                 {m.t1Names}
               </span>
               <span className={styles.score}>
-                {m.resultMode === "score" ? m.score : m.status === "completed" ? copy.session.final : copy.matches.vs}
+                {m.scorePending ? "–" : m.resultMode === "score" ? m.score : m.status === "completed" ? copy.session.final : copy.matches.vs}
                 {m.isTie && <span className={styles.tieTag}>{copy.session.tied}</span>}
               </span>
               <span className={`${styles.teamName} ${m.winner === "t2" ? styles.winner : m.winner === "t1" ? styles.loser : ""}`}>
@@ -41,7 +41,7 @@ export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProp
                 {m.t2Names}
               </span>
             </div>
-            {m.notCounted && <div className={styles.notCounted}>{copy.matches.endedEarly}</div>}
+            {m.scorePending ? <div className={styles.notCounted}>{copy.court.scoreNeeded}</div> : m.notCounted && <div className={styles.notCounted}>{copy.matches.endedEarly}</div>}
             {!readOnly && (
               <div className={styles.rowActions}>
                 {m.status === "completed" && m.resultMode === "score" && (

@@ -123,9 +123,9 @@ export function SessionTab({
                   {r.t1Names}
                 </span>
                 <span className={styles.resultScore}>
-                  {r.resultMode === "score" ? r.score : r.resultMode === "winner" ? copy.session.final : copy.session.played}
+                  {r.scorePending ? "–" : r.resultMode === "score" ? r.score : r.resultMode === "winner" ? copy.session.final : copy.session.played}
                   {isTie && !r.notCounted && <span className={styles.tieTag}>{copy.session.tied}</span>}
-                  {r.notCounted && <span className={styles.tieTag}>{copy.session.notCounted}</span>}
+                  {r.scorePending ? <span className={styles.tieTag}>{copy.court.scoreNeeded}</span> : r.notCounted && <span className={styles.tieTag}>{copy.session.notCounted}</span>}
                 </span>
                 <span
                   className={`${styles.resultTeam} ${styles.resultTeamRight} ${r.winner === "t2" ? styles.winner : r.winner === null ? styles.tie : styles.loser}`}

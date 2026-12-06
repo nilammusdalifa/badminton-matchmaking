@@ -1854,7 +1854,7 @@ describe("buildTierChecks", () => {
 
   it("lists an unconfirmed player after their first completed match", () => {
     expect(buildTierChecks(roster, [M()])).toEqual([
-      { id: "u", name: "U", level: "A", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", verdict: "below" }] },
+      { id: "u", name: "U", level: "A", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
     ]);
   });
 
@@ -1880,6 +1880,12 @@ describe("buildTierChecks", () => {
     expect(buildTierChecks(roster, [M({ s1: 0, s2: 1, resultMode: "winner" })])[0].matches[0].verdict).toBe("below");
     expect(buildTierChecks(roster, [M({ s1: 0, s2: 0, resultMode: "none" })])[0].matches[0].verdict).toBeNull();
     expect(buildTierChecks(roster, [M({ counted: false })])[0].matches[0].verdict).toBeNull();
+  });
+
+  it("a pending match is listed with no verdict and flagged", () => {
+    const pending = M({ s1: 0, s2: 0, counted: false, scorePending: true });
+    const out = buildTierChecks(roster, [pending]);
+    expect(out[0].matches[0]).toMatchObject({ scorePending: true, verdict: null });
   });
 
   it("an unconfirmed D is included", () => {

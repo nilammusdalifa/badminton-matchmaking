@@ -473,6 +473,7 @@ export const copy = {
     endTitle: "End this session?",
     endInProgressBody: (n: number) => `Ending now cancels ${n > 1 ? "them" : "it"} with no score. Finish ${n > 1 ? "them" : "it"} first, or end anyway.`,
     endBody: "Closes the session and shows final standings.",
+    endPending: (n: number) => `${matchCount(n)} still ${n > 1 ? "need a score" : "needs a score"}. ${n > 1 ? "They" : "It"} won't count in Rankings.`,
     endInProgressAction: (n: number) => `Cancel ${n > 1 ? "them" : "it"} & end session`,
     endAction: "End session",
     resetTitle: "Reset this session?",
