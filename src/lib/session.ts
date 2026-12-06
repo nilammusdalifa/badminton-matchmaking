@@ -3,7 +3,7 @@ import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, 
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
-import { carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, matchLevel } from "./hardGames";
+import { dCarriesSinceRelief, hardDue, hardEveryOf, hardGamePick, isDFreeMatch, isHardMatch, isLower, isLowerMatch, lowerSinceHard, matchLevel, type HardEvery } from "./hardGames";
 
 const PHOTO_REMINDER_LEAD_MINUTES = 30;
 
@@ -897,10 +897,16 @@ export interface SuggestionOptions {
   singleCourt?: boolean;
   /** Players beyond the pool that the must-play cap should also count (see `pickFour`). */
   extraReady?: number;
-  /** The "Hard games" switch: an A/B player who has carried a C partner twice
-   * since their last all-A/B match may be given one (see `hardGamePick`),
-   * unless it would leave a C or D waiting to the must-play line. */
+  /** The "Hard games" switch: every `hardEvery` rounds a hard game for four free
+   * upper players, with a lower game beside it (see `hardGamePick` and `hardDue`),
+   * unless it would leave lower players waiting to the must-play line. */
   hardGames?: boolean;
+  /** How often a hard game is due: every round, every 2nd (the default) or every 3rd. */
+  hardEvery?: HardEvery;
+  /** How many courts are open when the plan is made (default 1): the rhythm counts rounds of this many matches. */
+  openCourts?: number;
+  /** A lower game is already planned after the planned hard game (outside `matches`). */
+  lowerPlanned?: boolean;
   /** A hard game exists outside `matches` (e.g. in the plan), so no other may
    * be picked and this pick avoids an A with a C. */
   hardPlanned?: boolean;
@@ -963,19 +969,23 @@ export function buildSuggestion(
   // even when an all-A/B match happens to be on court.
   let four: Player[] | null = null;
   let hardNote: string | null = null;
-  let reliefKind: "upper" | "mid" | null = null;
+  let reliefKind: "upper" | "mid" | "lower" | null = null;
   if (options.hardGames) {
     const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
-    const hardActive = !!options.hardPlanned || matches.some((m) => m.status === "in_progress" && isHardMatch(m, (id) => level.get(id)));
-    const carries = carriesSinceHard(players, matches);
+    const levelOf = (id: string) => level.get(id);
+    const hardActive = !!options.hardPlanned || matches.some((m) => m.status === "in_progress" && isHardMatch(m, levelOf));
     const dCarries = dCarriesSinceRelief(players, matches);
+    const openCourts = options.openCourts ?? 1;
     const pick = hardGamePick({
       pool: ordered.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE),
       mustPlay: mustPlayers(pool, extraReady),
-      carries,
       dCarries,
       enabled: true,
       hardActive,
+      rhythmDue: hardDue(matches, levelOf, openCourts, hardEveryOf(options.hardEvery)),
+      // a hard game on court or planned gets its lower game as the next pick, once
+      lowerFollows: hardActive && !options.lowerPlanned && !lowerSinceHard(matches, levelOf),
+      lowerSeats: openCourts > 1 ? 4 : 0,
       // the same line `mustPlayers` draws, so the guard and must-play agree on "too long"
       waitLimit: mustPlayAfter(pool.length + extraReady),
     });
@@ -983,12 +993,11 @@ export function buildSuggestion(
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });
       if (four) {
         const due = pick.due.filter((p) => four!.some((q) => q.id === p.id));
-        const carried = pick.kind === "mid" ? dCarries : carries;
-        const label = pick.kind === "mid" ? copy.reason.noDMatch : copy.reason.hardMatch;
+        const label = pick.kind === "mid" ? copy.reason.noDMatch : pick.kind === "lower" ? copy.reason.lowerMatch : copy.reason.hardMatch;
         reliefKind = pick.kind;
         hardNote =
           due.length > 0
-            ? copy.reason.carried(label, due.map((p) => p.name).join(" & "), Math.max(...due.map((p) => carried.get(p.id) ?? 0)))
+            ? copy.reason.carried(label, due.map((p) => p.name).join(" & "), Math.max(...due.map((p) => dCarries.get(p.id) ?? 0)))
             : copy.reason.plain(label);
       }
     }
@@ -1015,8 +1024,17 @@ export function buildSuggestion(
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
   const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
   const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2));
-  // `hard` is the all-A/B game, `noD` the D-free one for a C who carried a D; each only when true
-  return { team1: split.team1, team2: split.team2, four, reasons, balanceNote, ...(reliefKind === "upper" ? { hard: true } : {}), ...(reliefKind === "mid" ? { noD: true } : {}) };
+  // `hard` is the all-A/B game, `lower` the all-C/D one beside it, `noD` the D-free one for a C who carried a D; each only when true
+  return {
+    team1: split.team1,
+    team2: split.team2,
+    four,
+    reasons,
+    balanceNote,
+    ...(reliefKind === "upper" ? { hard: true } : {}),
+    ...(reliefKind === "lower" ? { lower: true as const } : {}),
+    ...(reliefKind === "mid" ? { noD: true } : {}),
+  };
 }
 
 /** Everyone on the roster by games played, fewest first. A player two or more
@@ -1126,6 +1144,7 @@ function suggestionFromItem(item: QueueItem, players: Player[], matches: Match[]
     balanceNote: item.balanceNote,
     queueIndex,
     ...(item.hard ? { hard: true } : {}),
+    ...(item.lower ? { lower: true as const } : {}),
     ...(item.noD ? { noD: true } : {}),
   };
 }
@@ -1172,6 +1191,8 @@ export function planQueue(args: {
   seeds?: Record<number, number>;
   /** The "Hard games" switch. */
   hardGames?: boolean;
+  /** How often a hard game is due (default every 2nd round). */
+  hardEvery?: HardEvery;
 }): QueueItem[] {
   const { players, matches, courts, existing, now, enabled, seedAt } = args;
   const hardGames = args.hardGames ?? false;
@@ -1181,13 +1202,15 @@ export function planQueue(args: {
   if (open.length === 0) return [];
   const running = matches.filter((m) => m.status === "in_progress"); // in the order they started
   const depth = open.length; // one match per open court; stops early at the first slot that can't find four
-  const options: SuggestionOptions = { singleCourt: open.length === 1 };
+  const options: SuggestionOptions = { singleCourt: open.length === 1, openCourts: open.length, hardEvery: args.hardEvery };
   const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   // a kept hard game goes when the switch is off, or when a tier change means it is no longer all A/B
   const staleHard = (item: QueueItem) =>
     (!!item.hard && (!hardGames || !isHardMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id)))) ||
     // same for a D-free game: it goes when the switch is off or a tier change put a D in it
-    (!!item.noD && (!hardGames || !isDFreeMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id))));
+    (!!item.noD && (!hardGames || !isDFreeMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id)))) ||
+    // and a lower game: it goes when the switch is off or a tier change put a non-lower player in it
+    (!!item.lower && (!hardGames || !isLowerMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id))));
 
   // One planning pass; fresh picks before slot `avoidACBefore` avoid an A with a C.
   const pass = (avoidACBefore: number) => {
@@ -1221,6 +1244,7 @@ export function planQueue(args: {
           balanceNote: sug.balanceNote,
           // only set when true, never `hard: undefined` (Firebase rejects undefined values)
           ...(sug.hard ? { hard: true } : {}),
+          ...(sug.lower ? { lower: true as const } : {}),
           ...(sug.noD ? { noD: true } : {}),
         };
       }
@@ -1267,16 +1291,21 @@ export function courtSuggestions(
   now: Date,
   queue: QueueItem[] = [],
   hardGames = false,
+  hardEvery: HardEvery = 2,
 ): Record<string, Suggestion | null> {
   const claimed: string[] = [];
   const out: Record<string, Suggestion | null> = {};
+  const openNow = openCourts(courts, matches, now).length;
   const options: SuggestionOptions = {
-    singleCourt: openCourts(courts, matches, now).length === 1,
+    singleCourt: openNow === 1,
     hardGames,
+    hardEvery,
+    openCourts: openNow,
   };
   // by the current tiers, not the stored flag: a tier changed mid-session may have made it (not) hard
   const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   let hardPlanned = queue.some((q) => isHardMatch({ t1: q.team1, t2: q.team2 }, (id) => level.get(id)));
+  let lowerPlanned = queue.some((q) => isLowerMatch({ t1: q.team1, t2: q.team2 }, (id) => level.get(id)));
   let next = 0; // how far into the queue the free courts have got
   for (const court of courts) {
     if (court.paused || isCourtClosingSoon(court, matches, now)) continue;
@@ -1286,10 +1315,11 @@ export function courtSuggestions(
       suggestion = suggestionFromItem(queue[next], players, matches, claimed, next);
       next++;
     }
-    suggestion ??= buildSuggestion(players, matches, requestedPairs, claimed, seeds[court.id] || 0, { ...options, hardPlanned });
+    suggestion ??= buildSuggestion(players, matches, requestedPairs, claimed, seeds[court.id] || 0, { ...options, hardPlanned, lowerPlanned });
     out[court.id] = suggestion;
     if (suggestion) claimed.push(...suggestion.four.map((p) => p.id));
     if (suggestion?.hard) hardPlanned = true;
+    if (suggestion?.lower) lowerPlanned = true;
   }
   return out;
 }

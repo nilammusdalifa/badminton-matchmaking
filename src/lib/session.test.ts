@@ -1176,11 +1176,11 @@ describe("hard games", () => {
   const roster = () => [T("a1", "A"), T("a2", "A"), T("b1", "B"), T("b2", "B"), T("c1", "C"), T("c2", "C"), T("c3", "C"), T("c4", "C"), T("xb", "B", { status: "left" }), T("xc", "C", { status: "left" })];
   const four = (s: Suggestion | null) => s!.four.map((p) => p.id).sort();
 
-  it("a due A/B player gets an all-A/B match, noted for the umpire", () => {
+  it("a hard game is due at the start: four free A/B players get an all-A/B match, noted for the umpire", () => {
     const sug = buildSuggestion(roster(), history, [], [], 0, { hardGames: true })!;
     expect(sug.hard).toBe(true);
     expect(four(sug)).toEqual(["a1", "a2", "b1", "b2"]);
-    expect(sug.balanceNote).toMatch(/^Hard match · a1 carried 2 matches · Teams balanced by tier/);
+    expect(sug.balanceNote).toMatch(/^Hard match · Teams balanced by tier/);
   });
 
   it("Shuffle on a hard game stays a hard game", () => {
@@ -1324,12 +1324,10 @@ describe("hard games", () => {
       expect(q[1].hard).toBe(true);
     });
 
-    it("stays as first picked when avoiding the A and C would cost the hard game", () => {
-      // the only four in line without an A and a C are all upper: that is a hard game of its
-      // own, and only one is planned at a time, so the hard game for a1 would be lost
+    it("with four upper players already in line the hard game is Up next, and the lower game follows", () => {
       const q = planQueue({ ...setup(["a2", "c7", "b2", "b3", "a3", "b4", "c8", "c9"]), existing: [] });
-      expect(q[1].hard).toBe(true);
-      expect(mixesAC(q[0])).toBe(true);
+      expect(q[0].hard).toBe(true);
+      expect(q[1].lower).toBe(true);
     });
   });
 
@@ -1389,10 +1387,11 @@ describe("hard games: the wait guard (25 Nov, match 7)", () => {
     expect(sug.four.map((p) => p.id)).toContain("dadang");
   });
 
-  it("the same night with Dadang one wait less still gets the hard game", () => {
+  it("the same night with Dadang one wait less still gets the hard game, from the upper players in line", () => {
     const sug = buildSuggestion(players(1), history, [], [], 0, opts)!;
     expect(sug.hard).toBe(true);
-    expect(sug.four.map((p) => p.id).sort()).toEqual(["geraldo", "mario", "setyo", "timothy"]);
+    expect(sug.four.every((p) => p.level === "A" || p.level === "B")).toBe(true);
+    expect(sug.four.map((p) => p.id)).not.toContain("dadang");
   });
 });
 
@@ -2071,5 +2070,108 @@ describe("Next match, after review", () => {
   it("pickerOptions lists each player once", () => {
     const a = P("a");
     expect(pickerOptions({ pool: [a], placed: [a], finishing: [a], live: [a] }).map((o) => o.id)).toEqual(["a"]);
+  });
+});
+
+describe("level rounds in the plan", () => {
+  const T = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...over });
+  // the 2 December roster: 5 A, 1 B, 7 C, 1 D
+  const roster = (over: Record<string, Partial<Player>> = {}) =>
+    [
+      ...["a1", "a2", "a3", "a4", "a5"].map((id) => T(id, "A")),
+      T("b1", "B"),
+      ...["c1", "c2", "c3", "c4", "c5", "c6", "c7"].map((id) => T(id, "C")),
+      T("d1", "D"),
+    ].map((p) => ({ ...p, ...(over[p.id] ?? {}) }));
+  const courts = [{ id: "1", name: "Court 1" }, { id: "2", name: "Court 2" }];
+  const now = new Date(2026, 9, 5, 19, 30);
+  const plan = (players: Player[], matches: Match[], over: Partial<Parameters<typeof planQueue>[0]> = {}) =>
+    planQueue({ players, matches, courts, requestedPairs: [], existing: [], now, enabled: true, hardGames: true, ...over });
+  const hard = completed("h", ["a1", "a2"], ["a3", "b1"], 21, 15);
+  const lower = completed("l", ["c1", "c2"], ["c3", "d1"], 21, 15);
+  const mixedA = completed("x1", ["a4", "c4"], ["a5", "c5"], 21, 15);
+  const mixedB = completed("x2", ["a4", "c6"], ["a5", "c7"], 21, 15);
+  const ids = (q: { team1: string[]; team2: string[] }) => [...q.team1, ...q.team2];
+  const tierOf = (players: Player[], id: string) => players.find((p) => p.id === id)!.level;
+
+  it("the first plan is a hard game then a lower game, each split as evenly as it can be", () => {
+    const players = roster();
+    const q = plan(players, []);
+    expect(q).toHaveLength(2);
+    expect(q[0].hard).toBe(true);
+    expect(ids(q[0]).every((id) => ["A", "B"].includes(tierOf(players, id)))).toBe(true);
+    expect(q[1].lower).toBe(true);
+    expect(ids(q[1]).every((id) => ["C", "D"].includes(tierOf(players, id)))).toBe(true);
+    for (const item of q) {
+      const pts = (team: readonly string[]) => team.reduce((n, id) => n + tierPointsOf(tierOf(players, id)), 0);
+      expect(Math.abs(pts(item.team1) - pts(item.team2))).toBe(bestSplitGap(ids(item).map((id) => players.find((p) => p.id === id)!)));
+    }
+  });
+
+  it("then come mixed matches until the threshold, and then a hard game again", () => {
+    const players = roster();
+    const mid = plan(players, [hard, lower]); // 1 match since the hard game; 2 courts, every 2nd round needs 3
+    expect(mid.some((i) => i.hard || i.lower)).toBe(false);
+    const due = plan(players, [hard, lower, mixedA, mixedB]); // 3 since
+    expect(due[0].hard).toBe(true);
+    expect(due[1].lower).toBe(true);
+  });
+
+  it("every round and every 3rd round move the threshold", () => {
+    const players = roster();
+    expect(plan(players, [hard, lower], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
+    expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 3 }).some((i) => i.hard)).toBe(false); // 3 is short of 5
+  });
+
+  it("the lower game goes to the court that frees while the hard game is playing", () => {
+    const players = roster();
+    const running: Match = { ...hard, status: "in_progress", courtId: "1" };
+    const withHard = courtSuggestions(courts, players, [running], [], {}, now, [], true);
+    expect(withHard["2"]!.lower).toBe(true);
+    // the hard game has ended and no lower game came: the next match is an ordinary one
+    const after = courtSuggestions(courts, players, [{ ...hard, courtId: "1" }], [], {}, now, [], true);
+    expect(after["1"]!.lower).toBeFalsy();
+    expect(after["1"]!.hard).toBeFalsy();
+  });
+
+  it("an all-upper match picked by hand starts the rhythm, and the next pick is the lower game", () => {
+    const players = roster();
+    const byHand: Match = { ...completed("hand", ["a1", "a2"], ["a3", "a4"], 0, 0), status: "in_progress", courtId: "1" };
+    expect(buildSuggestion(players, [byHand], [], [], 0, { hardGames: true, openCourts: 2 })!.lower).toBe(true);
+    const done = { ...byHand, status: "completed" as const };
+    const next = buildSuggestion(players, [done], [], [], 0, { hardGames: true, openCourts: 2 })!;
+    expect(next.hard).toBeFalsy();
+    expect(next.lower).toBeFalsy();
+  });
+
+  it("three upper players waiting plus one just off court make the hard game; one on two in a row does not", () => {
+    const base = roster({ a5: { status: "paused" }, b1: { status: "paused" } }); // only a1..a4 are upper and ready
+    const justOff = base.map((p) => (p.id === "a4" ? { ...p, consecutiveGames: 1 } : p));
+    const sug = buildSuggestion(justOff, [], [], [], 0, { hardGames: true, openCourts: 2 })!;
+    expect(sug.hard).toBe(true);
+    expect(sug.four.map((p) => p.id).sort()).toEqual(["a1", "a2", "a3", "a4"]);
+    const twoInARow = base.map((p) => (p.id === "a4" ? { ...p, consecutiveGames: 2 } : p));
+    expect(buildSuggestion(twoInARow, [], [], [], 0, { hardGames: true, openCourts: 2 })!.hard).toBeFalsy();
+  });
+
+  it("with the switch off nothing here applies", () => {
+    expect(plan(roster(), [], { hardGames: false }).some((i) => i.hard || i.lower)).toBe(false);
+  });
+
+  it("a kept lower game goes stale when a tier change puts a non-lower player in it", () => {
+    const players = roster();
+    const first = plan(players, []);
+    const inLower = first[1].team1[0];
+    const changed = players.map((p) => (p.id === inLower ? { ...p, level: "A" as const } : p));
+    const second = plan(changed, [], { existing: first });
+    expect(second[1] ? ids(second[1]).includes(inLower) : false).toBe(false);
+  });
+
+  it("a locked mixed match is kept even when a hard game is due", () => {
+    const players = roster();
+    const locked: QueueItem = { team1: ["a4", "c4"], team2: ["a5", "c5"], seed: 0, reasons: [], balanceNote: null };
+    const q = plan(players, [], { existing: [locked] });
+    expect(ids(q[0]).sort()).toEqual(["a4", "a5", "c4", "c5"]);
+    expect(q[1].hard).toBe(true);
   });
 });

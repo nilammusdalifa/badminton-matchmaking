@@ -40,46 +40,73 @@ describe("hard games: definitions", () => {
 
 describe("hard games: when one can be planned", () => {
   const pool = [P("a1", "A"), P("b1", "B"), P("c1", "C"), P("b2", "B"), P("b3", "B"), P("c2", "C")];
-  const carries = new Map([["a1", 2], ["b1", 0], ["b2", 3], ["b3", 1]]);
-  const base = { pool, mustPlay: [] as Player[], carries, enabled: true, hardActive: false };
+  const base = { pool, mustPlay: [] as Player[], enabled: true, hardActive: false, rhythmDue: true, lowerFollows: false, lowerSeats: 4 };
+  const ids = (ps: Player[]) => ps.map((p) => p.id);
 
-  it("picks the due players first, most carries first", () => {
+  it("an upper pick needs the rhythm and four free upper players", () => {
     const pick = hardGamePick(base)!;
-    expect(pick.due.map((p) => p.id)).toEqual(["b2", "a1"]);
-    expect(pick.forced.map((p) => p.id)).toEqual(["b2", "a1"]);
-    expect(pick.candidates.map((p) => p.id)).toEqual(["a1", "b1", "b2", "b3"]);
-  });
-
-  it("must-play upper players come before due ones", () => {
-    expect(hardGamePick({ ...base, mustPlay: [pool[4]] /* b3 */ })!.forced.map((p) => p.id)).toEqual(["b3", "b2", "a1"]);
-  });
-
-  it("never when off, when one is already on, when a C must play, without 4 upper, or nobody due", () => {
-    expect(hardGamePick({ ...base, enabled: false })).toBeNull();
-    expect(hardGamePick({ ...base, hardActive: true })).toBeNull();
-    expect(hardGamePick({ ...base, mustPlay: [pool[2]] })).toBeNull();
+    expect(pick.kind).toBe("upper");
+    expect(ids(pick.candidates)).toEqual(["a1", "b1", "b2", "b3"]);
+    expect(pick.forced).toEqual([]);
+    expect(hardGamePick({ ...base, rhythmDue: false })).toBeNull();
     expect(hardGamePick({ ...base, pool: pool.filter((p) => p.id !== "b3") })).toBeNull();
-    expect(hardGamePick({ ...base, carries: new Map([["a1", 1], ["b2", 1]]) })).toBeNull();
+    expect(hardGamePick({ ...base, enabled: false })).toBeNull();
   });
 
-  describe("the wait guard: never leave a C or D waiting to the must-play line", () => {
-    const waited = (id: string, skipped: number) => pool.map((p) => (p.id === id ? { ...p, skipped } : p));
+  it("must-play upper players are forced in", () => {
+    expect(ids(hardGamePick({ ...base, mustPlay: [pool[4]] /* b3 */ })!.forced)).toEqual(["b3"]);
+  });
 
-    it("a C one wait short of the line blocks it", () => {
-      expect(hardGamePick({ ...base, pool: waited("c1", 2), waitLimit: 3 })).toBeNull();
-      expect(hardGamePick({ ...base, pool: waited("c1", 1), waitLimit: 2 })).toBeNull();
+  it("is held back by a must-play player whose tier is a guess, until they play", () => {
+    const guess = P("g", "B", { tierUnconfirmed: true });
+    expect(hardGamePick({ ...base, mustPlay: [guess] })).toBeNull();
+    expect(hardGamePick({ ...base, mustPlay: [] })).not.toBeNull();
+  });
+
+  describe("the wait guard: never leave lower players waiting to the must-play line", () => {
+    const lowerPool = (skipped: number, n: number) => [...pool.filter((p) => !p.id.startsWith("c")), ...Array.from({ length: n }, (_, i) => P("c" + (i + 1), i % 2 ? "D" : "C", { skipped }))];
+
+    it("up to four lower players at the line can be seated by the lower game, five cannot", () => {
+      expect(hardGamePick({ ...base, pool: lowerPool(2, 4), waitLimit: 3 })!.kind).toBe("upper");
+      expect(hardGamePick({ ...base, pool: lowerPool(2, 5), waitLimit: 3 })).toBeNull();
     });
 
-    it("a C further from the line does not", () => {
-      expect(hardGamePick({ ...base, pool: waited("c1", 1), waitLimit: 3 })!.kind).toBe("upper");
+    it("with one court (no seats) any lower player at the line holds it back", () => {
+      expect(hardGamePick({ ...base, lowerSeats: 0, pool: lowerPool(2, 1), waitLimit: 3 })).toBeNull();
+      expect(hardGamePick({ ...base, lowerSeats: 0, pool: lowerPool(1, 1), waitLimit: 3 })!.kind).toBe("upper");
     });
 
-    it("an A/B near the line does not (they can be in the game)", () => {
-      expect(hardGamePick({ ...base, pool: waited("b1", 2), waitLimit: 3 })!.kind).toBe("upper");
+    it("a lower player further from the line, or an A/B near it, does not", () => {
+      expect(hardGamePick({ ...base, lowerSeats: 0, pool: lowerPool(1, 3), waitLimit: 3 })!.kind).toBe("upper");
+      expect(hardGamePick({ ...base, pool: pool.map((p) => (p.id === "b1" ? { ...p, skipped: 2 } : p)), waitLimit: 3 })!.kind).toBe("upper");
     });
 
-    it("without a line, only must-play players block, as before", () => {
-      expect(hardGamePick({ ...base, pool: waited("c1", 2) })).not.toBeNull();
+    it("more must-play lower players than seats hold it back", () => {
+      expect(hardGamePick({ ...base, lowerSeats: 0, mustPlay: [pool[2]] /* c1 */ })).toBeNull();
+      expect(hardGamePick({ ...base, mustPlay: [pool[2]] })!.kind).toBe("upper");
+    });
+
+    it("without a line, only must-play players block", () => {
+      expect(hardGamePick({ ...base, lowerSeats: 0, pool: lowerPool(2, 2) })).not.toBeNull();
+    });
+  });
+
+  describe("the lower game that follows a hard game", () => {
+    const lowers = [P("l1", "C"), P("l2", "C"), P("l3", "D"), P("l4", "D"), P("l5", "C")];
+    const follow = { ...base, pool: [...pool.filter((p) => p.id.startsWith("b") || p.id === "a1"), ...lowers], hardActive: true, lowerFollows: true };
+
+    it("is offered only while a hard game is on and none has followed, with four free lower players", () => {
+      const pick = hardGamePick(follow)!;
+      expect(pick.kind).toBe("lower");
+      expect(ids(pick.candidates)).toEqual(["l1", "l2", "l3", "l4", "l5"]);
+      expect(hardGamePick({ ...follow, lowerFollows: false })).toBeNull();
+      expect(hardGamePick({ ...follow, pool: follow.pool.filter((p) => p.id !== "l5" && p.id !== "l4") })).toBeNull();
+      expect(hardGamePick({ ...follow, hardActive: false, rhythmDue: false })).toBeNull();
+    });
+
+    it("only when every must-play player is lower, so anyone at the line plays now in a mixed match", () => {
+      expect(ids(hardGamePick({ ...follow, mustPlay: [lowers[0]] })!.forced)).toEqual(["l1"]);
+      expect(hardGamePick({ ...follow, mustPlay: [pool[1]] /* b1 */ })).toBeNull();
     });
   });
 });
@@ -104,8 +131,7 @@ describe("hard games with tier D", () => {
 
   it("a D who must play blocks a hard game, as a C does", () => {
     const upper = roster.filter((p) => isUpper(p.level));
-    const carries = new Map([["a1", 2]]);
-    const args = { pool: upper, carries, enabled: true, hardActive: false };
+    const args = { pool: upper, enabled: true, hardActive: false, rhythmDue: true, lowerSeats: 0 };
     expect(hardGamePick({ ...args, mustPlay: [] })).not.toBeNull();
     expect(hardGamePick({ ...args, mustPlay: [P("d1", "D")] })).toBeNull();
   });
@@ -145,7 +171,7 @@ describe("relief games: a C who has carried a D", () => {
 
   it("an all-A/B hard game comes first when an upper player is due", () => {
     const upper = [P("a1", "A"), P("a2", "A"), P("b1", "B"), P("b2", "B"), P("c1", "C"), P("d1", "D")];
-    const pick = hardGamePick({ ...args, pool: upper, carries: new Map([["a1", 2]]) })!;
+    const pick = hardGamePick({ ...args, pool: upper, rhythmDue: true })!;
     expect(pick.kind).toBe("upper");
   });
 
@@ -195,8 +221,7 @@ describe("unconfirmed players are left out of relief games", () => {
   it("a relief game that would leave one waiting to the must-play line waits", () => {
     const due = ["a1", "a2", "b1", "b2"].map((id) => P(id, id.startsWith("a") ? "A" : "B"));
     const waiting = guess("u", "B", { skipped: 2 });
-    const carries = new Map(due.map((p) => [p.id, 2] as const));
-    expect(hardGamePick({ pool: [waiting, ...due], mustPlay: [], carries, enabled: true, hardActive: false, waitLimit: 3 })).toBeNull();
+    expect(hardGamePick({ pool: [waiting, ...due], mustPlay: [], enabled: true, hardActive: false, rhythmDue: true, lowerSeats: 4, waitLimit: 3 })).toBeNull();
   });
 });
 

@@ -521,6 +521,7 @@ export const copy = {
     opponentsClosest: (mine: string, theirs: string) => `Opponents closest in tier (${mine} vs ${theirs})`,
     hardMatch: "Hard match",
     noDMatch: "No-D match",
+    lowerMatch: "Lower match",
     carried: (label: string, names: string, n: number) => `${label} · ${names} carried ${matchCount(n)} · `,
     plain: (label: string) => `${label} · `,
     firstInLine: (name: string) => `${name} is first in line`,

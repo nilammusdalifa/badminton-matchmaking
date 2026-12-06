@@ -139,35 +139,46 @@ export function dCarriesSinceRelief(players: Player[], matches: Match[]): Map<st
   return carries;
 }
 
-/** Decides whether a hard game can be planned from this pool, and who it must
- * include. `pool` is priority-ordered with back-to-back-limited players
- * already removed. Null unless the feature is on and no hard game is already
- * on court or planned. Two kinds, the upper one first:
- * - "upper": all A/B, for an A/B player who has carried a C or D partner
- *   (`carries`). Not while a C or D must play, nor when leaving one out would
- *   take them to the must-play line (`waitLimit`); needs 4+ upper players.
+/** Decides what a plan slot becomes, and who it must include. `pool` is
+ * priority-ordered with back-to-back-limited players already removed. Null unless
+ * the feature is on. Three kinds:
+ * - "upper": all A/B (a hard game), when the rhythm says one is due (`rhythmDue`,
+ *   see `hardDue`) and four free upper players are there, and none is already on
+ *   court or planned. Held back when a must-play player is neither upper nor lower
+ *   (a guess, until they play), or when more lower players than the next slot can
+ *   seat (`lowerSeats`: 4 with another open court, else 0) are at the must-play line.
+ * - "lower": all C/D, the companion that follows a hard game that is on court or
+ *   planned (`lowerFollows`), when four free lower players are there and every
+ *   must-play player is lower, so anyone else at the line plays now in a mixed match.
  * - "mid": a match with no D, for a C who has carried a D partner
- *   (`dCarries`). The same, for D players only; needs 4+ players in A–C.
+ *   (`dCarries`); never while a hard game is on.
  *
- * The wait guard: a hard game leaves every lower-tier player out, so one who
- * has already waited `waitLimit − 1` matches would reach the must-play line
- * because of it. The game waits for a later match instead; the due players
- * keep their carries. */
+ * The wait guard: a hard game leaves lower players out, so one who has already
+ * waited `waitLimit − 1` matches would reach the must-play line because of it. */
 export function hardGamePick(args: {
   pool: Player[];
   mustPlay: Player[];
-  carries: Map<string, number>;
   /** Carries of C players (see `dCarriesSinceRelief`); without it there are no "mid" games. */
   dCarries?: Map<string, number>;
   enabled: boolean;
   hardActive: boolean;
+  /** `hardDue(...)` for this moment. Default false. */
+  rhythmDue?: boolean;
+  /** A hard game is on court or planned and no lower game has followed it. Default false. */
+  lowerFollows?: boolean;
+  /** Lower players the next slot can seat. Default 0 (one court). */
+  lowerSeats?: number;
   /** The must-play line: players who have waited this many matches must play
    * (`mustPlayAfter` in session.ts). Without it only must-play players block. */
   waitLimit?: number;
-}): { forced: Player[]; candidates: Player[]; due: Player[]; kind: "upper" | "mid" } | null {
-  const { pool, mustPlay, carries, dCarries, enabled, hardActive, waitLimit = Infinity } = args;
-  if (!enabled || hardActive) return null;
-  const upper = upperPick(pool, mustPlay, carries, waitLimit);
+}): { forced: Player[]; candidates: Player[]; due: Player[]; kind: "upper" | "mid" | "lower" } | null {
+  const { pool, mustPlay, dCarries, enabled, hardActive, rhythmDue = false, lowerFollows = false, lowerSeats = 0, waitLimit = Infinity } = args;
+  if (!enabled) return null;
+  if (hardActive) {
+    const lower = lowerFollows ? lowerPick(pool, mustPlay) : null;
+    return lower ? { ...lower, kind: "lower" } : null;
+  }
+  const upper = rhythmDue ? upperPick(pool, mustPlay, lowerSeats, waitLimit) : null;
   if (upper) return { ...upper, kind: "upper" };
   const mid = dCarries ? midPick(pool, mustPlay, dCarries, waitLimit) : null;
   return mid ? { ...mid, kind: "mid" } : null;
@@ -202,25 +213,28 @@ function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, numbe
   return { forced: forced.slice(0, 4), candidates, due };
 }
 
-function upperPick(pool: Player[], mustPlay: Player[], carries: Map<string, number>, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
+function upperPick(pool: Player[], mustPlay: Player[], lowerSeats: number, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
   const upper = (p: Player) => isUpper(matchLevel(p));
-  const leftOut = (p: Player) => !upper(p);
-  if (mustPlay.some(leftOut)) return null;
-  if (nearDue(pool, leftOut, waitLimit)) return null;
+  const lower = (p: Player) => isLower(matchLevel(p));
+  // a player whose tier is a guess is in neither game: if they must play, or are about to, a mixed match takes them first
+  if (mustPlay.some((p) => !upper(p) && !lower(p))) return null;
+  if (pool.some((p) => !upper(p) && !lower(p) && p.skipped + 1 >= waitLimit)) return null;
+  // lower players at the line must all fit in the next slot
+  if (mustPlay.filter(lower).length > lowerSeats) return null;
+  if (pool.filter((p) => lower(p) && p.skipped + 1 >= waitLimit).length > lowerSeats) return null;
 
   const candidates = pool.filter(upper);
   if (candidates.length < 4) return null;
+  // a must-play upper player is in it even on two games in a row, as the must-play rule says everywhere else
+  const forced = mustPlay.filter(upper).slice(0, 4);
+  return { forced, candidates, due: [] };
+}
 
-  const carriesOf = (p: Player) => carries.get(p.id) ?? 0;
-  // Array.prototype.sort is stable, so ties keep pool order.
-  const due = candidates
-    .filter((p) => carriesOf(p) >= HARD_GAME_AFTER_CARRIES)
-    .sort((a, b) => carriesOf(b) - carriesOf(a));
-  if (due.length === 0) return null;
-
-  const forced: Player[] = [];
-  for (const p of [...mustPlay.filter(upper), ...due]) {
-    if (!forced.some((f) => f.id === p.id)) forced.push(p);
-  }
-  return { forced: forced.slice(0, 4), candidates, due };
+function lowerPick(pool: Player[], mustPlay: Player[]): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
+  const lower = (p: Player) => isLower(matchLevel(p));
+  // anyone at the line who isn't lower plays now, in a mixed match
+  if (mustPlay.some((p) => !lower(p))) return null;
+  const candidates = pool.filter(lower);
+  if (candidates.length < 4) return null;
+  return { forced: mustPlay.slice(0, 4), candidates, due: [] };
 }
