@@ -2090,8 +2090,9 @@ describe("level rounds in the plan", () => {
     planQueue({ players, matches, courts, requestedPairs: [], existing: [], now, enabled: true, hardGames: true, ...over });
   const hard = completed("h", ["a1", "a2"], ["a3", "b1"], 21, 15);
   const lower = completed("l", ["c1", "c2"], ["c3", "d1"], 21, 15);
-  const mixedA = completed("x1", ["a4", "c4"], ["a5", "c5"], 21, 15);
-  const mixedB = completed("x2", ["a4", "c6"], ["a5", "c7"], 21, 15);
+  // each upper player who just played the hard game gets one mixed match too (the share rule makes them alternate)
+  const mixedA = completed("x1", ["a4", "c4"], ["a1", "c5"], 21, 15);
+  const mixedB = completed("x2", ["a5", "c6"], ["a2", "c7"], 21, 15);
   const ids = (q: { team1: string[]; team2: string[] }) => [...q.team1, ...q.team2];
   const tierOf = (players: Player[], id: string) => players.find((p) => p.id === id)!.level;
 
@@ -2120,7 +2121,7 @@ describe("level rounds in the plan", () => {
 
   it("every round and every 3rd round move the threshold", () => {
     const players = roster();
-    expect(plan(players, [hard, lower], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
+    expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
     expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 3 }).some((i) => i.hard)).toBe(false); // 3 is short of 5
   });
 
@@ -2137,6 +2138,12 @@ describe("level rounds in the plan", () => {
     const q = plan(roster(ahead), []);
     expect(q[0].hard).toBe(true);
     expect(q.some((i) => i.lower)).toBe(false);
+  });
+
+  it("upper players alternate: right after a hard game even every round stays mixed for those four", () => {
+    const players = roster();
+    // a1, a2, a3 and b1 played the hard game and nothing else; only a4 and a5 are still within their share
+    expect(plan(players, [hard, lower], { hardEvery: 1 }).some((i) => i.hard)).toBe(false);
   });
 
   it("the lower game goes to the court that frees while the hard game is playing", () => {

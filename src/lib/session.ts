@@ -3,7 +3,7 @@ import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, 
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
-import { dCarriesSinceRelief, hardDue, hardEveryOf, hardGamePick, isDFreeMatch, isHardMatch, isLower, isLowerMatch, lowerSinceHard, matchLevel, type HardEvery } from "./hardGames";
+import { dCarriesSinceRelief, hardDue, hardEveryOf, hardGamePick, hardShareBlocked, isDFreeMatch, isHardMatch, isLower, isLowerMatch, lowerSinceHard, matchLevel, type HardEvery } from "./hardGames";
 
 const PHOTO_REMINDER_LEAD_MINUTES = 30;
 
@@ -1054,6 +1054,7 @@ export function buildSuggestion(
       lowerSeats: openCourts > 1 ? 4 : 0,
       // the same line `mustPlayers` draws, so the guard and must-play agree on "too long"
       waitLimit: mustPlayAfter(pool.length + extraReady),
+      hardBlocked: hardShareBlocked(matches, levelOf),
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });

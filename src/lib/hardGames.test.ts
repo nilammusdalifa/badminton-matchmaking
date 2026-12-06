@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, SkillLevel } from "../types";
 import { makeBlankPlayer } from "./session";
-import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper, matchLevel, hardEveryOf, isLowerMatch, matchesSinceHard, lowerSinceHard, hardDue } from "./hardGames";
+import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper, matchLevel, hardEveryOf, isLowerMatch, matchesSinceHard, lowerSinceHard, hardDue, hardShareBlocked } from "./hardGames";
 
 const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...over });
 const M = (id: string, t1: [string, string], t2: [string, string], status: Match["status"] = "completed"): Match => ({ id, round: 0, num: 1, courtId: "1", status, t1, t2, s1: 21, s2: 15, elapsedAtTick0: 0 });
@@ -272,5 +272,46 @@ describe("level rounds: the rhythm", () => {
     expect(isLowerMatch(L("l"), levelOf)).toBe(true);
     expect(isLowerMatch(M("m", ["l1", "l2"], ["l3", "g"]), levelOf)).toBe(false);
     expect(isLowerMatch(X("x"), levelOf)).toBe(false);
+  });
+});
+
+describe("hard games: the share rule", () => {
+  const roster = [P("a1", "A"), P("a2", "A"), P("a3", "A"), P("b1", "B"), P("b2", "B"), P("b3", "B"), P("c1", "C"), P("c2", "C")];
+  const levelOf = (id: string) => roster.find((p) => p.id === id)?.level;
+  const hard = (id: string, ids: [string, string, string, string]) => M(id, [ids[0], ids[1]], [ids[2], ids[3]]);
+  const mixed = (id: string) => M(id, ["a1", "c1"], ["b3", "c2"]);
+
+  it("is blocked once twice the hard matches exceed the matches played", () => {
+    expect([...hardShareBlocked([hard("h", ["a1", "a2", "b1", "b2"])], levelOf)].sort()).toEqual(["a1", "a2", "b1", "b2"]); // 1 of 1
+    expect(hardShareBlocked([hard("h", ["a1", "a2", "b1", "b2"]), mixed("x")], levelOf).has("a1")).toBe(false); // 1 of 2
+    expect(hardShareBlocked([hard("h", ["a1", "a2", "b1", "b2"]), mixed("x"), mixed("y")], levelOf).has("a1")).toBe(false); // 1 of 3
+    expect(hardShareBlocked([hard("h", ["a1", "a2", "b1", "b2"]), hard("h2", ["a1", "a3", "b1", "b3"]), mixed("x")], levelOf).has("a1")).toBe(true); // 2 of 3
+  });
+
+  it("counts a match still being played, never lists a lower player, and is empty with no matches", () => {
+    expect(hardShareBlocked([M("live", ["a1", "a2"], ["b1", "b2"], "in_progress")], levelOf).has("a1")).toBe(true);
+    expect(hardShareBlocked([M("x", ["a1", "c1"], ["c2", "b3"])], levelOf).has("c1")).toBe(false);
+    expect(hardShareBlocked([], levelOf).size).toBe(0);
+  });
+
+  const six = ["a1", "a2", "a3", "b1", "b2", "b3"].map((id) => P(id, id[0] === "a" ? "A" : "B"));
+  const pick = (blocked: string[], mustPlay: Player[] = []) =>
+    hardGamePick({ pool: six, mustPlay, enabled: true, hardActive: false, rhythmDue: true, hardBlocked: new Set(blocked) });
+
+  it("a hard game is made from the players who are not blocked", () => {
+    const r = pick(["a1", "a2"]);
+    expect(r?.kind).toBe("upper");
+    expect(r!.candidates.map((p) => p.id).sort()).toEqual(["a3", "b1", "b2", "b3"]);
+  });
+
+  it("with fewer than four not blocked the round stays mixed", () => {
+    expect(pick(["a1", "a2", "a3"])).toBeNull();
+  });
+
+  it("a blocked player who must play is still in it", () => {
+    const r = pick(["a1", "a2", "a3"], [six[0]]);
+    expect(r?.kind).toBe("upper");
+    expect(r!.forced.map((p) => p.id)).toEqual(["a1"]);
+    expect(r!.candidates.map((p) => p.id)).toContain("a1");
   });
 });
