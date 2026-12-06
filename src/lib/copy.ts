@@ -126,6 +126,7 @@ export const copy = {
       host: hostLater,
       request: "A partner request comes first",
       relief: "A hard match is planned",
+      lowerGame: "A match among the C and D players is planned",
       manual: "The umpire set the next match",
       mix: "Mixing groups · avoids a repeat",
       fair: "Others are due first",

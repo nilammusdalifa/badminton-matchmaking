@@ -43,6 +43,7 @@ describe("queueReasons", () => {
   it("umpire set it, even when it is a hard match", () =>
     expect(reasonsFor(["b", "c", "d", "e"], {}, { reasons: [copy.reason.setByUmpire], hard: true }).get("a")).toBe("manual"));
   it("hard match planned", () => expect(reasonsFor(["b", "c", "d", "e"], {}, { hard: true }).get("a")).toBe("relief"));
+  it("lower match planned: its own reason, not a team-balance one", () => expect(reasonsFor(["b", "c", "d", "e"], {}, { lower: true }).get("a")).toBe("lowerGame"));
   it("D-free match planned", () => expect(reasonsFor(["b", "c", "d", "e"], {}, { noD: true }).get("a")).toBe("relief"));
   it("partner request", () => {
     const r = queueReasons({ ordered, plan: [item(["b", "c", "d", "e"])], matches: [], requestedPairs: [["c", "b"]], singleCourt: true });

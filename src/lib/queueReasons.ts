@@ -3,7 +3,7 @@ import { copy } from "./copy";
 import { groupCost, MAX_CONSECUTIVE, pairCounts, playerPriority, rotationGames, SINGLE_COURT_WAIT_WEIGHT } from "./session";
 
 /** Why a waiting player is where they are in the plan (texts in `copy.session.why`). */
-export type QueueReason = "next" | "after" | "streak" | "host" | "request" | "relief" | "manual" | "mix" | "fair" | "balance" | "courtMix";
+export type QueueReason = "next" | "after" | "streak" | "host" | "request" | "relief" | "manual" | "mix" | "fair" | "balance" | "courtMix" | "lowerGame";
 
 const idsOf = (item: Pick<QueueItem, "team1" | "team2">): string[] => [...item.team1, ...item.team2];
 
@@ -13,7 +13,7 @@ const idsOf = (item: Pick<QueueItem, "team1" | "team2">): string[] => [...item.t
  *  3. Played `MAX_CONSECUTIVE` in a row → `streak`.
  *  4. A host while hosts are held back → `host`.
  *  5. k = the first plan item holding someone after X. Shuffled (seed) or set
- *     by the umpire → `manual`; a hard or D-free match → `relief`; a requested
+ *     by the umpire → `manual`; a hard or D-free match → `relief`; a lower match → `lowerGame`; a requested
  *     pair is a team in it → `request`; k ≥ 1 → `courtMix`.
  *  6. k = 0: X swapped in for the last of `plan[0]` by priority, costed as
  *     `pickFour` does (`groupCost`). Costs more: `mix` when the extra
@@ -46,6 +46,7 @@ export function queueReasons(args: {
     const item = plan[k];
     if (item.seed !== 0 || item.reasons.includes(copy.reason.setByUmpire)) return "manual";
     if (item.hard || item.noD) return "relief";
+    if (item.lower) return "lowerGame";
     const isTeam = (team: [string, string], [a, b]: [string, string]) => team.includes(a) && team.includes(b);
     if (requestedPairs.some((pair) => isTeam(item.team1, pair) || isTeam(item.team2, pair))) return "request";
     if (k >= 1) return "courtMix";
