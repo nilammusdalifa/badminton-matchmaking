@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
-import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower } from "./hardGames";
+import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower, isLowerMatch } from "./hardGames";
 import { queueReasons } from "./queueReasons";
 import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
 
@@ -41,6 +41,8 @@ interface Scenario {
   skill?: { tiers: 3 | 4; misjudge: number };
   /** Plan hard (all-A/B) games for upper players who carried twice. Default off. */
   hardGames?: boolean;
+  /** How often a hard game (and a lower game) is due: every round, 2nd (default) or 3rd. */
+  hardEvery?: 1 | 2 | 3;
 }
 
 const clock = (min: number) => new Date(2026, 8, 30, Math.floor(min / 60), min % 60, 0, 0);
@@ -49,6 +51,9 @@ const minutes = (hhmm: string) => parseInt(hhmm.slice(0, 2), 10) * 60 + parseInt
 interface Night {
   matches: number;
   distinctFoursomes: number;
+  /** Matches that are neither a hard game nor a lower game (those repeat the same players by design), and the distinct foursomes among them. */
+  mixedMatches: number;
+  distinctMixedFoursomes: number;
   /** Distinct matchups: the same four split into different teams count as a new one. */
   distinctMatchups: number;
   /** Matches started while a ready player ranked above one of the four (by playerPriority) was left out. */
@@ -99,6 +104,13 @@ interface Night {
   /** Late check-ins only: over matches started once they arrived, the most any late player played
    * minus what the typical (median) regular played. Above 1 means they caught up instead of taking turns. */
   lateExtra: number;
+  /** Share of the night's pairs (teams of two) two or more tier steps apart, e.g. A with C. */
+  farPairs: number;
+  /** All-A/B matches and all-C/D matches played (by chance or by plan). */
+  hardMatches: number;
+  lowerMatches: number;
+  upperGames: number;
+  lowerGames: number;
 }
 
 function playNight(scenario: Scenario, random: () => number, shuffleRoster: boolean): Night {
@@ -140,6 +152,7 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
   let matches: Match[] = [];
   const endsAt = new Map<string, number>();
   const startAt = new Map<string, number>();
+  const levelIds = new Set<string>(); // hard and lower games
   let maxWait = 0;
   let waitOneCourt = 0;
   let queue: QueueItem[] = [];
@@ -198,9 +211,9 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
       // mirrors the store: the plan is always one match per open court; with "Lock planned matches"
       // (planAhead) on, all of it is locked once 8+ players wait, otherwise it is only a live preview
       // (the full plan goes to courtSuggestions either way)
-      const full = planQueue({ players: live, matches, courts: open, requestedPairs: [], existing: queue, now, enabled: true, hardGames: scenario.hardGames });
+      const full = planQueue({ players: live, matches, courts: open, requestedPairs: [], existing: queue, now, enabled: true, hardGames: scenario.hardGames, hardEvery: scenario.hardEvery });
       queue = full.slice(0, lockedCount(full.length, Boolean(scenario.planAhead), lockableWaiting(live, matches, open, now, queue.length > 0)));
-      const suggestions = courtSuggestions(open, live, matches, [], {}, now, full, scenario.hardGames);
+      const suggestions = courtSuggestions(open, live, matches, [], {}, now, full, scenario.hardGames, scenario.hardEvery);
       const first = matches.find((m) => m.status === "in_progress");
       if (full.length === 2 && first) {
         thenSamples++;
@@ -258,6 +271,7 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
         elapsedAtTick0: 0,
       };
       matches = [...matches, match];
+      if (sug.hard || sug.lower) levelIds.add(match.id);
       startAt.set(match.id, t);
       endsAt.set(match.id, t + 14 + Math.floor(random() * 10));
       const waiting = Math.max(...players.filter((p) => p.status === "ready" && !p.isHost).map((p) => p.skipped));
@@ -308,9 +322,19 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
   const games = finished.filter((p) => Number(p.id.slice(1)) < lateFrom && !p.isHost).map((p) => p.games);
   const tierPoints = (team: string[]) => team.reduce((sum, id) => sum + tierPointsOf(levelOf.get(id)), 0);
   const tierGaps = matches.map((m) => Math.abs(tierPoints(m.t1) - tierPoints(m.t2)));
+  const avgGames = (f: (l: SkillLevel) => boolean) => { const g = finished.filter((p) => f(p.level)).map((p) => p.games); return g.reduce((a, b) => a + b, 0) / Math.max(1, g.length); };
+  const upperGames = avgGames((l) => l === 'A' || l === 'B'), lowerGames = avgGames((l) => l === 'C' || l === 'D');
+  const pairs = matches.flatMap((m) => [m.t1, m.t2]);
+  const farPairs = pairs.length ? pairs.filter(([a, b]) => Math.abs(tierPointsOf(levelOf.get(a)) - tierPointsOf(levelOf.get(b))) >= 2).length / pairs.length : 0;
   return {
+    upperGames, lowerGames,
+    farPairs,
+    hardMatches: matches.filter(isHard).length,
+    lowerMatches: matches.filter((m) => isLowerMatch(m, (id) => levelOf.get(id))).length,
     matches: matches.length,
     distinctFoursomes: foursomes.size,
+    mixedMatches: matches.filter((m) => !levelIds.has(m.id)).length,
+    distinctMixedFoursomes: new Set(matches.filter((m) => !levelIds.has(m.id)).map((m) => [...m.t1, ...m.t2].sort().join("|"))).size,
     distinctMatchups: matchups.size,
     skipStarts,
     unexplained,
@@ -384,6 +408,11 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     avgGap: avg((n) => n.gamesGap),
     inARow: worst((n) => n.maxInARow),
     lateExtra: worst((n) => n.lateExtra),
+    upperGames: avg((n) => n.upperGames),
+    lowerGames: avg((n) => n.lowerGames),
+    farPairs: avg((n) => n.farPairs),
+    hardMatches: avg((n) => n.hardMatches),
+    lowerMatches: avg((n) => n.lowerMatches),
     wait: worst((n) => n.maxWait),
     partnerTwice: avg((n) => n.partnerTwice),
     straightBack: avg((n) => n.straightBack),
@@ -399,7 +428,8 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     acOverlap: results.reduce((s, n) => s + n.acOverlaps, 0) / Math.max(1, results.reduce((s, n) => s + n.hardOverlaps, 0)),
     hardOverlaps: results.reduce((s, n) => s + n.hardOverlaps, 0),
     waitOneCourt: worst((n) => n.waitOneCourt),
-    minRatio: Math.min(...results.map((n) => n.distinctFoursomes / n.matches)),
+    // hard and lower games take four of a small pool and so repeat by design; the check is that ordinary matches stay new
+    minRatio: Math.min(...results.map((n) => (n.mixedMatches ? n.distinctMixedFoursomes / n.mixedMatches : 1))),
     /** The worst night's distinct matchups ÷ matches (the same four in new teams is a new matchup). */
     minMatchupRatio: Math.min(...results.map((n) => n.distinctMatchups / n.matches)),
     /** Average share of a night's matches started while a higher-ranked ready player was left out. */
@@ -614,7 +644,8 @@ describe("hard games on a 3A/5B/7C night", () => {
       expect(on.hardPerUpper).toBeGreaterThanOrEqual(1);
       // the baseline already satisfies >= 1, so this is the assertion that proves the switch does something
       expect(on.hardPerUpper).toBeGreaterThan(off.hardPerUpper);
-      expect(on.maxCarries).toBeLessThanOrEqual(3);
+      // 4, not 3 (agreed with the organizer, 2026-12-06): level rounds replaced the carry trigger, and the games-played guard can hold a hard game a round
+      expect(on.maxCarries).toBeLessThanOrEqual(4);
       // accepted price of hard games: a C may wait one extra match, never more
       expect(on.maxWaitC).toBeLessThanOrEqual(off.maxWaitC + 1);
       expect(on.wait).toBeLessThanOrEqual(ceilQuarter(15) + 1);
@@ -738,7 +769,8 @@ describe("fourth tier (D)", () => {
     const on = summarize({ ...night, hardGames: true }, NIGHTS, false);
     expect(on.hardPerUpper).toBeGreaterThanOrEqual(1);
     expect(on.hardPerUpper).toBeGreaterThan(off.hardPerUpper);
-    expect(on.maxCarries).toBeLessThanOrEqual(3);
+    // 4, not 3 (agreed with the organizer, 2026-12-06): level rounds replaced the carry trigger, and the games-played guard can hold a hard game a round
+    expect(on.maxCarries).toBeLessThanOrEqual(4);
     expect(on.maxWaitC).toBeLessThanOrEqual(off.maxWaitC + 1);
     expect(on.wait).toBeLessThanOrEqual(ceilQuarter(15) + 1);
     expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
@@ -758,19 +790,20 @@ describe("relief games: a C who has carried a D", () => {
   // within the hard-game allowance (a D or C one match longer, the longest wait one match
   // longer), back-to-back is the same, and the worst new-group ratio of a night dips to 0.93-0.94 on two nights (one repeated
   // group). The average tier gap rises by 0.03-0.05. Nights with no D are unchanged.
-  const cases: [string, Scenario, boolean][] = [
-    // label, night, whether the worst carry must fall (it does in both roster orders)
-    ["15 players 3A/4B/4C/4D", { players: 15, courts: twoCourts, levels: [3, 4, 4, 4], planAhead: true }, false],
-    ["16 players 2A/3B/5C/6D", { players: 16, courts: twoCourts, levels: [2, 3, 5, 6], planAhead: true }, false],
-    ["12 players 2A/2B/4C/4D", { players: 12, courts: twoCourts, levels: [2, 2, 4, 4], planAhead: true }, true],
-    ["20 players 4A/5B/5C/6D, 3 courts", { players: 20, courts: threeCourts, levels: [4, 5, 5, 6], planAhead: true }, false],
+  const cases: [string, Scenario, boolean, number][] = [
+    // label, night, whether the worst carry must fall (it does in both roster orders), floor for new groups among ordinary matches
+    ["15 players 3A/4B/4C/4D", { players: 15, courts: twoCourts, levels: [3, 4, 4, 4], planAhead: true }, false, 0.85],
+    ["16 players 2A/3B/5C/6D", { players: 16, courts: twoCourts, levels: [2, 3, 5, 6], planAhead: true }, false, 0.85],
+    ["12 players 2A/2B/4C/4D", { players: 12, courts: twoCourts, levels: [2, 2, 4, 4], planAhead: true }, true, 0.85],
+    ["20 players 4A/5B/5C/6D, 3 courts", { players: 20, courts: threeCourts, levels: [4, 5, 5, 6], planAhead: true }, false, 0.8], // 0.82 measured: three courts, 6 D's
   ];
-  for (const [label, night, mustFall] of cases) {
-    it(`${label}: Cs carry Ds no more, nobody waits longer`, () => {
+  for (const [label, night, mustFall, newGroupFloor] of cases) {
+    it(`${label}: Cs carry Ds no more (one more with lower games), nobody waits longer`, () => {
       const off = summarize(night, NIGHTS, false);
       const on = summarize({ ...night, hardGames: true }, NIGHTS, false);
       expect(on.reliefStarts).toBeGreaterThanOrEqual(0.5);
-      expect(on.maxDCarries).toBeLessThanOrEqual(off.maxDCarries);
+      // the lower game pairs a C with a D on purpose, so a C may carry one more time than without hard games
+      expect(on.maxDCarries).toBeLessThanOrEqual(off.maxDCarries + 1);
       if (mustFall) expect(on.maxDCarries).toBeLessThan(off.maxDCarries);
       // never at a D's expense: a D waits at most one match longer, as a lower tier does for hard games
       expect(on.maxWaitD).toBeLessThanOrEqual(off.maxWaitD + 1);
@@ -778,7 +811,7 @@ describe("relief games: a C who has carried a D", () => {
       expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
       expect(on.inARow).toBeLessThanOrEqual(2);
       expect(on.gap).toBeLessThanOrEqual(off.gap + 1);
-      expect(on.minRatio).toBeGreaterThanOrEqual(0.85);
+      expect(on.minRatio).toBeGreaterThanOrEqual(newGroupFloor);
     });
   }
 
@@ -903,6 +936,32 @@ describe("queue reasons", () => {
   }
 });
 
+describe("level rounds on the 2 December roster", () => {
+  // 14 players: 5 A, 1 B, 7 C, 1 D, two courts, locked plan; hard games off is today's way.
+  const ONE_MATCH_MIN = 20; // a match runs 14-23 minutes
+  const roster = { players: 14, levels: [5, 1, 7, 1] as [number, number, number, number], courts: twoCourts, planAhead: true };
+  const off = summarize({ ...roster, hardGames: false }, NIGHTS, true);
+  const at = (hardEvery: 1 | 2 | 3) => summarize({ ...roster, hardGames: true, hardEvery }, NIGHTS, true);
+
+  it("pairs far apart in tier become rarer, rotation stays fair, and both level games happen", () => {
+    const on = at(2);
+    expect(on.farPairs).toBeLessThan(off.farPairs);
+    expect(on.gap).toBeLessThanOrEqual(2);
+    expect(on.inARow).toBeLessThanOrEqual(2);
+    expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
+    expect(on.hardMatches).toBeGreaterThan(0);
+    expect(on.lowerMatches).toBeGreaterThan(0);
+  });
+
+  it("asking for every round gives more level games than every 2nd, and every 3rd gives fewer", () => {
+    const [one, two, three] = [at(1), at(2), at(3)];
+    expect(one.hardMatches).toBeGreaterThan(two.hardMatches);
+    expect(three.hardMatches).toBeLessThan(two.hardMatches);
+    expect(one.lowerMatches).toBeGreaterThan(two.lowerMatches);
+    expect(three.lowerMatches).toBeLessThan(two.lowerMatches);
+  });
+});
+
 // SIM_REPORT=1 npx vitest run src/lib/matchmaking.sim.test.ts -t report (SIM_NIGHTS sets the nights)
 describe("sim report", () => {
   it.runIf(process.env.SIM_REPORT)("report", () => {
@@ -913,16 +972,20 @@ describe("sim report", () => {
       ["12 players, 2 courts", { players: 12, courts: twoCourts, planAhead: true }],
       ["16 players, 2 courts", { players: 16, courts: twoCourts, planAhead: true }],
       ["16 players, 4 arrive at 20:00", { players: 16, courts: twoCourts, planAhead: true, late: { count: 4, at: "20:00" } }],
+      ["14 players (2 Dec roster), hard games off", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: false }],
+      ["14 players (2 Dec roster), level rounds every round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 1 }],
+      ["14 players (2 Dec roster), level rounds every 2nd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 2 }],
+      ["14 players (2 Dec roster), level rounds every 3rd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 3 }],
     ];
     const pct = (x: number) => Math.round(x * 100) + "%";
     const lines = [
       `${REPORT_NIGHTS} evenings per setup, roster shuffled`,
-      "| Setup | Most games behind | Most in a row | Longest wait (min) | Partners per person | New group each match (worst night) | New matchup each match (worst night) | Queue order skipped | Passed over with no reason |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| Setup | Most games behind | Most in a row | Longest wait (min) | Partners per person | New group each match (worst night) | New matchup each match (worst night) | Queue order skipped | Passed over with no reason | Pairs 2+ tiers apart | Hard / lower games |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ];
     for (const [label, scenario] of rows) {
       const r = summarize(scenario, REPORT_NIGHTS, true);
-      lines.push(`| ${label} | ${r.gap} | ${r.inARow} | ${r.maxWaitMin} | ${r.partners.toFixed(2)} | ${pct(r.minRatio)} | ${pct(r.minMatchupRatio)} | ${pct(r.skipShare)} | ${r.unexplained} |`);
+      lines.push(`| ${label} | ${r.gap} | ${r.inARow} | ${r.maxWaitMin} | ${r.partners.toFixed(2)} | ${pct(r.minRatio)} | ${pct(r.minMatchupRatio)} | ${pct(r.skipShare)} | ${r.unexplained} | ${pct(r.farPairs)} | ${r.hardMatches.toFixed(1)} / ${r.lowerMatches.toFixed(1)} |`);
     }
     console.log(lines.join("\n"));
   });

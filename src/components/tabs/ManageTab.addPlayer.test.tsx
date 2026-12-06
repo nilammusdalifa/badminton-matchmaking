@@ -44,6 +44,8 @@ function manageProps(overrides: Partial<SessionStore["manage"]> = {}): SessionSt
     onTogglePlanAhead() {},
     hardGames: false,
     onToggleHardGames() {},
+    hardEvery: 2,
+    onSetHardEvery() {},
     courtHours: [],
     onSetCourtClosesAt() {},
     onOpenSetup() {},

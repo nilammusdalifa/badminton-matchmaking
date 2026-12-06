@@ -177,6 +177,8 @@ export interface QueueItem {
   /** Planned as a D-free game (for a C who has carried a D partner twice).
    * Absent when not. */
   noD?: boolean;
+  /** Planned as the lower game that goes with a hard game (all C/D). Absent when not. */
+  lower?: true;
 }
 
 export interface Suggestion {
@@ -194,6 +196,8 @@ export interface Suggestion {
   hard?: boolean;
   /** A D-free game (see `QueueItem.noD`). Absent when not. */
   noD?: boolean;
+  /** The lower game that goes with a hard game (see `QueueItem.lower`). Absent when not. */
+  lower?: true;
 }
 
 export interface SessionHistoryEntry {

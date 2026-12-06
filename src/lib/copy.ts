@@ -126,6 +126,7 @@ export const copy = {
       host: hostLater,
       request: "A partner request comes first",
       relief: "A hard match is planned",
+      lowerGame: "A match among the C and D players is planned",
       manual: "The umpire set the next match",
       mix: "Mixing groups · avoids a repeat",
       fair: "Others are due first",
@@ -311,6 +312,8 @@ export const copy = {
     addCourt: "Add a court",
     lockPlanned: "Lock planned matches",
     hardMatches: "Hard matches",
+    hardEveryTitle: "How often",
+    hardEvery: (n: 1 | 2 | 3) => (n === 1 ? "Every round" : n === 2 ? "Every 2nd round" : "Every 3rd round"),
     closingHint: "Set a closing time to get a reminder to pause the court.",
     session: "Session",
     endAndSee: "End & see results",
@@ -336,7 +339,7 @@ export const copy = {
     rulesNone: "no scoring",
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     hardHint:
-      "A/B players who have carried a C or D partner twice get an all-A/B match, and C players who have carried a D twice get a match with no D – never when it would leave the players they skip waiting too long.",
+      "A hard match for the A and B players, and a match among the C and D players next to it, every few rounds. Never when it would leave someone waiting too long. A C who has carried a D twice still gets a match with no D.",
     courtCloses: (name: string) => `${name} closes at`,
     newSession: "+ New session",
     roster: (n: number) => `Roster (${n})`,
@@ -424,6 +427,9 @@ export const copy = {
     endsRunning: (court: string) => `Court ${court} is still playing. Starting this match ends it; add its score later.`,
     endsRunningNoScore: (court: string) => `Court ${court} is still playing. Starting this match ends it.`,
     finishingOn: (court: string) => `Finishing on Court ${court}`,
+    plannedTitle: "Planned matches",
+    plannedKind: (kind: "hard" | "lower" | "noD" | null) => (kind === "hard" ? "Hard match" : kind === "lower" ? "Lower match" : kind === "noD" ? "No-D match" : "Mixed match"),
+    plannedBusy: "Players still on another court",
     warnTitle: "Less fair than the app's pick",
     warnWaited: (people: { name: string; waited: number }[], more: number) => {
       if (people.length === 1 && more === 0) return `${people[0].name} has waited ${people[0].waited} match${people[0].waited === 1 ? "" : "es"}`;
@@ -521,6 +527,7 @@ export const copy = {
     opponentsClosest: (mine: string, theirs: string) => `Opponents closest in tier (${mine} vs ${theirs})`,
     hardMatch: "Hard match",
     noDMatch: "No-D match",
+    lowerMatch: "Lower match",
     carried: (label: string, names: string, n: number) => `${label} · ${names} carried ${matchCount(n)} · `,
     plain: (label: string) => `${label} · `,
     firstInLine: (name: string) => `${name} is first in line`,

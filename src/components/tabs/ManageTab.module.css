@@ -305,3 +305,30 @@
 .hostToggle input:disabled { cursor: not-allowed; }
 .hostToggleTitle { display: block; font-size: 14px; font-weight: 700; }
 .hostToggleHint { display: block; font-size: 14px; color: var(--sm-text-3); }
+
+/* How often a hard game and a lower game happen: three buttons under the switch. */
+.everyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-left: 30px;
+}
+.everyTitle { font-size: 14px; color: var(--sm-text-3); width: 100%; }
+.everyBtn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sm-border);
+  background: transparent;
+  color: var(--sm-text);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--font-body), sans-serif;
+  cursor: pointer;
+}
+.everyBtnOn {
+  border-color: var(--sm-accent-border);
+  background: var(--sm-accent-soft);
+  color: var(--sm-accent-hover);
+}

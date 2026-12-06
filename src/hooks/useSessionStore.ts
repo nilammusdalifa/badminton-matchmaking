@@ -49,6 +49,7 @@ import {
   endRunningMatch,
   nextMatchAllowed,
   pickerOptions,
+  plannedChoices,
   finishingPlayers,
   finishMatch,
   pendingScores,
@@ -75,6 +76,7 @@ import {
 import { formatAgo } from "../lib/locale";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
+import { hardEveryOf, type HardEvery } from "../lib/hardGames";
 import { queueReasons } from "../lib/queueReasons";
 import { SHARE_CARD_W } from "../lib/shareCard";
 import { prepareSharePhoto } from "../lib/sharePhoto";
@@ -139,6 +141,8 @@ interface AppState {
   planAhead: boolean;
   /** "Hard games" in Manage: an A/B player who has carried a C or D partner twice may get an all-A/B match, and a C who has carried a D twice a match with no D. */
   hardGames: boolean;
+  /** How often a hard game (and a lower game) is due: 1, 2 or 3 (read with `hardEveryOf`, which turns anything else into 2). */
+  hardEvery: number;
   /** Which queue position the manual-assign dialog is editing, instead of a court. */
   editQueueIndex: number | null;
   scorekeeperMatchId: string | null;
@@ -207,6 +211,7 @@ function initialState(): AppState {
     queue: [],
     planAhead: true,
     hardGames: true,
+    hardEvery: 2,
     editQueueIndex: null,
     scorekeeperMatchId: null,
     scorekeeperT1: 0,
@@ -485,6 +490,7 @@ export function useSessionStore() {
       queue: state.queue,
       planAhead: state.planAhead,
       hardGames: state.hardGames,
+      hardEvery: state.hardEvery,
     };
     // This change arrived FROM a merge (see applyRemoteUpdate) rather than a
     // fresh local action — adopt it locally but don't push it right back to
@@ -546,12 +552,15 @@ export function useSessionStore() {
     state.queue,
     state.planAhead,
     state.hardGames,
+    state.hardEvery,
   ]);
 
   // Rankings/matchmaking always read this instead of state.players directly —
   // games/wins/losses/diff/trend/favPartner/toughOpp/perf are derived fresh
   // from completed matches every render rather than incrementally mutated, so
   // correcting or deleting a match can never leave a stale running total behind.
+  // the saved setting, read safely: a value from an older session or a bad one means every 2nd round
+  const hardEvery = hardEveryOf(state.hardEvery);
   const livePlayers = useMemo(() => recomputePlayerStats(state.players, state.matches), [state.players, state.matches]);
 
   const getPlayer = useCallback((id: string) => state.players.find((p) => p.id === id), [state.players]);
@@ -627,20 +636,21 @@ export function useSessionStore() {
             enabled: true,
             seeds: planSeeds,
             hardGames: state.hardGames,
+            hardEvery,
           }),
     // state.tick moves the closing-soon cut-off along with the clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [livePlayers, state.matches, state.courts, state.requestedPairs, state.queue, planSeeds, state.hardGames, state.sessionEnded, state.tick],
+    [livePlayers, state.matches, state.courts, state.requestedPairs, state.queue, planSeeds, state.hardGames, hardEvery, state.sessionEnded, state.tick],
   );
 
   // One suggestion per open court, computed once per render so the court card,
   // Start Match, the manual-assign modal and auto-fill always agree on who
   // plays where. A free court takes the plan in order.
   const suggestions = useMemo(
-    () => courtSuggestions(state.courts, livePlayers, state.matches, state.requestedPairs, state.suggestSeed, new Date(), plan, state.hardGames),
+    () => courtSuggestions(state.courts, livePlayers, state.matches, state.requestedPairs, state.suggestSeed, new Date(), plan, state.hardGames, hardEvery),
     // state.tick moves the closing-soon cut-off along with the clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.courts, livePlayers, state.matches, state.requestedPairs, state.suggestSeed, plan, state.hardGames, state.tick],
+    [state.courts, livePlayers, state.matches, state.requestedPairs, state.suggestSeed, plan, state.hardGames, hardEvery, state.tick],
   );
 
   // Keeps the locked queue up to date: matches that are still valid stay exactly
@@ -665,11 +675,12 @@ export function useSessionStore() {
       now,
       enabled: true,
       hardGames: state.hardGames,
+      hardEvery,
     });
     const waiting = lockableWaiting(livePlayers, state.matches, state.courts, now, state.queue.length > 0);
     const next = full.slice(0, lockedCount(full.length, state.planAhead, waiting));
     if (JSON.stringify(next) !== JSON.stringify(state.queue)) setState((s) => ({ ...s, queue: next }));
-  }, [livePlayers, state.matches, state.courts, state.requestedPairs, state.queue, state.planAhead, state.hardGames, state.sessionEnded, runsSession, state.tick]);
+  }, [livePlayers, state.matches, state.courts, state.requestedPairs, state.queue, state.planAhead, state.hardGames, hardEvery, state.sessionEnded, runsSession, state.tick]);
 
   const isPlaying = useCallback((id: string, matches?: Match[]) => isPlayingFn(id, matches ?? state.matches), [state.matches]);
 
@@ -970,6 +981,7 @@ export function useSessionStore() {
           enabled: true,
           seedAt: { index, seed },
           hardGames: s.hardGames,
+          hardEvery: hardEveryOf(s.hardEvery),
         }),
       }));
       showToast(copy.toast.newSuggested);
@@ -988,6 +1000,16 @@ export function useSessionStore() {
     if (!isOwner) return;
     setState((s) => ({ ...s, hardGames: !s.hardGames }));
   }, [isOwner]);
+
+  // How often a hard game (and the lower game beside it) is due. The plan is
+  // dropped so it is rebuilt at once under the new rhythm.
+  const setHardEvery = useCallback(
+    (n: HardEvery) => {
+      if (!isOwner) return;
+      setState((s) => ({ ...s, hardEvery: n, queue: [] }));
+    },
+    [isOwner],
+  );
 
   // ---- edit match ---------------------------------------------------
   // Always opens — manually assigning players is a first-class way to start
@@ -1055,6 +1077,7 @@ export function useSessionStore() {
         enabled: true,
         seedAt: { index: qIndex, seed },
         hardGames: state.hardGames,
+        hardEvery,
       })[qIndex];
       if (!pick) {
         showToast(copy.toast.notEnoughToFill);
@@ -1097,6 +1120,7 @@ export function useSessionStore() {
         seedAt: { index: qi, seed },
         seeds: planSeeds,
         hardGames: state.hardGames,
+        hardEvery,
       })[qi];
       if (!pick) {
         showToast(copy.toast.notEnoughToFill);
@@ -1122,7 +1146,7 @@ export function useSessionStore() {
       editBaseline: { t1: [sug.team1[0].id, sug.team1[1].id], t2: [sug.team2[0].id, sug.team2[1].id] },
       suggestSeed: { ...s.suggestSeed, [courtId]: (s.suggestSeed[courtId] || 0) + 1 },
     }));
-  }, [state.editCourtId, state.editQueueIndex, state.suggestSeed, state.queue, state.matches, state.courts, state.requestedPairs, state.hardGames, livePlayers, suggestions, plan, planSeeds, showToast]);
+  }, [state.editCourtId, state.editQueueIndex, state.suggestSeed, state.queue, state.matches, state.courts, state.requestedPairs, state.hardGames, hardEvery, livePlayers, suggestions, plan, planSeeds, showToast]);
   const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null, editBaseline: null, editEndsMatchId: null })), []);
   // Tap a name to put it in the first empty slot (or take it back out); tap a slot to empty it.
   const onPickPlayer = useCallback(
@@ -1161,6 +1185,7 @@ export function useSessionStore() {
         now: new Date(),
         enabled: true,
         hardGames: state.hardGames,
+        hardEvery,
       });
       // The plan keeps it only if all four will be available when it starts.
       const kept = next[editQueueIndex];
@@ -1177,7 +1202,7 @@ export function useSessionStore() {
     }
     startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B], state.editEndsMatchId ?? undefined);
     setState((s) => ({ ...s, editCourtId: null, editBaseline: null, editEndsMatchId: null }));
-  }, [state, livePlayers, showToast, startMatchWithPlayers]);
+  }, [state, livePlayers, showToast, startMatchWithPlayers, hardEvery]);
 
   // ---- roster / player state --------------------------------------------
   const checkIn = useCallback(
@@ -2327,6 +2352,24 @@ export function useSessionStore() {
     () => (state.editEndsMatchId ? (state.matches.find((m) => m.id === state.editEndsMatchId && m.status === "in_progress") ?? null) : null),
     [state.editEndsMatchId, state.matches],
   );
+  // The planned matches the sheet can fill itself from; tapping one sets the four slots
+  // and counts as the app's own pick, so it brings no warnings.
+  const editPlannedChoices = useMemo(() => {
+    if (!state.editCourtId && state.editQueueIndex === null) return [];
+    return plannedChoices(plan, livePlayers, state.matches, editRunning, state.editBaseline).map((c) => ({
+      ...c,
+      onUse: () =>
+        setState((st) => ({
+          ...st,
+          editT1A: c.team1[0],
+          editT1B: c.team1[1],
+          editT2A: c.team2[0],
+          editT2B: c.team2[1],
+          editBaseline: { t1: [c.team1[0], c.team1[1]], t2: [c.team2[0], c.team2[1]] },
+        })),
+    }));
+  }, [plan, livePlayers, state.matches, state.editCourtId, state.editQueueIndex, state.editBaseline, editRunning]);
+
   const editablePlayers = useMemo<EditablePlayerOption[]>(() => {
     const picking = state.editCourtId || state.editQueueIndex !== null;
     const inMatch = picking ? [state.editT1A, state.editT1B, state.editT2A, state.editT2B].map((id) => getPlayer(id)).filter((p): p is Player => Boolean(p)) : [];
@@ -2533,6 +2576,8 @@ export function useSessionStore() {
       planAhead: state.planAhead,
       onTogglePlanAhead: togglePlanAhead,
       hardGames: state.hardGames,
+      hardEvery,
+      onSetHardEvery: setHardEvery,
       onToggleHardGames: toggleHardGames,
       courtHours: state.courts.map((c) => ({ id: c.id, name: c.name, closesAt: c.closesAt ?? "" })),
       onSetCourtClosesAt: setCourtClosesAt,
@@ -2605,6 +2650,7 @@ export function useSessionStore() {
         : null,
       finishingLabel: state.editEndsMatchId ? copy.editMatch.finishingOn(state.editCourtId || "") : null,
       showAutoFill: !state.editEndsMatchId,
+      plannedChoices: editPlannedChoices,
     },
 
     confirm: {

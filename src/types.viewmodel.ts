@@ -243,6 +243,18 @@ export interface ShareRankingEntry {
 }
 
 /** The four places a name can go in the edit sheet: Team A's two, then Team B's two. */
+/** A planned match the edit sheet can fill itself from. `index` is its place in the plan. */
+export interface PlannedChoice {
+  index: number;
+  kind: "hard" | "lower" | "noD" | null;
+  /** The four as "A & B vs C & D". */
+  names: string;
+  team1: [string, string];
+  team2: [string, string];
+  /** A player in it is on another court's running match. */
+  disabled: boolean;
+}
+
 export type EditSlot = "t1A" | "t1B" | "t2A" | "t2B";
 
 export interface EditablePlayerOption {
