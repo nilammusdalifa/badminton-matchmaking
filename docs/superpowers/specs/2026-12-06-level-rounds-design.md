@@ -37,6 +37,8 @@ This is piece 2 of 3 agreed with the organizer. Piece 1 (Next match) is built. P
    in a row" are no worse than today by more than the limits already in the simulations.
 4. The organizer sees on the Session tab which planned match is the hard game and which
    is the lower game, and can fill the Next match sheet from a planned match in one tap.
+5. The organizer can change how often it happens (every round, every 2nd, every 3rd)
+   from Manage, mid-night, without rebuilding anything.
 
 ## Non-goals and anti-goals
 
@@ -73,12 +75,15 @@ This is piece 2 of 3 agreed with the organizer. Piece 1 (Next match) is built. P
 ### When a level round happens
 
 - The switch is the existing "Hard matches" setting; with it off nothing here applies.
-- A hard game is **due** when none has started yet, or when 2 × courts − 1 matches have
+- **How often** is a setting beside the "Hard matches" switch: every round, every 2nd
+  round (the default) or every 3rd round. Call it N (1, 2 or 3).
+- A hard game is **due** when none has started yet, or when N × courts − 1 matches have
   started since the last hard game began. Every match started after it counts, its own
-  companion lower game included: with 2 courts the order Hard, Lower, Mixed, Mixed, Hard
-  has 3 matches after the first Hard (1 court: 1, 2 courts: 3, 3 courts: 5). "Courts" is
-  the number of open courts when the plan is made, so it follows a court that closes or
-  pauses during the night.
+  companion lower game included. With 2 courts and N = 2 the order Hard, Lower, Mixed,
+  Mixed, Hard has 3 matches after the first Hard. The thresholds, for 1, 2 and 3 courts:
+  N = 1: 0, 1, 2; N = 2: 1, 3, 5; N = 3: 2, 5, 8. (With 1 court it reads "every N-th
+  match".) "Courts" is the number of open courts when the plan is made, so it follows a
+  court that closes or pauses during the night.
 - Any all-upper match counts as a hard game for this, as `isHardMatch` already says,
   including one the organizer picked by hand or one that formed by chance in a mixed round.
 - It **happens** when it is due, no hard game is already on court or planned, and at
@@ -124,8 +129,11 @@ This is piece 2 of 3 agreed with the organizer. Piece 1 (Next match) is built. P
 
 - Up next and Then rows say "Hard game" or "Lower game" (a tag beside the existing
   balance note), and the same tags show on a free court's suggestion.
-- The Manage text for "Hard matches" describes the new rule (every second round; a game
-  for the lower players too) instead of the carry rule.
+- The Manage text for "Hard matches" describes the new rule (a hard game for the upper
+  players, and a game for the lower players too) instead of the carry rule. Under the
+  switch, three choices say how often: "Every round", "Every 2nd round", "Every 3rd
+  round". They are shown only while the switch is on, and the plan follows a change at
+  once.
 - In the Next match sheet (and the edit sheet for a free court) a "Use planned match"
   section lists the planned matches ("Up next", "Then") with the tag and the four names;
   tapping one fills the slots with its teams. The organizer can still change any slot.
@@ -140,7 +148,10 @@ This is piece 2 of 3 agreed with the organizer. Piece 1 (Next match) is built. P
 ### Data
 
 - `QueueItem` and `Suggestion` gain `lower?: true` beside `hard?: true` (only `true` or
-  absent). Nothing else is stored; the rhythm is worked out from the matches.
+  absent). The rhythm is worked out from the matches.
+- The how-often choice is saved with the session like the "Hard matches" switch (so a
+  second device that runs the session sees the same plan): `hardEvery`, 1, 2 or 3;
+  missing (older sessions) means 2.
 
 ## Constraints
 
@@ -169,8 +180,9 @@ This is piece 2 of 3 agreed with the organizer. Piece 1 (Next match) is built. P
 
 ## Checks
 
-- Unit tests: the rhythm (due after one whole round, 1, 2 and 3 courts; not due before;
-  stays due when fewer than four upper players are free); the lower game picks four
+- Unit tests: the rhythm for N = 1, 2 and 3 and 1, 2 and 3 courts (the thresholds above:
+  due at the threshold, not before; stays due when fewer than four upper players are
+  free); a missing `hardEvery` reads as 2; the lower game picks four
   lower players longest-waiting first and falls back to mixed; unconfirmed players never
   in either; the must-play guard.
 - Simulations: the new checks above, and all existing ones.
