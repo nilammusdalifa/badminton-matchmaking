@@ -69,7 +69,7 @@ describe("EditMatchModal tap picker", () => {
     render(<EditMatchModal {...props([], { t1A: "ana" })} />);
     expect(screen.getByRole("button", { name: "Ana", pressed: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Bayu", pressed: false })).toBeTruthy();
-    expect(screen.getByRole("button", { name: slotName("Team A", 1) }).textContent).toBe("Ana");
+    expect(screen.getByRole("button", { name: "Team A, player 1: Ana, tap to clear" }).textContent).toBe("Ana");
   });
 
   it("an empty slot invites a pick", () => {
@@ -84,7 +84,7 @@ describe("EditMatchModal tap picker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Citra" }));
     expect(onPickPlayer).toHaveBeenCalledTimes(1);
     expect(onPickPlayer).toHaveBeenCalledWith("citra");
-    fireEvent.click(screen.getByRole("button", { name: slotName("Team A", 1) }));
+    fireEvent.click(screen.getByRole("button", { name: "Team A, player 1: Ana, tap to clear" }));
     expect(onClearSlot).toHaveBeenCalledWith("t1A");
   });
 });

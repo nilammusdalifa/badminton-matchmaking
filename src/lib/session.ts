@@ -1,4 +1,4 @@
-import type { GamesPlayedRow, GamesPlayedVM } from "../types.viewmodel";
+import type { EditablePlayerOption, GamesPlayedRow, GamesPlayedVM } from "../types.viewmodel";
 import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, TierCheck } from "../types";
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
@@ -172,6 +172,13 @@ export function courtsDueToPause(courts: Court[], matches: Match[], now: Date): 
     if (left === null || left > 0 || court.paused || keptOpen(court, matches)) return false;
     return !matches.some((m) => m.status === "in_progress" && m.courtId === court.id);
   });
+}
+
+/** Whether a court that is playing offers Next match: not once the session has ended,
+ * and not inside the closing window (the same gate a free court has: "Closing soon"),
+ * unless the organizer kept it open. */
+export function nextMatchAllowed(court: Court, matches: Match[], now: Date, sessionEnded: boolean): boolean {
+  return !sessionEnded && !isCourtClosingSoon(court, matches, now);
 }
 
 /** Courts as a new session finds them: everything reopened, and last
@@ -1802,10 +1809,18 @@ export function resetPlayersForNewSession(players: Player[]): Player[] {
  * start now: "score later" in score and winner modes (completed, uncounted and
  * flagged `scorePending`, with whatever points were on the board), a plain finished
  * match in "none" mode. Its four are freed as when a result is saved. Null when the
- * court has no running match. */
-export function endRunningMatch(players: Player[], matches: Match[], courtId: string, now: number): { players: Player[]; matches: Match[]; closedId: string } | null {
+ * court has no running match, or (with `expectedId`) a different one. */
+export function endRunningMatch(
+  players: Player[],
+  matches: Match[],
+  courtId: string,
+  now: number,
+  expectedId?: string,
+): { players: Player[]; matches: Match[]; closedId: string } | null {
   const running = matches.find((m) => m.status === "in_progress" && m.courtId === courtId);
-  if (!running) return null;
+  // With `expectedId` only that match is closed: if another device has since started a
+  // different one here, it is left alone (and the court then reads as busy).
+  if (!running || (expectedId !== undefined && running.id !== expectedId)) return null;
   const closed: Match = { ...running, status: "completed" };
   delete closed.serve; // only kept while the match is being played
   if ((running.resultMode ?? "score") === "none") {
@@ -1858,6 +1873,24 @@ export function finishingPlayers(players: Player[], match: Pick<Match, "t1" | "t
     const p = players.find((x) => x.id === id);
     return p && p.status === "ready" && !p.afterMatch ? [p] : [];
   });
+}
+
+/** The names the edit sheet offers, from live numbers (never an older copy of a
+ * player): everyone in queue order, then, for Next match, the four finishing on the
+ * court in queue order, flagged `finishing`. Each player appears once. */
+export function pickerOptions(args: { pool: Player[]; placed: Player[]; finishing: Player[]; live: Player[] }): EditablePlayerOption[] {
+  const liveOf = (p: Player) => args.live.find((x) => x.id === p.id) ?? p;
+  const finishingIds = new Set(args.finishing.map((p) => p.id));
+  const seen = new Set<string>();
+  const everyone = [...args.pool, ...args.placed, ...args.finishing].map(liveOf).filter((p) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+  return [
+    ...playerPriority(everyone.filter((p) => !finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name })),
+    ...playerPriority(everyone.filter((p) => finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, finishing: true })),
+  ];
 }
 
 /** Where a tapped name goes among the four slots `[t1A, t1B, t2A, t2B]` (`""` is empty):

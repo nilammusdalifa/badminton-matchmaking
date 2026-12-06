@@ -42,7 +42,7 @@ export function EditMatchModal({
       type="button"
       key={key}
       className={`${styles.slot} ${id ? styles.slotFilled : ""}`}
-      aria-label={copy.editMatch.slotLabel(team, n)}
+      aria-label={id ? copy.editMatch.slotFilled(team, n, nameOf(id)) : copy.editMatch.slotLabel(team, n)}
       onClick={() => onClearSlot(key)}>
       {id ? nameOf(id) : copy.editMatch.choose}
     </button>

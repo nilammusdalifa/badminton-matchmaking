@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy } from "./copy";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
-import { endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -2023,5 +2023,53 @@ describe("score later", () => {
 
   it("a full set of slots ignores another name", () => {
     expect(pickIntoSlots(["a", "b", "c", "d"], "e")).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("Next match, after review", () => {
+  const P = (id: string, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), "B", "ready"), ...over });
+  const live = (id: string, court: string): Match => ({ id, round: 0, num: 1, courtId: court, status: "in_progress", t1: ["p1", "p2"], t2: ["p3", "p4"], s1: 0, s2: 0, elapsedAtTick0: 0 });
+  const players = ["p1", "p2", "p3", "p4"].map((id) => P(id));
+
+  it("endRunningMatch only closes the match it was asked about", () => {
+    // another device finished the match the sheet was opened for and started a new one here
+    expect(endRunningMatch(players, [live("m2", "1")], "1", 5, "m1")).toBeNull();
+    expect(endRunningMatch(players, [live("m1", "1")], "1", 5, "m1")!.closedId).toBe("m1");
+    expect(endRunningMatch(players, [live("m1", "1")], "1", 5)!.closedId).toBe("m1");
+  });
+
+  const court = { id: "1", name: "Court 1", closesAt: "22:00" };
+  const at = (h: number, m: number) => new Date(2026, 8, 30, h, m);
+
+  it("nextMatchAllowed follows the court's closing time", () => {
+    expect(nextMatchAllowed(court, [live("m1", "1")], at(21, 0), false)).toBe(true);
+    expect(nextMatchAllowed(court, [live("m1", "1")], at(21, 50), false)).toBe(false);
+    expect(nextMatchAllowed({ id: "1", name: "Court 1" }, [live("m1", "1")], at(21, 50), false)).toBe(true);
+  });
+
+  it("nextMatchAllowed lets a court the organizer kept open run on, and stops once the session has ended", () => {
+    const kept = keepCourtOpen(court, [live("m1", "1")]);
+    expect(nextMatchAllowed(kept, [live("m1", "1")], at(21, 50), false)).toBe(true);
+    expect(nextMatchAllowed(court, [live("m1", "1")], at(21, 0), true)).toBe(false);
+  });
+
+  it("pickerOptions lists the finishing four last, each group in queue order", () => {
+    const pool = [P("a", { skipped: 1 }), P("b", { skipped: 3 })];
+    const finishing = [P("f1", { skipped: 0 }), P("f2", { skipped: 2 })];
+    const out = pickerOptions({ pool, placed: [], finishing, live: [...pool, ...finishing] });
+    expect(out.map((o) => o.id)).toEqual(["b", "a", "f2", "f1"]);
+    expect(out.map((o) => !!o.finishing)).toEqual([false, false, true, true]);
+  });
+
+  it("pickerOptions reads live numbers, so a placed name doesn't jump", () => {
+    const liveList = [P("a", { skipped: 2 }), P("b", { skipped: 1 })];
+    const staleB = P("b", { skipped: 9 }); // an old copy that would rank first
+    const out = pickerOptions({ pool: [liveList[0]], placed: [staleB], finishing: [], live: liveList });
+    expect(out.map((o) => o.id)).toEqual(["a", "b"]);
+  });
+
+  it("pickerOptions lists each player once", () => {
+    const a = P("a");
+    expect(pickerOptions({ pool: [a], placed: [a], finishing: [a], live: [a] }).map((o) => o.id)).toEqual(["a"]);
   });
 });
