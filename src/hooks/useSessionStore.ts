@@ -49,6 +49,7 @@ import {
   endRunningMatch,
   nextMatchAllowed,
   pickerOptions,
+  plannedChoices,
   finishingPlayers,
   finishMatch,
   pendingScores,
@@ -2351,6 +2352,24 @@ export function useSessionStore() {
     () => (state.editEndsMatchId ? (state.matches.find((m) => m.id === state.editEndsMatchId && m.status === "in_progress") ?? null) : null),
     [state.editEndsMatchId, state.matches],
   );
+  // The planned matches the sheet can fill itself from; tapping one sets the four slots
+  // and counts as the app's own pick, so it brings no warnings.
+  const editPlannedChoices = useMemo(() => {
+    if (!state.editCourtId && state.editQueueIndex === null) return [];
+    return plannedChoices(plan, livePlayers, state.matches, editRunning, state.editBaseline).map((c) => ({
+      ...c,
+      onUse: () =>
+        setState((st) => ({
+          ...st,
+          editT1A: c.team1[0],
+          editT1B: c.team1[1],
+          editT2A: c.team2[0],
+          editT2B: c.team2[1],
+          editBaseline: { t1: [c.team1[0], c.team1[1]], t2: [c.team2[0], c.team2[1]] },
+        })),
+    }));
+  }, [plan, livePlayers, state.matches, state.editCourtId, state.editQueueIndex, state.editBaseline, editRunning]);
+
   const editablePlayers = useMemo<EditablePlayerOption[]>(() => {
     const picking = state.editCourtId || state.editQueueIndex !== null;
     const inMatch = picking ? [state.editT1A, state.editT1B, state.editT2A, state.editT2B].map((id) => getPlayer(id)).filter((p): p is Player => Boolean(p)) : [];
@@ -2631,6 +2650,7 @@ export function useSessionStore() {
         : null,
       finishingLabel: state.editEndsMatchId ? copy.editMatch.finishingOn(state.editCourtId || "") : null,
       showAutoFill: !state.editEndsMatchId,
+      plannedChoices: editPlannedChoices,
     },
 
     confirm: {

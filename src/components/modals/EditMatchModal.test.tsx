@@ -29,6 +29,7 @@ function props(warnings: string[] = [], over: Partial<SessionStore["editMatch"]>
     endsRunningNote: null,
     finishingLabel: null,
     showAutoFill: true,
+    plannedChoices: [],
     ...over,
   };
 }
@@ -104,5 +105,42 @@ describe("EditMatchModal as Next match", () => {
   it("hides Auto-fill when asked", () => {
     expect(renderText(<EditMatchModal {...props()} />)).toContain(copy.editMatch.autoFill);
     expect(renderText(<EditMatchModal {...props([], { showAutoFill: false })} />)).not.toContain(copy.editMatch.autoFill);
+  });
+});
+
+describe("EditMatchModal planned matches", () => {
+  const choice = (over: Partial<SessionStore["editMatch"]["plannedChoices"][number]> = {}) => ({
+    index: 0,
+    kind: "hard" as const,
+    names: "Ana & Bayu vs Citra & Dewi",
+    team1: ["ana", "bayu"] as [string, string],
+    team2: ["citra", "dewi"] as [string, string],
+    disabled: false,
+    onUse() {},
+    ...over,
+  });
+
+  it("lists the planned matches under a title, tags them, and dims a busy one", () => {
+    render(<EditMatchModal {...props([], { plannedChoices: [choice(), choice({ index: 1, kind: "lower", names: "Eko & Fani vs Gita & Hadi", disabled: true })] })} />);
+    expect(screen.getByText(copy.editMatch.plannedTitle)).toBeTruthy();
+    const hard = screen.getByRole("button", { name: /Ana & Bayu vs Citra & Dewi/ });
+    expect(hard.textContent).toContain(copy.editMatch.plannedKind("hard"));
+    expect((hard as HTMLButtonElement).disabled).toBe(false);
+    const lower = screen.getByRole("button", { name: /Eko & Fani vs Gita & Hadi/ });
+    expect(lower.textContent).toContain(copy.editMatch.plannedKind("lower"));
+    expect((lower as HTMLButtonElement).disabled).toBe(true);
+    expect(lower.textContent).toContain(copy.editMatch.plannedBusy);
+  });
+
+  it("tapping one calls its onUse", () => {
+    const onUse = vi.fn();
+    render(<EditMatchModal {...props([], { plannedChoices: [choice({ onUse })] })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Ana & Bayu vs Citra & Dewi/ }));
+    expect(onUse).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no section when nothing is planned", () => {
+    render(<EditMatchModal {...props()} />);
+    expect(screen.queryByText(copy.editMatch.plannedTitle)).toBeNull();
   });
 });

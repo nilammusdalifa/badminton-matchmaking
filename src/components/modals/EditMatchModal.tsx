@@ -23,6 +23,7 @@ export function EditMatchModal({
   endsRunningNote,
   finishingLabel,
   showAutoFill,
+  plannedChoices,
 }: EditMatchProps) {
   if (!open) return null;
   const placed = [t1A, t1B, t2A, t2B];
@@ -82,6 +83,18 @@ export function EditMatchModal({
           {finishingLabel && editablePlayers.some((p) => p.finishing) && <div className={styles.finishingLabel}>{finishingLabel}</div>}
           {editablePlayers.filter((p) => p.finishing).map(nameButton)}
         </div>
+        {plannedChoices.length > 0 && (
+          <div className={styles.planned}>
+            <div className={styles.plannedTitle}>{copy.editMatch.plannedTitle}</div>
+            {plannedChoices.map((c) => (
+              <button type="button" key={c.index} className={styles.plannedBtn} disabled={c.disabled} onClick={c.onUse}>
+                <span className={styles.plannedKind}>{copy.editMatch.plannedKind(c.kind)}</span>
+                <span>{c.names}</span>
+                {c.disabled && <span className={styles.plannedBusy}>{copy.editMatch.plannedBusy}</span>}
+              </button>
+            ))}
+          </div>
+        )}
         {warnings.length > 0 && (
           <div className={styles.warn} role="status">
             <div className={styles.warnTitle}>{copy.editMatch.warnTitle}</div>

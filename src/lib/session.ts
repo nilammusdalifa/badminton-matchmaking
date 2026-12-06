@@ -1,4 +1,4 @@
-import type { EditablePlayerOption, GamesPlayedRow, GamesPlayedVM } from "../types.viewmodel";
+import type { EditablePlayerOption, GamesPlayedRow, GamesPlayedVM, PlannedChoice } from "../types.viewmodel";
 import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, TierCheck } from "../types";
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
@@ -1921,6 +1921,35 @@ export function pickerOptions(args: { pool: Player[]; placed: Player[]; finishin
     ...playerPriority(everyone.filter((p) => !finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name })),
     ...playerPriority(everyone.filter((p) => finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, finishing: true })),
   ];
+}
+
+/** The planned matches the edit sheet can fill itself from, in plan order. A match
+ * with a player on another court's running match is `disabled` (the match on the
+ * sheet's own court, `runningHere`, doesn't count: its four finish first). The match
+ * the sheet already shows (`current`, in either team order) is left out. */
+export function plannedChoices(plan: QueueItem[], players: Player[], matches: Match[], runningHere: Match | null, current: HandPick | null): PlannedChoice[] {
+  const busy = new Set<string>();
+  for (const m of matches) {
+    if (m.status !== "in_progress" || m.id === runningHere?.id) continue;
+    for (const id of [...m.t1, ...m.t2]) busy.add(id);
+  }
+  const key = (ids: readonly string[]) => [...ids].sort().join("|");
+  const shown = current ? key([...current.t1, ...current.t2]) : null;
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
+  const out: PlannedChoice[] = [];
+  plan.forEach((item, index) => {
+    const four = [...item.team1, ...item.team2];
+    if (shown !== null && key(four) === shown) return;
+    out.push({
+      index,
+      kind: item.hard ? "hard" : item.lower ? "lower" : item.noD ? "noD" : null,
+      names: `${item.team1.map(nameOf).join(" & ")} vs ${item.team2.map(nameOf).join(" & ")}`,
+      team1: [item.team1[0], item.team1[1]],
+      team2: [item.team2[0], item.team2[1]],
+      disabled: four.some((id) => busy.has(id)),
+    });
+  });
+  return out;
 }
 
 /** Where a tapped name goes among the four slots `[t1A, t1B, t2A, t2B]` (`""` is empty):

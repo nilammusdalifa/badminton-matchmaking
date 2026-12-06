@@ -426,6 +426,9 @@ export const copy = {
     endsRunning: (court: string) => `Court ${court} is still playing. Starting this match ends it; add its score later.`,
     endsRunningNoScore: (court: string) => `Court ${court} is still playing. Starting this match ends it.`,
     finishingOn: (court: string) => `Finishing on Court ${court}`,
+    plannedTitle: "Planned matches",
+    plannedKind: (kind: "hard" | "lower" | "noD" | null) => (kind === "hard" ? "Hard match" : kind === "lower" ? "Lower match" : kind === "noD" ? "No-D match" : "Mixed match"),
+    plannedBusy: "Players still on another court",
     warnTitle: "Less fair than the app's pick",
     warnWaited: (people: { name: string; waited: number }[], more: number) => {
       if (people.length === 1 && more === 0) return `${people[0].name} has waited ${people[0].waited} match${people[0].waited === 1 ? "" : "es"}`;

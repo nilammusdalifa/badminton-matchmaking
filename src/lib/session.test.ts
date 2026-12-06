@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy } from "./copy";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
-import { nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { plannedChoices, nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -2173,5 +2173,37 @@ describe("level rounds in the plan", () => {
     const q = plan(players, [], { existing: [locked] });
     expect(ids(q[0]).sort()).toEqual(["a4", "a5", "c4", "c5"]);
     expect(q[1].hard).toBe(true);
+  });
+});
+
+describe("plannedChoices", () => {
+  const names = ["Ana", "Bayu", "Citra", "Dewi", "Eko", "Fani", "Gita", "Hadi", "Indra", "Joko"].map(player);
+  const item = (t1: [string, string], t2: [string, string], extra: Partial<QueueItem> = {}): QueueItem => ({ team1: t1, team2: t2, seed: 0, reasons: [], balanceNote: null, ...extra });
+  const running = (id: string, courtId: string, t1: [string, string], t2: [string, string]): Match => ({ ...completed(id, t1, t2, 0, 0), courtId, status: "in_progress" });
+  const plan = [item(["ana", "bayu"], ["citra", "dewi"], { hard: true }), item(["eko", "fani"], ["gita", "hadi"], { lower: true }), item(["indra", "joko"], ["ana", "eko"], { noD: true }), item(["ana", "citra"], ["eko", "gita"])];
+
+  it("lists the planned matches with their kind and names", () => {
+    const out = plannedChoices(plan, names, [], null, null);
+    expect(out.map((c) => [c.index, c.kind, c.names, c.disabled])).toEqual([
+      [0, "hard", "Ana & Bayu vs Citra & Dewi", false],
+      [1, "lower", "Eko & Fani vs Gita & Hadi", false],
+      [2, "noD", "Indra & Joko vs Ana & Eko", false],
+      [3, null, "Ana & Citra vs Eko & Gita", false],
+    ]);
+    expect(out[0].team1).toEqual(["ana", "bayu"]);
+    expect(out[0].team2).toEqual(["citra", "dewi"]);
+  });
+
+  it("dims one with a player on another court's match, but not one using this court's own four", () => {
+    const here = running("m1", "1", ["ana", "bayu"], ["citra", "dewi"]);
+    const there = running("m2", "2", ["eko", "fani"], ["zed", "yan"]);
+    const out = plannedChoices(plan, names, [here, there], here, null);
+    expect(out.map((c) => c.disabled)).toEqual([false, true, true, true]);
+  });
+
+  it("leaves out the match the sheet already shows", () => {
+    const current = { t1: ["ana", "bayu"] as [string, string], t2: ["dewi", "citra"] as [string, string] };
+    const out = plannedChoices(plan, names, [], null, current);
+    expect(out.map((c) => c.index)).toEqual([1, 2, 3]);
   });
 });
