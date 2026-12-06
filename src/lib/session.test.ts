@@ -1854,7 +1854,7 @@ describe("buildTierChecks", () => {
 
   it("lists an unconfirmed player after their first completed match", () => {
     expect(buildTierChecks(roster, [M()])).toEqual([
-      { id: "u", name: "U", level: "A", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
+      { id: "u", name: "U", level: "A", kind: "new", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
     ]);
   });
 
@@ -2311,5 +2311,81 @@ describe("form", () => {
     const sug = buildSuggestion(four, [], [], [], 0)!;
     expect(sug.balanceNote).toContain(copy.reason.form("Dery", "streak"));
     expect(buildSuggestion(withoutForm(four), [], [], [], 0)!.balanceNote).not.toContain(copy.reason.form("Dery", "streak"));
+  });
+});
+
+describe("tier suggestions and the watch mark", () => {
+  const roster = (level: SkillLevel = "C", over: Partial<Player> = {}): Player[] => [
+    { ...makeBlankPlayer("me", "Me", level, "ready"), ...over },
+    ...["p", "x", "y"].map((id) => makeBlankPlayer(id, id, level, "ready")),
+  ];
+  // A: clearly above the prediction, S: about it, B: clearly below
+  const results = (codes: string, mode: "score" | "winner" = "score"): Match[] =>
+    [...codes].map((c, i) => ({
+      ...completed("t" + i, ["me", "p"], ["x", "y"], c === "A" ? 21 : c === "S" ? 21 : 5, c === "A" ? 5 : c === "S" ? 19 : 21),
+      resultMode: mode,
+    }));
+  const check = (players: Player[], matches: Match[]) => buildTierChecks(players, matches).find((c) => c.id === "me");
+
+  it("two matches clearly above and one about suggest one tier up", () => {
+    const c = check(roster("C"), results("ASA"))!;
+    expect([c.kind, c.suggested, c.level]).toEqual(["suggest", "B", "C"]);
+    expect(c.matches).toHaveLength(3);
+  });
+
+  it("two clearly below and one about suggest one tier down", () => {
+    const c = check(roster("B"), results("BSB"))!;
+    expect([c.kind, c.suggested]).toEqual(["suggest", "C"]);
+  });
+
+  it("nothing when it is not clear enough", () => {
+    expect(check(roster(), results("AA"))).toBeUndefined(); // two matches
+    expect(check(roster(), results("ASS"))).toBeUndefined(); // one above
+    expect(check(roster(), results("AAB"))).toBeUndefined(); // one the other way
+    expect(check(roster(), results("SSS"))).toBeUndefined();
+  });
+
+  it("never above A or below D", () => {
+    expect(check(roster("A"), results("AAA"))).toBeUndefined();
+    expect(check(roster("D"), results("BBB"))).toBeUndefined();
+  });
+
+  it("a Winner-only night gives no suggestion, but a watched player still shows", () => {
+    expect(check(roster(), results("AAA", "winner"))).toBeUndefined();
+    const w = check(roster("C", { watch: true }), results("AAA", "winner"))!;
+    expect(w.kind).toBe("watch");
+    expect(w.matches).toHaveLength(3);
+  });
+
+  it("matches before the tier was set do not count", () => {
+    expect(check(roster("C", { tierSince: 2 }), results("AAS"))).toBeUndefined();
+    expect(check(roster("C", { tierSince: 1 }), results("SAAA"))!.kind).toBe("suggest");
+  });
+
+  it("an unscored match gives no verdict and no suggestion", () => {
+    const pending: Match = { ...results("A")[0], id: "pend", counted: false, scorePending: true };
+    expect(check(roster(), [pending, ...results("AA")])).toBeUndefined();
+  });
+
+  it("Not yet hides it until two more counted matches", () => {
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASA"))).toBeUndefined();
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASAAS"))!.kind).toBe("suggest");
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASAA"))).toBeUndefined();
+  });
+
+  it("a watched player is listed once, as a watch, even with a guessed tier; nothing without a match", () => {
+    const g = roster("C", { watch: true, tierUnconfirmed: true });
+    const found = buildTierChecks(g, results("S")).filter((c) => c.id === "me");
+    expect(found).toHaveLength(1);
+    expect(found[0].kind).toBe("watch");
+    expect(check(roster("C", { watch: true }), [])).toBeUndefined();
+  });
+
+  it("a guessed tier is still the new-player check", () => {
+    expect(check(roster("C", { tierUnconfirmed: true }), results("S"))!.kind).toBe("new");
+  });
+
+  it("nobody to show gives an empty list", () => {
+    expect(buildTierChecks(roster(), results("SSS"))).toEqual([]);
   });
 });

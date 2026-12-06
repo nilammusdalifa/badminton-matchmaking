@@ -227,6 +227,10 @@ export interface TierCheck {
   id: string;
   name: string;
   level: SkillLevel;
+  /** "new": a guessed tier to keep or change; "suggest": results say another tier; "watch": the organizer marked them. */
+  kind: "new" | "suggest" | "watch";
+  /** The tier results point to, for "suggest". */
+  suggested?: SkillLevel;
   matches: {
     partner: string;
     opponents: [string, string];

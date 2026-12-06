@@ -9,6 +9,7 @@ function entry(over: Partial<TierCheckEntry> = {}): TierCheckEntry {
     id: "u",
     name: "Dadang",
     level: "A",
+    kind: "new",
     tierText: "A?",
     matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }],
     onKeep: () => {},

@@ -1457,36 +1457,59 @@ export function buildTierChecks(players: Player[], matches: Match[]): TierCheck[
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
   const listed = new Map(players.map((p) => [p.id, tierPointsOf(p.level)] as const));
   const points = (team: readonly string[]) => team.reduce((sum, id) => sum + (listed.get(id) ?? tierPointsOf(undefined)), 0);
+  const describe = (p: Player, played: Match[]): TierCheck["matches"] =>
+    played.map((m) => {
+      const onT1 = m.t1.includes(p.id);
+      const [mine, theirs] = onT1 ? [m.t1, m.t2] : [m.t2, m.t1];
+      const [own, opp] = onT1 ? [m.s1, m.s2] : [m.s2, m.s1];
+      const resultMode = m.resultMode ?? "score";
+      const off = gameValue(own, opp) - expectedValue(points(mine), points(theirs));
+      const judged = m.counted !== false && resultMode !== "none";
+      return {
+        partner: nameOf(mine.find((id) => id !== p.id)!),
+        opponents: [nameOf(theirs[0]), nameOf(theirs[1])] as [string, string],
+        own,
+        opp,
+        resultMode,
+        scorePending: !!m.scorePending,
+        verdict: !judged ? null : off <= -TIER_CHECK_MARGIN ? ("below" as const) : off >= TIER_CHECK_MARGIN ? ("above" as const) : ("about" as const),
+      };
+    });
+  const order: SkillLevel[] = ["D", "C", "B", "A"];
   return players.flatMap((p) => {
-    if (!p.tierUnconfirmed) return [];
-    const played = matches.filter((m) => m.status === "completed" && (m.t1.includes(p.id) || m.t2.includes(p.id)));
-    if (played.length === 0) return [];
-    return [
-      {
-        id: p.id,
-        name: p.name,
-        level: p.level,
-        matches: played.map((m) => {
-          const onT1 = m.t1.includes(p.id);
-          const [mine, theirs] = onT1 ? [m.t1, m.t2] : [m.t2, m.t1];
-          const [own, opp] = onT1 ? [m.s1, m.s2] : [m.s2, m.s1];
-          const resultMode = m.resultMode ?? "score";
-          const off = gameValue(own, opp) - expectedValue(points(mine), points(theirs));
-          const judged = m.counted !== false && resultMode !== "none";
-          return {
-            partner: nameOf(mine.find((id) => id !== p.id)!),
-            opponents: [nameOf(theirs[0]), nameOf(theirs[1])] as [string, string],
-            own,
-            opp,
-            resultMode,
-            scorePending: !!m.scorePending,
-            verdict: !judged ? null : off <= -TIER_CHECK_MARGIN ? ("below" as const) : off >= TIER_CHECK_MARGIN ? ("above" as const) : ("about" as const),
-          };
-        }),
-      },
+    const entry = (kind: TierCheck["kind"], rows: TierCheck["matches"], suggested?: SkillLevel): TierCheck[] => [
+      { id: p.id, name: p.name, level: p.level, kind, matches: rows, ...(suggested ? { suggested } : {}) },
     ];
+    // one card per player: a watched player first, then a guessed tier, then a suggestion
+    if (p.watch) {
+      const since = matchesSinceTier(p.id, p.tierSince, matches);
+      return since.length ? entry("watch", describe(p, since)) : [];
+    }
+    if (p.tierUnconfirmed) {
+      const played = matches.filter((m) => m.status === "completed" && (m.t1.includes(p.id) || m.t2.includes(p.id)));
+      return played.length ? entry("new", describe(p, played)) : [];
+    }
+    const since = matchesSinceTier(p.id, p.tierSince, matches);
+    const rows = describe(p, since);
+    // only scored matches say how far from the prediction a result was; a nominal 1 to 0 would make every win look clear
+    const known = rows.filter((r) => r.resultMode === "score" && r.verdict);
+    const above = known.filter((r) => r.verdict === "above").length;
+    const below = known.filter((r) => r.verdict === "below").length;
+    if (known.length < SUGGEST_MIN_MATCHES) return [];
+    if (p.suggestHiddenAt !== undefined && countedMatchesOf(p.id, matches).length < p.suggestHiddenAt + SUGGEST_SNOOZE_MATCHES) return [];
+    const at = order.indexOf(p.level);
+    if (above >= SUGGEST_MIN_CLEAR && below === 0 && at < order.length - 1) return entry("suggest", rows, order[at + 1]);
+    if (below >= SUGGEST_MIN_CLEAR && above === 0 && at > 0) return entry("suggest", rows, order[at - 1]);
+    return [];
   });
 }
+
+/** A tier suggestion needs three scored matches since the tier was set, two of them clearly one
+ * way and none the other (a single lucky or unlucky game never suggests anything); "Not yet"
+ * hides it for two more matches. */
+const SUGGEST_MIN_MATCHES = 3;
+const SUGGEST_MIN_CLEAR = 2;
+const SUGGEST_SNOOZE_MATCHES = 2;
 
 /** Every stat on Rankings (games/wins/losses/point diff/trend/favorite
  * partner/toughest opponent/score) is derived fresh from completed matches
