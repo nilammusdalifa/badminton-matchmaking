@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderText } from "../../test/renderText";
 import { copy } from "../../lib/copy";
@@ -19,6 +21,8 @@ function props(overrides: Record<string, unknown> = {}) {
     waitMin: null,
     queueTag: i < 4 ? (i < 2 ? copy.session.upNext : copy.session.then) : undefined,
     reason: i < 2 ? copy.session.why.next : i < 4 ? copy.session.why.after : i === 4 ? copy.session.why.fair : null,
+    watching: false,
+    onToggleWatch() {},
     onSkip() {},
     onPause() {},
   }));
@@ -183,7 +187,7 @@ describe("SessionTab queue row text", () => {
 });
 
 describe("new players' tier card", () => {
-  const checks = [{ id: "u", name: "Dadang", level: "A" as const, tierText: "A?", matches: [], onKeep: () => {}, onSetLevel: () => {} }];
+  const checks = [{ id: "u", name: "Dadang", level: "A" as const, tierText: "A?", kind: "new" as const, matches: [], onKeep: () => {}, onSetLevel: () => {}, onMoveTo: () => {}, onNotYet: () => {}, onDoneWatching: () => {} }];
   it("shows to the umpire and never to a watcher", () => {
     expect(renderText(<SessionTab {...props({ tierChecks: checks })} />)).toContain(copy.tierCheck.title);
     expect(renderText(<SessionTab {...props({ tierChecks: checks })} readOnly />)).not.toContain(copy.tierCheck.title);
@@ -195,5 +199,33 @@ describe("Scores to add", () => {
   it("shows to the organizer and never to a watcher", () => {
     expect(renderText(<SessionTab {...props({ scoresToAdd: rows })} />)).toContain(copy.scoresToAdd.title);
     expect(renderText(<SessionTab {...props({ scoresToAdd: rows })} readOnly />)).not.toContain(copy.scoresToAdd.title);
+  });
+});
+
+describe("form tags and keeping an eye on", () => {
+  afterEach(cleanup);
+  const withForm = () => {
+    const base = props();
+    return base.waitingVM.map((w, i) => (i === 0 ? { ...w, form: "streak" as const } : w));
+  };
+
+  it("shows a form tag beside the name, and a watcher who cannot see tiers does not see it", () => {
+    expect(renderText(<SessionTab {...props({ waitingVM: withForm() })} />)).toContain(copy.session.formTag("streak"));
+    expect(renderText(<SessionTab {...props({ waitingVM: withForm() })} readOnly hideTier />)).not.toContain(copy.session.formTag("streak"));
+    expect(renderText(<SessionTab {...props()} />)).not.toContain(copy.session.formTag("streak"));
+  });
+
+  it("the row actions offer Keep an eye on, and Stop watching when they already are", () => {
+    const onToggleWatch = vi.fn();
+    const waitingVM = props().waitingVM.map((w, i) => (i === 0 ? { ...w, onToggleWatch } : w));
+    render(<SessionTab {...props({ waitingVM })} />);
+    fireEvent.click(screen.getByText("Ana").closest("button")!);
+    fireEvent.click(screen.getByRole("button", { name: copy.session.keepWatching }));
+    expect(onToggleWatch).toHaveBeenCalledTimes(1);
+    cleanup();
+    const watching = props().waitingVM.map((w, i) => (i === 0 ? { ...w, watching: true } : w));
+    render(<SessionTab {...props({ waitingVM: watching })} />);
+    fireEvent.click(screen.getByText("Ana").closest("button")!);
+    expect(screen.getByRole("button", { name: copy.session.stopWatching })).toBeTruthy();
   });
 });

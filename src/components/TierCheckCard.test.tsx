@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { TierCheckEntry } from "../types.viewmodel";
 import { copy } from "../lib/copy";
 import { renderText } from "../test/renderText";
@@ -14,6 +16,9 @@ function entry(over: Partial<TierCheckEntry> = {}): TierCheckEntry {
     matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }],
     onKeep: () => {},
     onSetLevel: () => {},
+    onMoveTo: () => {},
+    onNotYet: () => {},
+    onDoneWatching: () => {},
     ...over,
   };
 }
@@ -50,5 +55,43 @@ describe("TierCheckCard", () => {
     );
     expect(text).toContain("With Ulfa vs Setyo & Mario · Score needed");
     expect(text).not.toContain("0–0");
+  });
+});
+
+describe("TierCheckCard: suggestions and watched players", () => {
+  afterEach(cleanup);
+
+  it("a suggestion offers Move to the suggested tier and Not yet", () => {
+    const onMoveTo = vi.fn();
+    const onNotYet = vi.fn();
+    render(<TierCheckCard checks={[entry({ kind: "suggest", suggested: "B", level: "C", tierText: "C", onMoveTo, onNotYet })]} />);
+    expect(screen.getByText(copy.tierCheck.suggestion("Dadang", "C", "B"))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.moveTo("B") }));
+    expect(onMoveTo).toHaveBeenCalledWith("B");
+    fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.notYet }));
+    expect(onNotYet).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /^Keep / })).toBeNull();
+  });
+
+  it("a watched B can go up or down, or be left alone", () => {
+    const onMoveTo = vi.fn();
+    const onDoneWatching = vi.fn();
+    render(<TierCheckCard checks={[entry({ kind: "watch", level: "B", tierText: "B", onMoveTo, onDoneWatching })]} />);
+    fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.moveTo("A") }));
+    fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.moveTo("C") }));
+    expect(onMoveTo.mock.calls).toEqual([["A"], ["C"]]);
+    fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.doneWatching }));
+    expect(onDoneWatching).toHaveBeenCalledTimes(1);
+  });
+
+  it("a watched A has no Move up", () => {
+    render(<TierCheckCard checks={[entry({ kind: "watch", level: "A", tierText: "A" })]} />);
+    expect(screen.getAllByRole("button", { name: /^Move to / })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: copy.tierCheck.moveTo("B") })).toBeTruthy();
+  });
+
+  it("the title stays the new-player one only when every card is a new player", () => {
+    expect(renderText(<TierCheckCard checks={[entry()]} />)).toContain(copy.tierCheck.title);
+    expect(renderText(<TierCheckCard checks={[entry(), entry({ id: "w", kind: "watch", level: "C", tierText: "C" })]} />)).toContain(copy.tierCheck.titleAll);
   });
 });

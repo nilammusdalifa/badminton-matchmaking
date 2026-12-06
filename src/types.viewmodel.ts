@@ -21,6 +21,12 @@ export type TierCheckEntry = TierCheck & {
   tierText: string;
   onKeep: () => void;
   onSetLevel: (level: SkillLevel) => void;
+  /** Moves them to the tier the card proposes (a suggestion, or a watched player up or down). */
+  onMoveTo: (level: SkillLevel) => void;
+  /** "Not yet" on a suggestion. */
+  onNotYet: () => void;
+  /** Stops keeping an eye on them. */
+  onDoneWatching: () => void;
 };
 
 export interface WaitingEntry {
@@ -43,6 +49,10 @@ export interface WaitingEntry {
   /** Why they are where they are in the plan (`copy.session.why`); null for a
    * plain wait (nobody below them is planned). */
   reason: string | null;
+  /** Tonight's form, for a small tag beside the name (the organizer's view only). */
+  form?: "streak" | "struggling";
+  watching: boolean;
+  onToggleWatch: () => void;
   onSkip: () => void;
   onPause: () => void;
 }

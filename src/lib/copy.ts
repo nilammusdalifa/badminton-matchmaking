@@ -99,6 +99,8 @@ export const copy = {
     queueEmpty: "No one in the queue right now.",
     queueHint: "Tap a player to sit them out of one match or give them a rest.",
     /** " · Tier B" after a name; the middle dot is an escape so a byte-level slip cannot corrupt it. */
+    keepWatching: "Keep an eye on",
+    stopWatching: "Stop watching",
     formTag: (kind: "streak" | "struggling") => (kind === "streak" ? "on a streak" : "struggling"),
     nameTier: (level: string) => ` \u00b7 Tier ${level}`,
     /** Joins the parts of one line ("note · reason"). */
@@ -407,6 +409,12 @@ export const copy = {
   tierCheck: {
     title: "Check new players' tiers",
     hint: "First match done. Keep the tier or change it.",
+    titleAll: "Check tiers",
+    suggestion: (name: string, from: string, to: string) => `Results say ${name} may be a ${to}, not a ${from}.`,
+    watching: (name: string) => `You are keeping an eye on ${name}.`,
+    moveTo: (tier: string) => `Move to ${tier}`,
+    notYet: "Not yet",
+    doneWatching: "Done watching",
     keep: (tier: string) => `Keep ${tier}`,
     verdict: { below: "Below what this tier predicts", about: "About what this tier predicts", above: "Above what this tier predicts" },
     match: (partner: string, o1: string, o2: string, result: string) => `With ${partner} vs ${o1} & ${o2} \u00b7 ${result}`,

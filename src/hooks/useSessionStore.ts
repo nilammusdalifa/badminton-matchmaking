@@ -61,6 +61,7 @@ import {
   joinRotation,
   handPickWarnings,
   changeTier,
+  countedMatchesOf,
   withoutForm,
   tierLabel,
   buildTierChecks,
@@ -1386,18 +1387,46 @@ export function useSessionStore() {
     },
     [isOwner, showToast],
   );
+  // Marking a player to keep an eye on, and "Not yet" on a tier suggestion (organizer only).
+  const toggleWatch = useCallback(
+    (id: string) => {
+      if (!isOwner) return;
+      setState((s) => ({
+        ...s,
+        players: s.players.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p };
+          if (p.watch) delete next.watch;
+          else next.watch = true;
+          return next;
+        }),
+      }));
+    },
+    [isOwner],
+  );
+  const hideSuggestion = useCallback(
+    (id: string) => {
+      if (!isOwner) return;
+      setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, suggestHiddenAt: countedMatchesOf(id, s.matches).length } : p)) }));
+    },
+    [isOwner],
+  );
+
   // Tiers are the organizer's to change, so only their device asks.
   const tierChecksVM = useMemo<TierCheckEntry[]>(
     () =>
       isOwner
         ? buildTierChecks(state.players, state.matches).map((c) => ({
             ...c,
-            tierText: tierLabel({ level: c.level, tierUnconfirmed: true }),
+            tierText: tierLabel({ level: c.level, ...(c.kind === "new" ? { tierUnconfirmed: true as const } : {}) }),
             onKeep: () => confirmTier(c.id),
             onSetLevel: (level: SkillLevel) => setPlayerTier(c.id, level),
+            onMoveTo: (level: SkillLevel) => setPlayerTier(c.id, level),
+            onNotYet: () => hideSuggestion(c.id),
+            onDoneWatching: () => toggleWatch(c.id),
           }))
         : [],
-    [isOwner, state.players, state.matches, confirmTier, setPlayerTier],
+    [isOwner, state.players, state.matches, confirmTier, setPlayerTier, hideSuggestion, toggleWatch],
   );
 
   // Matches closed with Next match that still need a score, for whoever runs the session
@@ -2258,12 +2287,15 @@ export function useSessionStore() {
         note: p.isHost ? copy.session.hostLater : undefined,
         queueTag: queueTagFor(p.id),
         reason: reasonText(p.id),
+        form: p.form,
+        watching: !!p.watch,
+        onToggleWatch: () => toggleWatch(p.id),
         onSkip: () => skipNext(p.id),
         onPause: () => pausePlayer(p.id, "rest"),
       }));
     // state.tick keeps the minutes waited current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer]);
+  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch]);
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (p.skipNextRound && p.status === "ready" && !isPlaying(p.id)));
