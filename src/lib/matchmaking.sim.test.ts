@@ -3,7 +3,7 @@ import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower, isLowerMatch } from "./hardGames";
 import { queueReasons } from "./queueReasons";
-import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
+import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf, withoutForm } from "./session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -43,6 +43,10 @@ interface Scenario {
   hardGames?: boolean;
   /** How often a hard game (and a lower game) is due: every round, 2nd (default) or 3rd. */
   hardEvery?: 1 | 2 | 3;
+  /** Pair by form (a streak or a struggle moves a player's points half a tier). Default off in the simulations. */
+  pairByForm?: boolean;
+  /** With `skill`: team 1 wins with the probability the hidden skills give (the slope the `lopsided` metric uses), and the loser scores 0 to 19 against 21; otherwise team 1 always wins. */
+  skillResults?: true;
 }
 
 const clock = (min: number) => new Date(2026, 8, 30, Math.floor(min / 60), min % 60, 0, 0);
@@ -109,6 +113,8 @@ interface Night {
   /** All-A/B matches and all-C/D matches played (by chance or by plan). */
   hardMatches: number;
   lowerMatches: number;
+  /** The most an A/B player's hard matches went over half of the matches they played. */
+  hardOver: number;
   upperGames: number;
   lowerGames: number;
 }
@@ -195,7 +201,10 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
     // finish matches whose time is up
     for (const m of matches) {
       if (m.status === "in_progress" && (endsAt.get(m.id) ?? 0) <= t) {
-        matches = matches.map((x) => (x.id === m.id ? { ...x, status: "completed", s1: 21, s2: Math.floor(random() * 20) } : x));
+        const gapSkill = scenario.skillResults ? [...m.t1].reduce((a, id) => a + (trueSkill.get(id) ?? 0), 0) - [...m.t2].reduce((a, id) => a + (trueSkill.get(id) ?? 0), 0) : 0;
+        const team1Wins = scenario.skillResults ? random() < 1 / (1 + Math.exp(-0.62 * gapSkill)) : true;
+        const loserScore = Math.floor(random() * 20);
+        matches = matches.map((x) => (x.id === m.id ? { ...x, status: "completed", s1: team1Wins ? 21 : loserScore, s2: team1Wins ? loserScore : 21 } : x));
         for (const id of [...m.t1, ...m.t2]) lastEnd.set(id, t);
         // saving the result stamps the four free again, as the store does
         players = applyAfterMatch(players, m, now.getTime());
@@ -207,7 +216,8 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
     // start matches on free courts that are open
     const open = courts.filter((_, i) => opens[i] <= t);
     for (;;) {
-      const live = recomputePlayerStats(players, matches);
+      // team 1 always wins in these nights, so form would only mislead: it is off unless the scenario asks for it
+      const live = scenario.pairByForm ? recomputePlayerStats(players, matches) : withoutForm(recomputePlayerStats(players, matches));
       // mirrors the store: the plan is always one match per open court; with "Lock planned matches"
       // (planAhead) on, all of it is locked once 8+ players wait, otherwise it is only a live preview
       // (the full plan goes to courtSuggestions either way)
@@ -328,6 +338,7 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
   const farPairs = pairs.length ? pairs.filter(([a, b]) => Math.abs(tierPointsOf(levelOf.get(a)) - tierPointsOf(levelOf.get(b))) >= 2).length / pairs.length : 0;
   return {
     upperGames, lowerGames,
+    hardOver: Math.max(-99, ...finished.filter((p) => p.level === "A" || p.level === "B").map((p) => matches.filter((m) => isHard(m) && (m.t1.includes(p.id) || m.t2.includes(p.id))).length - matches.filter((m) => m.t1.includes(p.id) || m.t2.includes(p.id)).length / 2)),
     farPairs,
     hardMatches: matches.filter(isHard).length,
     lowerMatches: matches.filter((m) => isLowerMatch(m, (id) => levelOf.get(id))).length,
@@ -410,6 +421,7 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     lateExtra: worst((n) => n.lateExtra),
     upperGames: avg((n) => n.upperGames),
     lowerGames: avg((n) => n.lowerGames),
+    maxHardOver: worst((n) => n.hardOver),
     farPairs: avg((n) => n.farPairs),
     hardMatches: avg((n) => n.hardMatches),
     lowerMatches: avg((n) => n.lowerMatches),
@@ -953,12 +965,36 @@ describe("level rounds on the 2 December roster", () => {
     expect(on.lowerMatches).toBeGreaterThan(0);
   });
 
-  it("asking for every round gives more level games than every 2nd, and every 3rd gives fewer", () => {
+  it("every 3rd round gives fewer level games than every 2nd; every round no more, since upper players alternate hard and mixed matches there", () => {
     const [one, two, three] = [at(1), at(2), at(3)];
-    expect(one.hardMatches).toBeGreaterThan(two.hardMatches);
+    // every round: the same four may not play hard twice running, so it cannot beat every 2nd (agreed with the organizer, 2026-12-07)
+    expect(one.hardMatches).toBeLessThanOrEqual(two.hardMatches);
     expect(three.hardMatches).toBeLessThan(two.hardMatches);
-    expect(one.lowerMatches).toBeGreaterThan(two.lowerMatches);
+    expect(one.lowerMatches).toBeLessThanOrEqual(two.lowerMatches);
     expect(three.lowerMatches).toBeLessThan(two.lowerMatches);
+  });
+});
+
+describe("pair by form", () => {
+  const ONE_MATCH_MIN = 20; // a match runs 14-23 minutes
+  // results follow hidden skill, so a streak or a struggle means something
+  const night = { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4 as const, misjudge: 0.4 }, skillResults: true as const };
+
+  it("pairing by form does not make matches more lopsided or rotation worse", () => {
+    for (const shuffled of [true, false]) {
+      const off = summarize({ ...night, pairByForm: false }, NIGHTS, shuffled);
+      const on = summarize({ ...night, pairByForm: true }, NIGHTS, shuffled);
+      expect(on.lopsidedShare).toBeLessThanOrEqual(off.lopsidedShare + 0.01);
+      expect(on.gap).toBeLessThanOrEqual(off.gap);
+      expect(on.inARow).toBeLessThanOrEqual(2);
+      expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
+    }
+  });
+
+  it("at every round no upper player's hard matches pass half of theirs by more than one", () => {
+    const roster = { players: 14, levels: [5, 1, 7, 1] as [number, number, number, number], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 1 as const };
+    expect(summarize(roster, NIGHTS, true).maxHardOver).toBeLessThanOrEqual(1);
+    expect(summarize(roster, NIGHTS, false).maxHardOver).toBeLessThanOrEqual(1);
   });
 });
 
@@ -976,16 +1012,18 @@ describe("sim report", () => {
       ["14 players (2 Dec roster), level rounds every round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 1 }],
       ["14 players (2 Dec roster), level rounds every 2nd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 2 }],
       ["14 players (2 Dec roster), level rounds every 3rd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 3 }],
+      ["14 players, results follow skill, pair by form off", { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4, misjudge: 0.4 }, skillResults: true, pairByForm: false }],
+      ["14 players, results follow skill, pair by form on", { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4, misjudge: 0.4 }, skillResults: true, pairByForm: true }],
     ];
     const pct = (x: number) => Math.round(x * 100) + "%";
     const lines = [
       `${REPORT_NIGHTS} evenings per setup, roster shuffled`,
-      "| Setup | Most games behind | Most in a row | Longest wait (min) | Partners per person | New group each match (worst night) | New matchup each match (worst night) | Queue order skipped | Passed over with no reason | Pairs 2+ tiers apart | Hard / lower games |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| Setup | Most games behind | Most in a row | Longest wait (min) | Partners per person | New group each match (worst night) | New matchup each match (worst night) | Queue order skipped | Passed over with no reason | Pairs 2+ tiers apart | Hard / lower games | Lopsided matches |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ];
     for (const [label, scenario] of rows) {
       const r = summarize(scenario, REPORT_NIGHTS, true);
-      lines.push(`| ${label} | ${r.gap} | ${r.inARow} | ${r.maxWaitMin} | ${r.partners.toFixed(2)} | ${pct(r.minRatio)} | ${pct(r.minMatchupRatio)} | ${pct(r.skipShare)} | ${r.unexplained} | ${pct(r.farPairs)} | ${r.hardMatches.toFixed(1)} / ${r.lowerMatches.toFixed(1)} |`);
+      lines.push(`| ${label} | ${r.gap} | ${r.inARow} | ${r.maxWaitMin} | ${r.partners.toFixed(2)} | ${pct(r.minRatio)} | ${pct(r.minMatchupRatio)} | ${pct(r.skipShare)} | ${r.unexplained} | ${pct(r.farPairs)} | ${r.hardMatches.toFixed(1)} / ${r.lowerMatches.toFixed(1)} | ${pct(r.lopsidedShare)} |`);
     }
     console.log(lines.join("\n"));
   });

@@ -139,6 +139,22 @@ export function dCarriesSinceRelief(players: Player[], matches: Match[]): Map<st
   return carries;
 }
 
+/** Upper players whose hard matches are more than half of the matches they have played
+ * (`hard × 2 > played`, counting matches on court and planned ones in `matches`): the
+ * next hard game waits for them, so A and B players alternate hard and mixed matches. */
+export function hardShareBlocked(matches: Match[], levelOf: (id: string) => SkillLevel | undefined): Set<string> {
+  const played = new Map<string, number>();
+  const hard = new Map<string, number>();
+  for (const m of matches) {
+    const isHard = isHardMatch(m, levelOf);
+    for (const id of [...m.t1, ...m.t2]) {
+      played.set(id, (played.get(id) ?? 0) + 1);
+      if (isHard) hard.set(id, (hard.get(id) ?? 0) + 1);
+    }
+  }
+  return new Set([...hard].filter(([id, h]) => isUpper(levelOf(id)) && h * 2 > (played.get(id) ?? 0)).map(([id]) => id));
+}
+
 /** Decides what a plan slot becomes, and who it must include. `pool` is
  * priority-ordered with back-to-back-limited players already removed. Null unless
  * the feature is on. Three kinds:
@@ -171,14 +187,16 @@ export function hardGamePick(args: {
   /** The must-play line: players who have waited this many matches must play
    * (`mustPlayAfter` in session.ts). Without it only must-play players block. */
   waitLimit?: number;
+  /** Upper players who have had their share of hard games (`hardShareBlocked`): not picked for one unless they must play. */
+  hardBlocked?: Set<string>;
 }): { forced: Player[]; candidates: Player[]; due: Player[]; kind: "upper" | "mid" | "lower" } | null {
-  const { pool, mustPlay, dCarries, enabled, hardActive, rhythmDue = false, lowerFollows = false, lowerSeats = 0, waitLimit = Infinity } = args;
+  const { pool, mustPlay, dCarries, enabled, hardActive, rhythmDue = false, lowerFollows = false, lowerSeats = 0, waitLimit = Infinity, hardBlocked = new Set<string>() } = args;
   if (!enabled) return null;
   if (hardActive) {
     const lower = lowerFollows ? lowerPick(pool, mustPlay) : null;
     return lower ? { ...lower, kind: "lower" } : null;
   }
-  const upper = rhythmDue ? upperPick(pool, mustPlay, lowerSeats, waitLimit) : null;
+  const upper = rhythmDue ? upperPick(pool, mustPlay, lowerSeats, waitLimit, hardBlocked) : null;
   if (upper) return { ...upper, kind: "upper" };
   const mid = dCarries ? midPick(pool, mustPlay, dCarries, waitLimit) : null;
   return mid ? { ...mid, kind: "mid" } : null;
@@ -213,7 +231,7 @@ function midPick(pool: Player[], mustPlay: Player[], dCarries: Map<string, numbe
   return { forced: forced.slice(0, 4), candidates, due };
 }
 
-function upperPick(pool: Player[], mustPlay: Player[], lowerSeats: number, waitLimit: number): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
+function upperPick(pool: Player[], mustPlay: Player[], lowerSeats: number, waitLimit: number, hardBlocked: Set<string>): { forced: Player[]; candidates: Player[]; due: Player[] } | null {
   const upper = (p: Player) => isUpper(matchLevel(p));
   const lower = (p: Player) => isLower(matchLevel(p));
   // a player whose tier is a guess is in neither game: if they must play, or are about to, a mixed match takes them first
@@ -223,10 +241,11 @@ function upperPick(pool: Player[], mustPlay: Player[], lowerSeats: number, waitL
   if (mustPlay.filter(lower).length > lowerSeats) return null;
   if (pool.filter((p) => lower(p) && p.skipped + 1 >= waitLimit).length > lowerSeats) return null;
 
-  const candidates = pool.filter(upper);
-  if (candidates.length < 4) return null;
   // a must-play upper player is in it even on two games in a row, as the must-play rule says everywhere else
   const forced = mustPlay.filter(upper).slice(0, 4);
+  // who has had their share of hard games waits for a mixed match, unless they must play
+  const candidates = pool.filter((p) => upper(p) && (!hardBlocked.has(p.id) || forced.some((f) => f.id === p.id)));
+  if (candidates.length < 4) return null;
   return { forced, candidates, due: [] };
 }
 

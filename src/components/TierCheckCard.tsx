@@ -1,4 +1,5 @@
 import { copy } from "../lib/copy";
+import type { SkillLevel } from "../types";
 import type { TierCheckEntry } from "../types.viewmodel";
 import { LevelPicker } from "./LevelPicker";
 import styles from "./TierCheckCard.module.css";
@@ -17,27 +18,57 @@ function resultText(m: Played): string {
  * happened, and one tap to keep the tier or pick another. Umpire only. */
 export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
   if (checks.length === 0) return null;
+  const allNew = checks.every((c) => c.kind === "new");
+  const order: SkillLevel[] = ["D", "C", "B", "A"];
   return (
     <div className={styles.card}>
-      <div className={styles.title}>{copy.tierCheck.title}</div>
-      <div className={styles.hint}>{copy.tierCheck.hint}</div>
+      <div className={styles.title}>{allNew ? copy.tierCheck.title : copy.tierCheck.titleAll}</div>
+      {allNew && <div className={styles.hint}>{copy.tierCheck.hint}</div>}
       {checks.map((c) => (
         <div className={styles.row} key={c.id}>
           <div className={styles.name}>
             {c.name} <span className={styles.level}>{copy.manage.tierWord(c.tierText)}</span>
           </div>
+          {c.kind === "suggest" && c.suggested && <div className={styles.hint}>{copy.tierCheck.suggestion(c.name, c.level, c.suggested)}</div>}
+          {c.kind === "watch" && <div className={styles.hint}>{copy.tierCheck.watching(c.name)}</div>}
           {c.matches.map((m, i) => (
             <div className={styles.match} key={i}>
               <span>{copy.tierCheck.match(m.partner, m.opponents[0], m.opponents[1], resultText(m))}</span>
               {m.verdict && <span className={styles.verdict}>{copy.tierCheck.verdict[m.verdict]}</span>}
             </div>
           ))}
-          <div className={styles.actions}>
-            <button type="button" className={styles.keep} onClick={c.onKeep}>
-              {copy.tierCheck.keep(c.level)}
-            </button>
-            <LevelPicker value={c.level} onChange={c.onSetLevel} size="sm" />
-          </div>
+          {c.kind === "new" && (
+            <div className={styles.actions}>
+              <button type="button" className={styles.keep} onClick={c.onKeep}>
+                {copy.tierCheck.keep(c.level)}
+              </button>
+              <LevelPicker value={c.level} onChange={c.onSetLevel} size="sm" />
+            </div>
+          )}
+          {c.kind === "suggest" && c.suggested && (
+            <div className={styles.actions}>
+              <button type="button" className={styles.keep} onClick={() => c.onMoveTo(c.suggested!)}>
+                {copy.tierCheck.moveTo(c.suggested)}
+              </button>
+              <button type="button" className={styles.keep} onClick={c.onNotYet}>
+                {copy.tierCheck.notYet}
+              </button>
+            </div>
+          )}
+          {c.kind === "watch" && (
+            <div className={styles.actions}>
+              {[order[order.indexOf(c.level) + 1], order[order.indexOf(c.level) - 1]]
+                .filter((t): t is SkillLevel => Boolean(t))
+                .map((t) => (
+                  <button type="button" key={t} className={styles.keep} onClick={() => c.onMoveTo(t)}>
+                    {copy.tierCheck.moveTo(t)}
+                  </button>
+                ))}
+              <button type="button" className={styles.keep} onClick={c.onDoneWatching}>
+                {copy.tierCheck.doneWatching}
+              </button>
+            </div>
+          )}
         </div>
       ))}
     </div>

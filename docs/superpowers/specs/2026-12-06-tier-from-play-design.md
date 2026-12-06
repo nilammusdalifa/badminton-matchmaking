@@ -72,9 +72,9 @@ rounds; both built and merged).
 - **Verdict** of a match for a player: as `buildTierChecks` computes today (`gameValue` minus
   `expectedValue` against `TIER_CHECK_MARGIN` 0.35): "above", "about", "below".
 - **Since the tier was set:** matches finished after the player's tier was last changed or
-  confirmed (see Data). A player's first matches count from their first game. Measured in
-  the player's own count of counted finished matches (`rankGames`), not in rotation games
-  (`rotationGames` includes credit for late arrivals).
+  confirmed (see Data). A player's first matches count from their first game. Measured as the
+  number of matches that had been started when the tier was set (matches are only ever
+  added at the end), so adding a score later to an earlier match cannot move it.
 - **Form** (for pairing only), from a player's last four counted finished matches (ties
   skipped), with at least three: **on a streak** when they won three or more of them;
   **struggling** when they lost three or more. Otherwise none. Works in all result modes
@@ -147,8 +147,9 @@ rounds; both built and merged).
   at most the matches they have played** (`hard × 2 ≤ played`, counting matches on court,
   matches planned in the plan's own look-ahead, and finished ones). So the first hard game
   is allowed, then a mixed match comes before the next one: their hard share stays within
-  one match of half. This binds at every setting of "How often" (at "every 2nd" the
-  rhythm usually keeps it, at "every round" it does the work).
+  one match of half. It applies only at "Every round" (agreed with the organizer, 2026-12-07:
+  at "every 2nd" and "every 3rd" the rhythm already leaves mixed matches in between, and
+  applying it there cut hard games below what happens by chance).
 - It is a rule on who joins a planned hard game: when fewer than four free upper players
   are eligible the round stays mixed and the hard game stays due, as the rhythm already
   says. A must-play upper player still plays the hard game (the must-play rule is not
@@ -164,7 +165,7 @@ rounds; both built and merged).
 
 ### Data
 
-- `Player.watch?: true`, `Player.tierSince?: number` (the player's `rankGames` when the
+- `Player.watch?: true`, `Player.tierSince?: number` (matches started when the
   tier was last set or confirmed; absent means 0), `Player.suggestHiddenAt?: number`
   (`rankGames` when "Not yet" was tapped; absent means never). Only ever set when meaningful, never
   `undefined` (Firebase rejects it).

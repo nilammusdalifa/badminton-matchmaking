@@ -20,6 +20,16 @@ export interface Player {
    * the umpire keeps or changes the tier. Missing means confirmed; only ever
    * `true` or absent, since Firebase rejects `undefined`. */
   tierUnconfirmed?: true;
+  /** The organizer keeps an eye on this player's tier: their matches show on a card
+   * with Move up / Move down. Only ever `true` or absent. */
+  watch?: true;
+  /** How many matches had been started when their tier was last set or confirmed; form and
+   * tier suggestions only look at matches after that. Absent means 0. */
+  tierSince?: number;
+  /** Their counted match count when "Not yet" was tapped on a tier suggestion. Absent means never. */
+  suggestHiddenAt?: number;
+  /** Tonight's form (see `formOf`), derived from the matches every time and never saved. */
+  form?: "streak" | "struggling";
   /** Every completed match they played, whether or not its result counts:
    * rotation (who is due next) works from this. */
   games: number;
@@ -217,6 +227,12 @@ export interface TierCheck {
   id: string;
   name: string;
   level: SkillLevel;
+  /** "new": a guessed tier to keep or change; "suggest": results say another tier; "watch": the organizer marked them. */
+  kind: "new" | "suggest" | "watch";
+  /** The tier results point to, for "suggest". */
+  suggested?: SkillLevel;
+  /** Their tier is still a guess (shown with its "?"), whatever the card is for. */
+  tierUnconfirmed?: true;
   matches: {
     partner: string;
     opponents: [string, string];

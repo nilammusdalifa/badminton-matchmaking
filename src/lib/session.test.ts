@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy } from "./copy";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
-import { plannedChoices, nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { matchesSinceTier, formOf, withoutForm, plannedChoices, nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1854,7 +1854,7 @@ describe("buildTierChecks", () => {
 
   it("lists an unconfirmed player after their first completed match", () => {
     expect(buildTierChecks(roster, [M()])).toEqual([
-      { id: "u", name: "U", level: "A", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
+      { id: "u", name: "U", level: "A", kind: "new", tierUnconfirmed: true, matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
     ]);
   });
 
@@ -2090,8 +2090,9 @@ describe("level rounds in the plan", () => {
     planQueue({ players, matches, courts, requestedPairs: [], existing: [], now, enabled: true, hardGames: true, ...over });
   const hard = completed("h", ["a1", "a2"], ["a3", "b1"], 21, 15);
   const lower = completed("l", ["c1", "c2"], ["c3", "d1"], 21, 15);
-  const mixedA = completed("x1", ["a4", "c4"], ["a5", "c5"], 21, 15);
-  const mixedB = completed("x2", ["a4", "c6"], ["a5", "c7"], 21, 15);
+  // each upper player who just played the hard game gets one mixed match too (the share rule makes them alternate)
+  const mixedA = completed("x1", ["a4", "c4"], ["a1", "c5"], 21, 15);
+  const mixedB = completed("x2", ["a5", "c6"], ["a2", "c7"], 21, 15);
   const ids = (q: { team1: string[]; team2: string[] }) => [...q.team1, ...q.team2];
   const tierOf = (players: Player[], id: string) => players.find((p) => p.id === id)!.level;
 
@@ -2120,7 +2121,7 @@ describe("level rounds in the plan", () => {
 
   it("every round and every 3rd round move the threshold", () => {
     const players = roster();
-    expect(plan(players, [hard, lower], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
+    expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
     expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 3 }).some((i) => i.hard)).toBe(false); // 3 is short of 5
   });
 
@@ -2137,6 +2138,12 @@ describe("level rounds in the plan", () => {
     const q = plan(roster(ahead), []);
     expect(q[0].hard).toBe(true);
     expect(q.some((i) => i.lower)).toBe(false);
+  });
+
+  it("upper players alternate: right after a hard game even every round stays mixed for those four", () => {
+    const players = roster();
+    // a1, a2, a3 and b1 played the hard game and nothing else; only a4 and a5 are still within their share
+    expect(plan(players, [hard, lower], { hardEvery: 1 }).some((i) => i.hard)).toBe(false);
   });
 
   it("the lower game goes to the court that frees while the hard game is playing", () => {
@@ -2221,5 +2228,182 @@ describe("plannedChoices", () => {
     const current = { t1: ["ana", "bayu"] as [string, string], t2: ["dewi", "citra"] as [string, string] };
     const out = plannedChoices(plan, names, [], null, current);
     expect(out.map((c) => c.index)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("form", () => {
+  // results for "me", oldest first: W won, L lost, T tied (or no winner)
+  const run = (results: string): Match[] =>
+    [...results].map((r, i) => completed("f" + i, ["me", "p"], ["x", "y"], r === "W" ? 21 : r === "L" ? 10 : 15, r === "W" ? 10 : r === "L" ? 21 : 15));
+
+  it("a streak is three wins in the last four, a struggle three losses", () => {
+    for (const r of ["WWW", "LWWW", "WWWW"]) expect(formOf("me", undefined, run(r))).toBe("streak");
+    for (const r of ["LLL", "WLLL", "LLLL"]) expect(formOf("me", undefined, run(r))).toBe("struggling");
+  });
+
+  it("two matches, or a mixed record, is no form", () => {
+    for (const r of ["", "W", "WW", "WWLL", "WLWL", "LLW"]) expect(formOf("me", undefined, run(r))).toBeUndefined();
+  });
+
+  it("ties are skipped before taking the last four", () => {
+    expect(formOf("me", undefined, run("WTWW"))).toBe("streak");
+    expect(formOf("me", undefined, run("WWT"))).toBeUndefined();
+    expect(formOf("me", undefined, [completed("n", ["me", "p"], ["x", "y"], 0, 0), ...run("WW")])).toBeUndefined();
+  });
+
+  it("only matches since the tier was set count", () => {
+    expect(formOf("me", 2, run("WWLLL"))).toBe("struggling");
+    expect(formOf("me", 3, run("WWLLL"))).toBeUndefined();
+  });
+
+  it("an unscored or uncounted match is not part of it", () => {
+    const pending: Match = { ...completed("q", ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
+    expect(formOf("me", undefined, [pending, ...run("WW")])).toBeUndefined();
+  });
+
+  it("matchesSinceTier keeps what came after the tier was set, uncounted matches included", () => {
+    const uncounted: Match = { ...completed("u", ["me", "p"], ["x", "y"], 5, 5), counted: false };
+    const all = [...run("WL"), uncounted, ...run("W").map((m) => ({ ...m, id: "late" }))];
+    expect(matchesSinceTier("me", undefined, all)).toHaveLength(4);
+    expect(matchesSinceTier("me", 2, all).map((m) => m.id)).toEqual(["u", "late"]);
+    expect(matchesSinceTier("me", 3, all).map((m) => m.id)).toEqual(["late"]);
+    expect(matchesSinceTier("me", 4, all).map((m) => m.id)).toEqual([]);
+  });
+
+  it("adding a score later to an earlier match does not pull older matches back into the count", () => {
+    // M1 counted, M2 closed with Next match (not counted yet), M3 counted: the tier is set here
+    const pending: Match = { ...completed("m2", ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
+    const early = [completed("m1", ["me", "p"], ["x", "y"], 21, 10), pending, completed("m3", ["me", "p"], ["x", "y"], 21, 10)];
+    const base = [makeBlankPlayer("me", "me", "B", "ready"), makeBlankPlayer("p", "p", "B", "ready")];
+    const moved = changeTier(base, [], "me", "A", early).players.find((q) => q.id === "me")!;
+    const later = [completed("m4", ["me", "p"], ["x", "y"], 21, 10), completed("m5", ["me", "p"], ["x", "y"], 21, 10)];
+    const scored = { ...completed("m2", ["me", "p"], ["x", "y"], 21, 10) }; // the score is added afterwards
+    expect(formOf("me", moved.tierSince, [early[0], scored, early[2], ...later])).toBeUndefined();
+    expect(matchesSinceTier("me", moved.tierSince, [early[0], scored, early[2], ...later]).map((m) => m.id)).toEqual(["m4", "m5"]);
+  });
+
+  it("recomputePlayerStats gives the form, and no form key to anyone without it", () => {
+    const players = ["me", "p", "x", "y"].map((id) => makeBlankPlayer(id, id, "C", "ready"));
+    const out = recomputePlayerStats(players, run("WWW"));
+    expect(out.find((q) => q.id === "me")!.form).toBe("streak");
+    expect(out.find((q) => q.id === "x")!.form).toBe("struggling");
+    const flat = recomputePlayerStats(players, run("WW"));
+    expect("form" in flat.find((q) => q.id === "me")!).toBe(false);
+  });
+
+  it("splitPoints adds half a tier for a streak and takes half off for a struggle", () => {
+    expect(splitPoints({ level: "C" })).toBe(1);
+    expect(splitPoints({ level: "C", form: "streak" })).toBe(1.5);
+    expect(splitPoints({ level: "C", form: "struggling" })).toBe(0.5);
+    expect(splitPoints({ level: "B", tierUnconfirmed: true, form: "streak" })).toBe(1.5);
+  });
+
+  it("a streak player gets the weaker partner and a struggling one the stronger", () => {
+    const T = (id: string, level: SkillLevel, form?: "streak" | "struggling"): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...(form ? { form } : {}) });
+    const hot = pickBalancedFoursome([T("a", "A"), T("b", "B"), T("c1", "C", "streak"), T("c2", "C")]);
+    const withHot = [hot.team1, hot.team2].find((t) => t.some((q) => q.id === "c1"))!;
+    expect(withHot.map((q) => q.id)).toContain("b");
+    const cold = pickBalancedFoursome([T("a", "A"), T("b", "B"), T("c1", "C", "struggling"), T("c2", "C")]);
+    const withCold = [cold.team1, cold.team2].find((t) => t.some((q) => q.id === "c1"))!;
+    expect(withCold.map((q) => q.id)).toContain("a");
+  });
+
+  it("changeTier restarts the count and clears the watch and a hidden suggestion", () => {
+    const base = makeBlankPlayer("me", "me", "C", "ready");
+    const players = [{ ...base, watch: true as const, suggestHiddenAt: 2 }, makeBlankPlayer("p", "p", "C", "ready")];
+    const moved = changeTier(players, [], "me", "B", run("WWL")).players.find((q) => q.id === "me")!;
+    expect(moved.tierSince).toBe(3);
+    expect("watch" in moved).toBe(false);
+    expect("suggestHiddenAt" in moved).toBe(false);
+    const fresh = changeTier(players, [], "me", "B").players.find((q) => q.id === "me")!;
+    expect("tierSince" in fresh).toBe(false);
+  });
+
+  it("the match note names a player on a streak", () => {
+    const four = ["Dery", "Ana", "Eko", "Fani"].map((n) => ({ ...makeBlankPlayer(n.toLowerCase(), n, "B", "ready"), ...(n === "Dery" ? { form: "streak" as const } : {}) }));
+    const sug = buildSuggestion(four, [], [], [], 0)!;
+    expect(sug.balanceNote).toContain(copy.reason.form("Dery", "streak"));
+    expect(buildSuggestion(withoutForm(four), [], [], [], 0)!.balanceNote).not.toContain(copy.reason.form("Dery", "streak"));
+  });
+});
+
+describe("tier suggestions and the watch mark", () => {
+  const roster = (level: SkillLevel = "C", over: Partial<Player> = {}): Player[] => [
+    { ...makeBlankPlayer("me", "Me", level, "ready"), ...over },
+    ...["p", "x", "y"].map((id) => makeBlankPlayer(id, id, level, "ready")),
+  ];
+  // A: clearly above the prediction, S: about it, B: clearly below
+  const results = (codes: string, mode: "score" | "winner" = "score"): Match[] =>
+    [...codes].map((c, i) => ({
+      ...completed("t" + i, ["me", "p"], ["x", "y"], c === "A" ? 21 : c === "S" ? 21 : 5, c === "A" ? 5 : c === "S" ? 19 : 21),
+      resultMode: mode,
+    }));
+  const check = (players: Player[], matches: Match[]) => buildTierChecks(players, matches).find((c) => c.id === "me");
+
+  it("two matches clearly above and one about suggest one tier up", () => {
+    const c = check(roster("C"), results("ASA"))!;
+    expect([c.kind, c.suggested, c.level]).toEqual(["suggest", "B", "C"]);
+    expect(c.matches).toHaveLength(3);
+  });
+
+  it("two clearly below and one about suggest one tier down", () => {
+    const c = check(roster("B"), results("BSB"))!;
+    expect([c.kind, c.suggested]).toEqual(["suggest", "C"]);
+  });
+
+  it("nothing when it is not clear enough", () => {
+    expect(check(roster(), results("AA"))).toBeUndefined(); // two matches
+    expect(check(roster(), results("ASS"))).toBeUndefined(); // one above
+    expect(check(roster(), results("AAB"))).toBeUndefined(); // one the other way
+    expect(check(roster(), results("SSS"))).toBeUndefined();
+  });
+
+  it("never above A or below D", () => {
+    expect(check(roster("A"), results("AAA"))).toBeUndefined();
+    expect(check(roster("D"), results("BBB"))).toBeUndefined();
+  });
+
+  it("a Winner-only night gives no suggestion, but a watched player still shows", () => {
+    expect(check(roster(), results("AAA", "winner"))).toBeUndefined();
+    const w = check(roster("C", { watch: true }), results("AAA", "winner"))!;
+    expect(w.kind).toBe("watch");
+    expect(w.matches).toHaveLength(3);
+  });
+
+  it("matches before the tier was set do not count", () => {
+    expect(check(roster("C", { tierSince: 2 }), results("AAS"))).toBeUndefined();
+    expect(check(roster("C", { tierSince: 1 }), results("SAAA"))!.kind).toBe("suggest");
+  });
+
+  it("an unscored match gives no verdict and no suggestion", () => {
+    const pending: Match = { ...results("A")[0], id: "pend", counted: false, scorePending: true };
+    expect(check(roster(), [pending, ...results("AA")])).toBeUndefined();
+  });
+
+  it("Not yet hides it until two more counted matches", () => {
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASA"))).toBeUndefined();
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASAAS"))!.kind).toBe("suggest");
+    expect(check(roster("C", { suggestHiddenAt: 3 }), results("ASAA"))).toBeUndefined();
+  });
+
+  it("a watched player is listed once, as a watch, even with a guessed tier; nothing without a match", () => {
+    const g = roster("C", { watch: true, tierUnconfirmed: true });
+    const found = buildTierChecks(g, results("S")).filter((c) => c.id === "me");
+    expect(found).toHaveLength(1);
+    expect(found[0].kind).toBe("watch");
+    expect(check(roster("C", { watch: true }), [])).toBeUndefined();
+  });
+
+  it("a watched player with a guessed tier keeps the guess marked", () => {
+    expect(check(roster("C", { watch: true, tierUnconfirmed: true }), results("S"))!.tierUnconfirmed).toBe(true);
+    expect(check(roster("C", { watch: true }), results("S"))!.tierUnconfirmed).toBeUndefined();
+  });
+
+  it("a guessed tier is still the new-player check", () => {
+    expect(check(roster("C", { tierUnconfirmed: true }), results("S"))!.kind).toBe("new");
+  });
+
+  it("nobody to show gives an empty list", () => {
+    expect(buildTierChecks(roster(), results("SSS"))).toEqual([]);
   });
 });

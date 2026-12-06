@@ -45,6 +45,8 @@ function manageProps(overrides: Partial<SessionStore["manage"]> = {}): SessionSt
     hardGames: false,
     onToggleHardGames() {},
     hardEvery: 2,
+    pairByForm: true,
+    onTogglePairByForm() {},
     onSetHardEvery() {},
     courtHours: [],
     onSetCourtClosesAt() {},
