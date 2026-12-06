@@ -1290,12 +1290,13 @@ describe("hard games", () => {
     const now = new Date(2026, 9, 5, 19, 30);
     const live = (id: string, courtId: string, t1: [string, string], t2: [string, string]): Match => ({ ...completed(id, t1, t2, 0, 0), courtId, status: "in_progress" });
     const levelOf = (id: string): SkillLevel => (id[0] === "a" ? "A" : id[0] === "b" ? "B" : "C");
-    const setup = (waiting: string[], court1: [string, string, string, string] = ["a1", "b1", "c1", "c2"]) => {
+    const setup = (waiting: string[], court1: [string, string, string, string] = ["a1", "b1", "c1", "c2"], court1Games = 0) => {
       const onCourt = (id: string) => T(id, levelOf(id), { consecutiveGames: 1 });
       const players = [
-        ...court1.map(onCourt),
-        ...["c3", "c4", "c5", "c6"].map(onCourt),
-        ...waiting.map((id) => T(id, levelOf(id))),
+        ...court1.map((id) => ({ ...onCourt(id), games: court1Games })),
+        ...["c3", "c4", "c5", "c6"].map((id) => ({ ...onCourt(id), games: 1 })), // a game in progress
+        // they have played once, so the four coming off court will match them in games: the guard on level games compares games played
+        ...waiting.map((id) => T(id, levelOf(id), { games: 1 })),
         T("xb", "B", { status: "left" }), T("xc", "C", { status: "left" }),
       ];
       const matches = [...history, live("live1", "1", [court1[0], court1[1]], [court1[2], court1[3]]), live("live2", "2", ["c3", "c4"], ["c5", "c6"])];
@@ -1325,7 +1326,7 @@ describe("hard games", () => {
     });
 
     it("with four upper players already in line the hard game is Up next, and the lower game follows", () => {
-      const q = planQueue({ ...setup(["a2", "c7", "b2", "b3", "a3", "b4", "c8", "c9"]), existing: [] });
+      const q = planQueue({ ...setup(["a2", "c7", "b2", "b3", "a3", "b4", "c8", "c9"], ["a1", "b1", "c1", "c2"], 1), existing: [] }); // everyone has played once
       expect(q[0].hard).toBe(true);
       expect(q[1].lower).toBe(true);
     });
@@ -2121,6 +2122,21 @@ describe("level rounds in the plan", () => {
     const players = roster();
     expect(plan(players, [hard, lower], { hardEvery: 1 })[0].hard).toBe(true); // 1 since is enough at N = 1
     expect(plan(players, [hard, lower, mixedA, mixedB], { hardEvery: 3 }).some((i) => i.hard)).toBe(false); // 3 is short of 5
+  });
+
+  it("a hard game waits while its four upper players are two games ahead of someone waiting", () => {
+    const ahead = Object.fromEntries(["a1", "a2", "a3", "a4", "a5", "b1"].map((id) => [id, { games: 2 }]));
+    const q = plan(roster(ahead), []);
+    expect(q.some((i) => i.hard)).toBe(false);
+    // one of them a game ahead is within the room's spread: the hard game still goes ahead
+    expect(plan(roster({ a1: { games: 1 } }), [])[0].hard).toBe(true);
+  });
+
+  it("a lower game waits while its four lower players are two games ahead of someone waiting", () => {
+    const ahead = Object.fromEntries(["c1", "c2", "c3", "c4", "c5", "c6", "c7", "d1"].map((id) => [id, { games: 2 }]));
+    const q = plan(roster(ahead), []);
+    expect(q[0].hard).toBe(true);
+    expect(q.some((i) => i.lower)).toBe(false);
   });
 
   it("the lower game goes to the court that frees while the hard game is playing", () => {

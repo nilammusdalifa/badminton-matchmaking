@@ -915,6 +915,11 @@ export interface SuggestionOptions {
   avoidAC?: boolean;
 }
 
+/** How many games more than the room's average the four of a hard or lower game may have
+ * had before the game waits a round (measured on the 2 December roster: 0.5 and above let
+ * the busiest player get 3 ahead; 0.25 holds the gap at 2). */
+const LEVEL_GAME_LEAD = 0.25;
+
 export function buildSuggestion(
   players: Player[],
   matches: Match[],
@@ -991,6 +996,12 @@ export function buildSuggestion(
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });
+      // A level game takes its four from one half of the room, so that half must not get
+      // ahead: if the four already have more games than the room's average (by more than
+      // LEVEL_GAME_LEAD), the round stays mixed and the level game comes at the next chance.
+      const roomGames = players.filter((p) => p.status === "ready" && !p.isHost).map(rotationGames);
+      const roomMean = roomGames.reduce((a, b) => a + b, 0) / Math.max(1, roomGames.length);
+      if (four && pick.kind !== "mid" && four.reduce((sum, p) => sum + rotationGames(p), 0) / 4 - roomMean >= LEVEL_GAME_LEAD) four = null;
       if (four) {
         const due = pick.due.filter((p) => four!.some((q) => q.id === p.id));
         const label = pick.kind === "mid" ? copy.reason.noDMatch : pick.kind === "lower" ? copy.reason.lowerMatch : copy.reason.hardMatch;
