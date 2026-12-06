@@ -31,6 +31,8 @@ export function ManageTab({
   planAhead,
   onTogglePlanAhead,
   hardGames,
+  hardEvery,
+  onSetHardEvery,
   onToggleHardGames,
   courtHours,
   onSetCourtClosesAt,
@@ -284,6 +286,16 @@ export function ManageTab({
               <span className={styles.hostToggleHint}>{copy.manage.hardHint}</span>
             </span>
           </label>
+          {hardGames && (
+            <div className={styles.everyRow} role="group" aria-label={copy.manage.hardEveryTitle}>
+              <span className={styles.everyTitle}>{copy.manage.hardEveryTitle}</span>
+              {([1, 2, 3] as const).map((n) => (
+                <button key={n} type="button" className={`${styles.everyBtn} ${hardEvery === n ? styles.everyBtnOn : ""}`} aria-pressed={hardEvery === n} onClick={() => onSetHardEvery(n)}>
+                  {copy.manage.hardEvery(n)}
+                </button>
+              ))}
+            </div>
+          )}
           {courtHours.length > 0 && (
             <>
               <div className={styles.panelHint}>{copy.manage.closingHint}</div>

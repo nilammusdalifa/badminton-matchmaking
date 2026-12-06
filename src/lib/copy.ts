@@ -311,6 +311,8 @@ export const copy = {
     addCourt: "Add a court",
     lockPlanned: "Lock planned matches",
     hardMatches: "Hard matches",
+    hardEveryTitle: "How often",
+    hardEvery: (n: 1 | 2 | 3) => (n === 1 ? "Every round" : n === 2 ? "Every 2nd round" : "Every 3rd round"),
     closingHint: "Set a closing time to get a reminder to pause the court.",
     session: "Session",
     endAndSee: "End & see results",
@@ -336,7 +338,7 @@ export const copy = {
     rulesNone: "no scoring",
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     hardHint:
-      "A/B players who have carried a C or D partner twice get an all-A/B match, and C players who have carried a D twice get a match with no D – never when it would leave the players they skip waiting too long.",
+      "A hard match for the A and B players, and a match among the C and D players next to it, every few rounds. Never when it would leave someone waiting too long. A C who has carried a D twice still gets a match with no D.",
     courtCloses: (name: string) => `${name} closes at`,
     newSession: "+ New session",
     roster: (n: number) => `Roster (${n})`,

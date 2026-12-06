@@ -21,6 +21,8 @@ export interface PersistedState {
   planAhead: boolean;
   /** The "Hard games" switch. Missing (saved before it existed) means on. */
   hardGames?: boolean;
+  /** How often a hard game is due: 1 (every round), 2 or 3. Missing (saved before it existed) means 2. */
+  hardEvery?: number;
 }
 
 /** Identity for this device's own session — stable across refreshes so the

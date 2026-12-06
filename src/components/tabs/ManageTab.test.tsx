@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionStore } from "../../hooks/useSessionStore";
+import { copy } from "../../lib/copy";
 import { renderText } from "../../test/renderText";
 import { ManageTab } from "./ManageTab";
 
@@ -41,6 +44,8 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
     onTogglePlanAhead() {},
     hardGames: false,
     onToggleHardGames() {},
+    hardEvery: 2,
+    onSetHardEvery() {},
     courtHours: [],
     onSetCourtClosesAt() {},
     onOpenSetup() {},
@@ -66,5 +71,25 @@ describe("ManageTab", () => {
     expect(at("Partner requests")).toBeLessThan(at("Courts"));
     expect(at("Courts")).toBeLessThan(at("Live sharing"));
     expect(at("Live sharing")).toBeLessThan(at("End & see results"));
+  });
+});
+
+afterEach(cleanup);
+
+describe("ManageTab: how often level rounds happen", () => {
+  it("shows the three choices only while Hard matches is on", () => {
+    const on = renderText(<ManageTab {...props({ hardGames: true })} />);
+    for (const n of [1, 2, 3] as const) expect(on).toContain(copy.manage.hardEvery(n));
+    const off = renderText(<ManageTab {...props({ hardGames: false })} />);
+    for (const n of [1, 2, 3] as const) expect(off).not.toContain(copy.manage.hardEvery(n));
+  });
+
+  it("tapping a choice calls onSetHardEvery with its number, and the chosen one is pressed", () => {
+    const onSetHardEvery = vi.fn();
+    render(<ManageTab {...props({ hardGames: true, hardEvery: 2, onSetHardEvery })} />);
+    expect(screen.getByRole("button", { name: copy.manage.hardEvery(2), pressed: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: copy.manage.hardEvery(3) }));
+    expect(onSetHardEvery).toHaveBeenCalledTimes(1);
+    expect(onSetHardEvery).toHaveBeenCalledWith(3);
   });
 });
