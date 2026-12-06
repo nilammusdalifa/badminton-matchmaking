@@ -133,9 +133,10 @@ rounds; both built and merged).
   turns an A+A vs C+C foursome around.
 - Does not change `isUpper` / `isLower` / `matchLevel`, hard or lower game membership, or
   `tierPointsOf` (Rankings).
-- Visible: the Queue and the court cards show a small tag next to the name ("on a
-  streak" / "struggling"), and the balance note of a match with such a player in it names
-  them ("Dery on a streak · …"). One switch in Manage, "Pair by form", turns the nudge
+- Visible: the Queue rows show a small tag next to the name ("on a streak" /
+  "struggling"), and the balance note of a match with such a player in it (on a free
+  court, in Up next and Then) names them ("Dery on a streak · …"). Running court cards
+  show only the names, as today. One switch in Manage, "Pair by form", turns the nudge
   off for the session (default on); the tags and the suggestions stay.
 
 ### Hard-game share (fairness for the upper tier)
