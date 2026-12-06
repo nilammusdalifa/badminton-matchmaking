@@ -48,6 +48,9 @@ import {
   pickIntoSlots,
   endRunningMatch,
   finishingPlayers,
+  finishMatch,
+  pendingScores,
+  scoreWinnerLater,
   buildGamesPlayed,
   buildHighlights,
   buildStandings,
@@ -79,6 +82,7 @@ import type {
   EditablePlayerOption,
   EditSlot,
   GamesPlayedVM,
+  ScoreToAddEntry,
   QueueEntry,
   ManagePlayerEntry,
   MatchLogEntry,
@@ -794,19 +798,7 @@ export function useSessionStore() {
       const now = Date.now();
       setState((s) => {
         const target = s.matches.find((m) => m.id === matchId);
-        const matches = s.matches.map((m) => {
-          if (m.id !== matchId) return m;
-          const next: Match = { ...m, s1: s.scorekeeperT1, s2: s.scorekeeperT2, status: "completed" };
-          delete next.serve; // only kept while the match is being played
-          if (mode === "early") {
-            next.endedEarly = true;
-            next.counted = false;
-          } else {
-            delete next.endedEarly;
-            delete next.counted;
-          }
-          return next;
-        });
+        const matches = s.matches.map((m) => (m.id === matchId ? finishMatch(m, s.scorekeeperT1, s.scorekeeperT2, mode) : m));
         return {
           ...s,
           matches,
@@ -1366,6 +1358,33 @@ export function useSessionStore() {
         : [],
     [isOwner, state.players, state.matches, confirmTier, setPlayerTier],
   );
+
+  // Matches closed with Next match that still need a score, for whoever runs the session
+  // (the organizer or a remote umpire). Each follows the match's own result mode.
+  const scoresToAddVM = useMemo<ScoreToAddEntry[]>(() => {
+    if (!runsSession) return [];
+    return pendingScores(state.matches).flatMap((m) => {
+      const resultMode = m.resultMode ?? "score";
+      if (resultMode === "none") return [];
+      const court = state.courts.find((c) => c.id === m.courtId);
+      const winner = (side: "t1" | "t2") => () => {
+        setState((s) => ({ ...s, matches: scoreWinnerLater(s.matches, m.id, side) }));
+        showToast(copy.toast.resultUpdated);
+      };
+      return [
+        {
+          id: m.id,
+          courtName: court ? court.name : copy.courtName(m.courtId),
+          t1Names: teamNames(m.t1, state.players).join(" & "),
+          t2Names: teamNames(m.t2, state.players).join(" & "),
+          resultMode,
+          onAddScore: () => openScorekeeper(m.id),
+          onWinT1: winner("t1"),
+          onWinT2: winner("t2"),
+        },
+      ];
+    });
+  }, [runsSession, state.matches, state.courts, state.players, openScorekeeper, showToast]);
 
   // In or out of the rankings: for hosts and guests who play but shouldn't
   // compete for a place. Their matches still count for everyone else's partners
@@ -2463,6 +2482,7 @@ export function useSessionStore() {
 
     session: {
       tierChecks: tierChecksVM,
+      scoresToAdd: scoresToAddVM,
       playersCount: state.players.length,
       courtsCount: state.courts.length,
       playingCount,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CourtCard } from "../CourtCard";
 import { TierCheckCard } from "../TierCheckCard";
+import { ScoresToAddCard } from "../ScoresToAddCard";
 import { WinMark } from "../WinMark";
 import { copy } from "../../lib/copy";
 import { avatarStyle } from "../../lib/playerColor";
@@ -45,6 +46,7 @@ export function SessionTab({
   scheduleEndLabel,
   playerOptions,
   tierChecks,
+  scoresToAdd,
   hideTier,
   readOnly,
   onSeeAllMatches,
@@ -289,6 +291,7 @@ export function SessionTab({
           </div>
         ))}
 
+      {!readOnly && <ScoresToAddCard rows={scoresToAdd} />}
       {!readOnly && <TierCheckCard checks={tierChecks} />}
 
       <div className={styles.panel}>

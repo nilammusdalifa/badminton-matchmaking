@@ -46,6 +46,7 @@ function props(overrides: Record<string, unknown> = {}) {
     scheduleEndLabel: "",
     playerOptions: [],
     tierChecks: [],
+    scoresToAdd: [],
     rankings: [],
     ...overrides,
   } as unknown as React.ComponentProps<typeof SessionTab>;
@@ -186,5 +187,13 @@ describe("new players' tier card", () => {
   it("shows to the umpire and never to a watcher", () => {
     expect(renderText(<SessionTab {...props({ tierChecks: checks })} />)).toContain(copy.tierCheck.title);
     expect(renderText(<SessionTab {...props({ tierChecks: checks })} readOnly />)).not.toContain(copy.tierCheck.title);
+  });
+});
+
+describe("Scores to add", () => {
+  const rows = [{ id: "m1", courtName: "Court 1", t1Names: "Ana", t2Names: "Bayu", resultMode: "score" as const, onAddScore: () => {}, onWinT1: () => {}, onWinT2: () => {} }];
+  it("shows to the organizer and never to a watcher", () => {
+    expect(renderText(<SessionTab {...props({ scoresToAdd: rows })} />)).toContain(copy.scoresToAdd.title);
+    expect(renderText(<SessionTab {...props({ scoresToAdd: rows })} readOnly />)).not.toContain(copy.scoresToAdd.title);
   });
 });

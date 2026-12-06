@@ -393,6 +393,11 @@ export const copy = {
     next: "Continue",
     consequence: (archived: number) => `Starts fresh: ${matchCount(archived)} from the last session archived. Players and courts were cleared.`,
   },
+  scoresToAdd: {
+    title: "Scores to add",
+    addScore: "Add score",
+    won: (names: string) => `${names} won`,
+  },
   tierCheck: {
     title: "Check new players' tiers",
     hint: "First match done. Keep the tier or change it.",

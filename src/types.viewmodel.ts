@@ -1,5 +1,20 @@
 import type { PauseReason, ResultMode, SkillLevel, TierCheck } from "./types";
 
+/** A match closed "score later" that is still waiting for its score, with the ways to add it. */
+export interface ScoreToAddEntry {
+  id: string;
+  courtName: string;
+  t1Names: string;
+  t2Names: string;
+  /** The match's own mode; "none" matches never wait for a score. */
+  resultMode: "score" | "winner";
+  /** Score mode: opens the scorekeeper on it. */
+  onAddScore: () => void;
+  /** Winner mode: record who won. */
+  onWinT1: () => void;
+  onWinT2: () => void;
+}
+
 /** A new player's tier awaiting the umpire, with the actions on it. */
 export type TierCheckEntry = TierCheck & {
   /** The tier as shown, "A?". */
