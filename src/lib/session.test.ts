@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy } from "./copy";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
-import { changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -1916,5 +1916,106 @@ describe("changing a tier with matches planned ahead", () => {
     expect(planned.balanceNote).not.toContain("?");
     const side = (ids: string[]) => ids.reduce((n, id) => n + splitPoints(next.players.find((p) => p.id === id)!), 0);
     expect(Math.abs(side(planned.team1) - side(planned.team2))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("score later", () => {
+  const P = (id: string, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id.toUpperCase(), "B", "ready"), ...over });
+  const roster = (over: Record<string, Partial<Player>> = {}) => ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => P(id, over[id]));
+  const live = (id: string, court: string, over: Partial<Match> = {}): Match => ({
+    id, round: 0, num: 1, courtId: court, status: "in_progress", t1: ["p1", "p2"], t2: ["p3", "p4"], s1: 15, s2: 12, elapsedAtTick0: 0, ...over,
+  });
+  const NOW = 5_000;
+
+  it("endRunningMatch closes score-later in score mode", () => {
+    const out = endRunningMatch(roster({ p4: { afterMatch: "rest" } }), [live("m1", "1", { serve: {} as never })], "1", NOW)!;
+    const m = out.matches[0];
+    expect([m.status, m.counted, m.scorePending, m.s1, m.s2]).toEqual(["completed", false, true, 15, 12]);
+    expect("serve" in m).toBe(false);
+    expect(out.closedId).toBe("m1");
+    expect(out.players.filter((p) => ["p1", "p2", "p3", "p4"].includes(p.id)).every((p) => p.idleSince === NOW)).toBe(true);
+    const p4 = out.players.find((p) => p.id === "p4")!;
+    expect([p4.status, p4.pauseReason, "afterMatch" in p4]).toEqual(["paused", "rest", false]);
+  });
+
+  it("endRunningMatch keeps the points on the board", () => {
+    const out = endRunningMatch(roster(), [live("m1", "1", { s1: 29, s2: 27 })], "1", NOW)!;
+    expect([out.matches[0].s1, out.matches[0].s2]).toEqual([29, 27]);
+  });
+
+  it("winner mode closes score-later too", () => {
+    const m = endRunningMatch(roster(), [live("m1", "1", { resultMode: "winner", s1: 0, s2: 0 })], "1", NOW)!.matches[0];
+    expect([m.counted, m.scorePending]).toEqual([false, true]);
+  });
+
+  it("none mode closes like a finished match", () => {
+    const m = endRunningMatch(roster(), [live("m1", "1", { resultMode: "none" })], "1", NOW)!.matches[0];
+    expect([m.status, m.s1, m.s2]).toEqual(["completed", 0, 0]);
+    expect("counted" in m).toBe(false);
+    expect("scorePending" in m).toBe(false);
+  });
+
+  it("returns null when the court has no running match, and leaves another court's match running", () => {
+    expect(endRunningMatch(roster(), [live("m1", "2")], "1", NOW)).toBeNull();
+    const out = endRunningMatch(roster(), [live("m1", "1"), live("m2", "2", { t1: ["p5", "p6"], t2: ["p1", "p2"] })], "1", NOW)!;
+    expect(out.matches.find((m) => m.id === "m2")!.status).toBe("in_progress");
+  });
+
+  it("endRunningMatch frees the four for the next match", () => {
+    const out = endRunningMatch(roster(), [live("m1", "1")], "1", NOW)!;
+    expect(isPlaying("p1", out.matches)).toBe(false);
+    expect(readyPool(out.players, out.matches).map((p) => p.id)).toContain("p1");
+  });
+
+  it("finishMatch final removes the flags", () => {
+    const pending: Match = { ...live("m1", "1"), status: "completed", counted: false, scorePending: true, endedEarly: true };
+    const m = finishMatch(pending, 21, 17, "final");
+    expect([m.status, m.s1, m.s2]).toEqual(["completed", 21, 17]);
+    for (const key of ["counted", "endedEarly", "scorePending", "serve"]) expect(key in m).toBe(false);
+  });
+
+  it("finishMatch early keeps it uncounted and clears pending", () => {
+    const m = finishMatch({ ...live("m1", "1"), status: "completed", counted: false, scorePending: true }, 10, 12, "early");
+    expect([m.counted, m.endedEarly, "scorePending" in m]).toEqual([false, true, false]);
+  });
+
+  it("scoreWinnerLater sets the winner and clears the flags", () => {
+    const pending: Match = { ...live("m1", "1", { resultMode: "winner" }), status: "completed", s1: 0, s2: 0, counted: false, scorePending: true };
+    const t1 = scoreWinnerLater([pending], "m1", "t1")[0];
+    expect([t1.s1, t1.s2, "counted" in t1, "scorePending" in t1]).toEqual([1, 0, false, false]);
+    const t2 = scoreWinnerLater([pending], "m1", "t2")[0];
+    expect([t2.s1, t2.s2]).toEqual([0, 1]);
+  });
+
+  it("scoreWinnerLater ignores a match that isn't pending", () => {
+    const done: Match = { ...live("m1", "1"), status: "completed", s1: 21, s2: 10 };
+    expect(scoreWinnerLater([done], "m1", "t2")[0]).toEqual(done);
+    expect(scoreWinnerLater([done], "nope", "t2")).toEqual([done]);
+  });
+
+  it("pendingScores lists pending completed matches in order", () => {
+    const pend = (id: string): Match => ({ ...live(id, "1"), status: "completed", counted: false, scorePending: true });
+    const out = pendingScores([live("m0", "1"), pend("m1"), { ...live("m2", "1"), status: "completed" }, pend("m3")]);
+    expect(out.map((m) => m.id)).toEqual(["m1", "m3"]);
+  });
+
+  it("finishingPlayers leaves out anyone resting or leaving after this match", () => {
+    const players = roster({ p2: { afterMatch: "left" }, p3: { status: "paused" } });
+    expect(finishingPlayers(players, live("m1", "1")).map((p) => p.id)).toEqual(["p1", "p4"]);
+  });
+
+  it("pickIntoSlots fills A1, A2, B1, B2 in order", () => {
+    let slots: [string, string, string, string] = ["", "", "", ""];
+    for (const id of ["a", "b", "c", "d"]) slots = pickIntoSlots(slots, id);
+    expect(slots).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("tapping a placed name clears it, and the next name takes the gap", () => {
+    expect(pickIntoSlots(["a", "b", "", ""], "a")).toEqual(["", "b", "", ""]);
+    expect(pickIntoSlots(["", "b", "", ""], "c")).toEqual(["c", "b", "", ""]);
+  });
+
+  it("a full set of slots ignores another name", () => {
+    expect(pickIntoSlots(["a", "b", "c", "d"], "e")).toEqual(["a", "b", "c", "d"]);
   });
 });

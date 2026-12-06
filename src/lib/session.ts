@@ -1797,6 +1797,82 @@ export function resetPlayersForNewSession(players: Player[]): Player[] {
   });
 }
 
+/** Closes the running match on a court without a result, so the next one can
+ * start now: "score later" in score and winner modes (completed, uncounted and
+ * flagged `scorePending`, with whatever points were on the board), a plain finished
+ * match in "none" mode. Its four are freed as when a result is saved. Null when the
+ * court has no running match. */
+export function endRunningMatch(players: Player[], matches: Match[], courtId: string, now: number): { players: Player[]; matches: Match[]; closedId: string } | null {
+  const running = matches.find((m) => m.status === "in_progress" && m.courtId === courtId);
+  if (!running) return null;
+  const closed: Match = { ...running, status: "completed" };
+  delete closed.serve; // only kept while the match is being played
+  if ((running.resultMode ?? "score") === "none") {
+    closed.s1 = 0;
+    closed.s2 = 0;
+  } else {
+    closed.counted = false;
+    closed.scorePending = true;
+  }
+  return { players: applyAfterMatch(players, running, now), matches: matches.map((m) => (m.id === running.id ? closed : m)), closedId: running.id };
+}
+
+/** A match saved with its score. "final" counts it; "early" keeps the score for the
+ * log but not for anyone's record. Either way it is no longer waiting for a score. */
+export function finishMatch(m: Match, s1: number, s2: number, mode: "final" | "early"): Match {
+  const next: Match = { ...m, s1, s2, status: "completed" };
+  delete next.serve; // only kept while the match is being played
+  delete next.scorePending;
+  if (mode === "early") {
+    next.endedEarly = true;
+    next.counted = false;
+  } else {
+    delete next.endedEarly;
+    delete next.counted;
+  }
+  return next;
+}
+
+/** Adds the winner of a score-later match in winner mode (a nominal 1–0 or 0–1, as
+ * `quickWin` does) and counts it. Any other match is left as it is. */
+export function scoreWinnerLater(matches: Match[], matchId: string, winner: "t1" | "t2"): Match[] {
+  return matches.map((m) => {
+    if (m.id !== matchId || !m.scorePending) return m;
+    const next: Match = { ...m, s1: winner === "t1" ? 1 : 0, s2: winner === "t2" ? 1 : 0 };
+    delete next.counted;
+    delete next.scorePending;
+    return next;
+  });
+}
+
+/** Matches closed score-later that are still waiting for a score, in the order they were started. */
+export function pendingScores(matches: Match[]): Match[] {
+  return matches.filter((m) => m.status === "completed" && m.scorePending);
+}
+
+/** The players of a running match who can be picked for the next one: still ready,
+ * and without a "rest after this match" or "leave" choice, which is honored. */
+export function finishingPlayers(players: Player[], match: Pick<Match, "t1" | "t2">): Player[] {
+  return [...match.t1, ...match.t2].flatMap((id) => {
+    const p = players.find((x) => x.id === id);
+    return p && p.status === "ready" && !p.afterMatch ? [p] : [];
+  });
+}
+
+/** Where a tapped name goes among the four slots `[t1A, t1B, t2A, t2B]` (`""` is empty):
+ * a name already placed is taken out, otherwise it fills the first empty slot, and a
+ * full set ignores it. */
+export function pickIntoSlots(slots: readonly [string, string, string, string], id: string): [string, string, string, string] {
+  const next: [string, string, string, string] = [slots[0], slots[1], slots[2], slots[3]];
+  const placed = next.indexOf(id);
+  if (placed !== -1) next[placed] = "";
+  else {
+    const empty = next.indexOf("");
+    if (empty !== -1) next[empty] = id;
+  }
+  return next;
+}
+
 /** Stamps the match's four as free to play again at `now`, then applies each
  * player's "after this match" choice now that their match is saved or
  * cancelled: rest (back from the rotation until they return) or leave. */

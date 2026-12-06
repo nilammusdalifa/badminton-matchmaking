@@ -128,6 +128,10 @@ export interface Match {
    * after being cancelled. Not meaningful once a match completes for real,
    * so never applied to a completed match's deletion. */
   counterSnapshot?: Record<string, CounterSnapshot>;
+  /** Closed with no result yet ("score later"): kept out of wins, losses, points and
+   * Rankings (`counted` is false too) until the umpire adds the score. Only ever
+   * `true` or absent, since Firebase rejects `undefined`. */
+  scorePending?: true;
   /** Who serves and where everyone stands, set once the umpire picks the
    * first server in the scorekeeper. Kept only while the match is in
    * progress; a typed score deletes it (the order can't be worked out from a
