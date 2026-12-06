@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player, SkillLevel } from "../types";
 import { makeBlankPlayer } from "./session";
-import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper, matchLevel } from "./hardGames";
+import { HARD_GAME_AFTER_CARRIES, carriesSinceHard, dCarriesSinceRelief, hardGamePick, isDFreeMatch, isHardMatch, isLower, isUpper, matchLevel, hardEveryOf, isLowerMatch, matchesSinceHard, lowerSinceHard, hardDue } from "./hardGames";
 
 const P = (id: string, level: SkillLevel, over: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...over });
 const M = (id: string, t1: [string, string], t2: [string, string], status: Match["status"] = "completed"): Match => ({ id, round: 0, num: 1, courtId: "1", status, t1, t2, s1: 21, s2: 15, elapsedAtTick0: 0 });
@@ -197,5 +197,55 @@ describe("unconfirmed players are left out of relief games", () => {
     const waiting = guess("u", "B", { skipped: 2 });
     const carries = new Map(due.map((p) => [p.id, 2] as const));
     expect(hardGamePick({ pool: [waiting, ...due], mustPlay: [], carries, enabled: true, hardActive: false, waitLimit: 3 })).toBeNull();
+  });
+});
+
+describe("level rounds: the rhythm", () => {
+  const roster = [P("u1", "A"), P("u2", "A"), P("u3", "B"), P("u4", "B"), P("l1", "C"), P("l2", "C"), P("l3", "D"), P("l4", "D"), P("g", "B", { tierUnconfirmed: true })];
+  const levelOf = (id: string) => matchLevel(roster.find((p) => p.id === id)!);
+  const H = (id: string, status: Match["status"] = "completed") => M(id, ["u1", "u2"], ["u3", "u4"], status);
+  const X = (id: string, status: Match["status"] = "completed") => M(id, ["u1", "l1"], ["u2", "l2"], status);
+  const L = (id: string) => M(id, ["l1", "l2"], ["l3", "l4"]);
+  const mixed = (n: number) => Array.from({ length: n }, (_, i) => X("x" + i));
+
+  it("hardEveryOf reads a missing or odd value as 2", () => {
+    expect([undefined, 0, 4, 2.5].map(hardEveryOf)).toEqual([2, 2, 2, 2]);
+    expect([hardEveryOf(1), hardEveryOf(2), hardEveryOf(3)]).toEqual([1, 2, 3]);
+  });
+
+  it("matchesSinceHard counts every match after the last all-upper match, running ones too, and is null when there is none", () => {
+    expect(matchesSinceHard([X("a"), X("b")], levelOf)).toBeNull();
+    expect(matchesSinceHard([H("h1"), X("a"), H("h2"), X("b", "in_progress"), L("c")], levelOf)).toBe(2);
+    expect(matchesSinceHard([X("a"), H("h", "in_progress")], levelOf)).toBe(0);
+  });
+
+  it("an all-upper match picked by hand counts as the last hard game", () => {
+    // the list order decides, not who made the match
+    expect(matchesSinceHard([X("a"), H("by-hand"), X("b")], levelOf)).toBe(1);
+  });
+
+  it("hardDue at the thresholds", () => {
+    const cases: [1 | 2 | 3, number, number][] = [[1, 1, 0], [1, 2, 1], [1, 3, 2], [2, 1, 1], [2, 2, 3], [2, 3, 5], [3, 1, 2], [3, 2, 5], [3, 3, 8]];
+    for (const [every, courts, threshold] of cases) {
+      expect(hardDue([H("h"), ...mixed(threshold)], levelOf, courts, every)).toBe(true);
+      if (threshold > 0) expect(hardDue([H("h"), ...mixed(threshold - 1)], levelOf, courts, every)).toBe(false);
+    }
+  });
+
+  it("a hard game is due when none has started", () => {
+    expect(hardDue([], levelOf, 2, 2)).toBe(true);
+    expect(hardDue(mixed(2), levelOf, 3, 3)).toBe(true);
+  });
+
+  it("lowerSinceHard sees an all-lower match after the last hard match, not one before it", () => {
+    expect(lowerSinceHard([H("h"), X("a"), L("l")], levelOf)).toBe(true);
+    expect(lowerSinceHard([L("l"), H("h"), X("a")], levelOf)).toBe(false);
+    expect(lowerSinceHard([X("a")], levelOf)).toBe(false);
+  });
+
+  it("isLowerMatch is false when a tier is a guess", () => {
+    expect(isLowerMatch(L("l"), levelOf)).toBe(true);
+    expect(isLowerMatch(M("m", ["l1", "l2"], ["l3", "g"]), levelOf)).toBe(false);
+    expect(isLowerMatch(X("x"), levelOf)).toBe(false);
   });
 });

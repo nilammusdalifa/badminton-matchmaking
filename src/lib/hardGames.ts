@@ -43,6 +43,53 @@ export function isHardMatch(
   return [...m.t1, ...m.t2].every((id) => isUpper(levelOf(id)));
 }
 
+/** How often a hard game (with a lower game beside it) is due: every round, every
+ * 2nd or every 3rd (the Manage setting). */
+export type HardEvery = 1 | 2 | 3;
+
+/** The saved setting as a `HardEvery`: 1 and 3 only when exactly those; missing
+ * (a session saved before the setting) or anything else means every 2nd round. */
+export function hardEveryOf(value: number | undefined): HardEvery {
+  return value === 1 || value === 3 ? value : 2;
+}
+
+/** A lower match has all four players in the lower tier (C or D). A player we no
+ * longer know about, or whose tier is still a guess, has no matching tier, so the
+ * match isn't lower. */
+export function isLowerMatch(
+  m: Pick<Match, "t1" | "t2">,
+  levelOf: (id: string) => SkillLevel | undefined,
+): boolean {
+  return [...m.t1, ...m.t2].every((id) => isLower(levelOf(id)));
+}
+
+/** How many matches come after the last hard (all-upper) match in the list, whatever
+ * their status and however they came about; null when there is no hard match. */
+export function matchesSinceHard(matches: Match[], levelOf: (id: string) => SkillLevel | undefined): number | null {
+  for (let i = matches.length - 1; i >= 0; i--) if (isHardMatch(matches[i], levelOf)) return matches.length - 1 - i;
+  return null;
+}
+
+/** A lower match has started since the last hard match, so the hard game already has its companion. */
+export function lowerSinceHard(matches: Match[], levelOf: (id: string) => SkillLevel | undefined): boolean {
+  for (let i = matches.length - 1; i >= 0; i--) {
+    if (isHardMatch(matches[i], levelOf)) return false;
+    if (isLowerMatch(matches[i], levelOf)) {
+      // a lower match counts only if a hard match came before it
+      return matches.slice(0, i).some((m) => isHardMatch(m, levelOf));
+    }
+  }
+  return false;
+}
+
+/** Whether a hard game is due: none has started yet, or `every × openCourts − 1`
+ * matches have started since the last one (its own companion lower game included),
+ * so with 2 courts every 2nd round it is Hard, Lower, Mixed, Mixed, Hard. */
+export function hardDue(matches: Match[], levelOf: (id: string) => SkillLevel | undefined, openCourts: number, every: HardEvery): boolean {
+  const since = matchesSinceHard(matches, levelOf);
+  return since === null || since >= every * openCourts - 1;
+}
+
 /** Carries since each upper player's last hard game, by current tier. Walks
  * the matches in order: any hard match (even one still on court) resets its
  * four to 0; a completed non-hard match adds 1 for each upper player whose
