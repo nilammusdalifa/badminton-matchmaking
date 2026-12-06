@@ -1,32 +1,36 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import { copy } from "../../lib/copy";
 import { renderText } from "../../test/renderText";
 import { EditMatchModal } from "./EditMatchModal";
 
-function props(warnings: string[]): SessionStore["editMatch"] {
+const people = ["ana", "bayu", "citra", "dewi", "eko"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }));
+
+function props(warnings: string[] = [], over: Partial<SessionStore["editMatch"]> = {}): SessionStore["editMatch"] {
   const noop = () => {};
   return {
     open: true,
     title: "Edit match – Court 1",
     confirmLabel: "Start this match",
     courtLabel: "1",
-    editablePlayers: [],
+    editablePlayers: people,
     t1A: "",
     t1B: "",
     t2A: "",
     t2B: "",
-    onT1AChange: noop,
-    onT1BChange: noop,
-    onT2AChange: noop,
-    onT2BChange: noop,
+    onPickPlayer: noop,
+    onClearSlot: noop,
     onStart: noop,
     onAutoFill: noop,
     close: noop,
     warnings,
+    ...over,
   };
 }
+
+afterEach(cleanup);
 
 describe("EditMatchModal warnings", () => {
   it("shows each warning under the title", () => {
@@ -35,12 +39,49 @@ describe("EditMatchModal warnings", () => {
     expect(text).toContain(copy.editMatch.warnTitle);
     expect(text).toContain("Rifaldi would play 3 in a row");
     expect(text).toContain("Teams 5 v 3 on tiers (even split: 4 v 4)");
-    expect(renderToStaticMarkup(el)).toContain('role="status"');
+    render(el);
+    expect(screen.getByRole("status")).toBeTruthy();
   });
 
   it("shows nothing when there are no warnings", () => {
     const el = <EditMatchModal {...props([])} />;
     expect(renderText(el)).not.toContain(copy.editMatch.warnTitle);
-    expect(renderToStaticMarkup(el)).not.toContain('role="status"');
+    render(el);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("EditMatchModal tap picker", () => {
+  const slotName = (team: "Team A" | "Team B", n: 1 | 2) => `${team}, player ${n}`;
+
+  it("shows four labelled slots and the names to tap", () => {
+    render(<EditMatchModal {...props()} />);
+    for (const [team, n] of [["Team A", 1], ["Team A", 2], ["Team B", 1], ["Team B", 2]] as const) {
+      expect(screen.getByRole("button", { name: slotName(team, n) })).toBeTruthy();
+    }
+    for (const p of people) expect(screen.getByRole("button", { name: p.name })).toBeTruthy();
+  });
+
+  it("a placed name shows as selected and fills its slot", () => {
+    render(<EditMatchModal {...props([], { t1A: "ana" })} />);
+    expect(screen.getByRole("button", { name: "Ana", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bayu", pressed: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: slotName("Team A", 1) }).textContent).toBe("Ana");
+  });
+
+  it("an empty slot invites a pick", () => {
+    render(<EditMatchModal {...props()} />);
+    expect(screen.getByRole("button", { name: slotName("Team B", 2) }).textContent).toBe(copy.editMatch.choose);
+  });
+
+  it("tapping a name picks it; tapping a filled slot clears it", () => {
+    const onPickPlayer = vi.fn();
+    const onClearSlot = vi.fn();
+    render(<EditMatchModal {...props([], { t1A: "ana", onPickPlayer, onClearSlot })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Citra" }));
+    expect(onPickPlayer).toHaveBeenCalledTimes(1);
+    expect(onPickPlayer).toHaveBeenCalledWith("citra");
+    fireEvent.click(screen.getByRole("button", { name: slotName("Team A", 1) }));
+    expect(onClearSlot).toHaveBeenCalledWith("t1A");
   });
 });

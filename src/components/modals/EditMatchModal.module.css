@@ -82,13 +82,47 @@
 }
 .teamLabel.a { color: var(--sm-accent); }
 .teamLabel.b { color: var(--sm-accent-2); }
-.select {
+.slot {
+  min-height: 44px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--sm-border);
+  border: 1px dashed var(--sm-border);
+  background: transparent;
+  color: var(--sm-text-3);
+  font-size: 14px;
+  font-family: var(--font-body), sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.slotFilled {
+  border-style: solid;
   background: var(--sm-bg);
   color: var(--sm-text);
+  font-weight: 700;
+}
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.name {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sm-border);
+  background: transparent;
+  color: var(--sm-text);
+  font-size: 14px;
+  font-weight: 600;
   font-family: var(--font-body), sans-serif;
+  cursor: pointer;
+}
+.nameOn {
+  border-color: var(--sm-accent-border);
+  background: var(--sm-accent-soft);
+  color: var(--sm-accent-hover);
 }
 .footer {
   display: flex;

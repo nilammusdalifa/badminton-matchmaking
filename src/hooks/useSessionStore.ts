@@ -45,6 +45,7 @@ import {
   courtCloseReminders,
   parseClockTime,
   playerPriority,
+  pickIntoSlots,
   buildGamesPlayed,
   buildHighlights,
   buildStandings,
@@ -73,6 +74,7 @@ import { prepareSharePhoto } from "../lib/sharePhoto";
 import type { Court, HandPick, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
 import type {
   CourtViewModel,
+  EditSlot,
   GamesPlayedVM,
   QueueEntry,
   ManagePlayerEntry,
@@ -1100,6 +1102,19 @@ export function useSessionStore() {
     }));
   }, [state.editCourtId, state.editQueueIndex, state.suggestSeed, state.queue, state.matches, state.courts, state.requestedPairs, state.hardGames, livePlayers, suggestions, plan, planSeeds, showToast]);
   const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null, editBaseline: null })), []);
+  // Tap a name to put it in the first empty slot (or take it back out); tap a slot to empty it.
+  const onPickPlayer = useCallback(
+    (id: string) =>
+      setState((s) => {
+        const [editT1A, editT1B, editT2A, editT2B] = pickIntoSlots([s.editT1A, s.editT1B, s.editT2A, s.editT2B], id);
+        return { ...s, editT1A, editT1B, editT2A, editT2B };
+      }),
+    [],
+  );
+  const onClearSlot = useCallback((slot: EditSlot) => {
+    const key = ({ t1A: "editT1A", t1B: "editT1B", t2A: "editT2A", t2B: "editT2B" } as const)[slot];
+    setState((s) => ({ ...s, [key]: "" }));
+  }, []);
   const onEditStart = useCallback(() => {
     const { editCourtId, editQueueIndex, editT1A, editT1B, editT2A, editT2B } = state;
     const ids = [editT1A, editT1B, editT2A, editT2B];
@@ -2259,14 +2274,13 @@ export function useSessionStore() {
     // a planned match can use anyone in the rotation, including players on court now
     const pool = state.editQueueIndex !== null ? state.players.filter((p) => p.status === "ready") : readyPlayers;
     const seen = new Set<string>();
-    return [...pool, ...inMatch]
-      .filter((p) => {
-        if (seen.has(p.id)) return false;
-        seen.add(p.id);
-        return true;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => ({ id: p.id, name: p.name }));
+    const everyone = [...pool, ...inMatch].filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+    // the order the queue is in, so the names read as they were called
+    return playerPriority(everyone).map((p) => ({ id: p.id, name: p.name }));
   }, [readyPlayers, state.players, state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, getPlayer]);
 
   const sk = state.scorekeeperMatchId ? state.matches.find((m) => m.id === state.scorekeeperMatchId) : null;
@@ -2518,10 +2532,8 @@ export function useSessionStore() {
       t1B: state.editT1B,
       t2A: state.editT2A,
       t2B: state.editT2B,
-      onT1AChange: (e: React.ChangeEvent<HTMLSelectElement>) => setState((s) => ({ ...s, editT1A: e.target.value })),
-      onT1BChange: (e: React.ChangeEvent<HTMLSelectElement>) => setState((s) => ({ ...s, editT1B: e.target.value })),
-      onT2AChange: (e: React.ChangeEvent<HTMLSelectElement>) => setState((s) => ({ ...s, editT2A: e.target.value })),
-      onT2BChange: (e: React.ChangeEvent<HTMLSelectElement>) => setState((s) => ({ ...s, editT2B: e.target.value })),
+      onPickPlayer,
+      onClearSlot,
       onStart: onEditStart,
       onAutoFill: autoFillEdit,
       close: closeEdit,

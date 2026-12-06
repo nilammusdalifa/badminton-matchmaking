@@ -1,5 +1,6 @@
 import { copy } from "../../lib/copy";
 import type { SessionStore } from "../../hooks/useSessionStore";
+import type { EditSlot } from "../../types.viewmodel";
 import styles from "./EditMatchModal.module.css";
 
 type EditMatchProps = SessionStore["editMatch"];
@@ -13,16 +14,26 @@ export function EditMatchModal({
   t1B,
   t2A,
   t2B,
-  onT1AChange,
-  onT1BChange,
-  onT2AChange,
-  onT2BChange,
+  onPickPlayer,
+  onClearSlot,
   onStart,
   onAutoFill,
   close,
   warnings,
 }: EditMatchProps) {
   if (!open) return null;
+  const placed = [t1A, t1B, t2A, t2B];
+  const nameOf = (id: string) => editablePlayers.find((p) => p.id === id)?.name ?? "";
+  const slot = (key: EditSlot, id: string, team: string, n: number) => (
+    <button
+      type="button"
+      key={key}
+      className={`${styles.slot} ${id ? styles.slotFilled : ""}`}
+      aria-label={copy.editMatch.slotLabel(team, n)}
+      onClick={() => onClearSlot(key)}>
+      {id ? nameOf(id) : copy.editMatch.choose}
+    </button>
+  );
   return (
     <div className={styles.backdrop}>
       <div className={styles.dialog}>
@@ -41,58 +52,26 @@ export function EditMatchModal({
         <div className={styles.grid}>
           <div className={styles.teamCol}>
             <span className={`${styles.teamLabel} ${styles.a}`}>{copy.court.teamA}</span>
-            <select
-              className={styles.select}
-              aria-label={copy.editMatch.slotLabel(copy.court.teamA, 1)}
-              value={t1A}
-              onChange={onT1AChange}>
-              <option value="">{copy.editMatch.choose}</option>
-              {editablePlayers.map((ep) => (
-                <option value={ep.id} key={ep.id}>
-                  {ep.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className={styles.select}
-              aria-label={copy.editMatch.slotLabel(copy.court.teamA, 2)}
-              value={t1B}
-              onChange={onT1BChange}>
-              <option value="">{copy.editMatch.choose}</option>
-              {editablePlayers.map((ep) => (
-                <option value={ep.id} key={ep.id}>
-                  {ep.name}
-                </option>
-              ))}
-            </select>
+            {slot("t1A", t1A, copy.court.teamA, 1)}
+            {slot("t1B", t1B, copy.court.teamA, 2)}
           </div>
           <div className={styles.teamCol}>
             <span className={`${styles.teamLabel} ${styles.b}`}>{copy.court.teamB}</span>
-            <select
-              className={styles.select}
-              aria-label={copy.editMatch.slotLabel(copy.court.teamB, 1)}
-              value={t2A}
-              onChange={onT2AChange}>
-              <option value="">{copy.editMatch.choose}</option>
-              {editablePlayers.map((ep) => (
-                <option value={ep.id} key={ep.id}>
-                  {ep.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className={styles.select}
-              aria-label={copy.editMatch.slotLabel(copy.court.teamB, 2)}
-              value={t2B}
-              onChange={onT2BChange}>
-              <option value="">{copy.editMatch.choose}</option>
-              {editablePlayers.map((ep) => (
-                <option value={ep.id} key={ep.id}>
-                  {ep.name}
-                </option>
-              ))}
-            </select>
+            {slot("t2A", t2A, copy.court.teamB, 1)}
+            {slot("t2B", t2B, copy.court.teamB, 2)}
           </div>
+        </div>
+        <div className={styles.names}>
+          {editablePlayers.map((p) => (
+            <button
+              type="button"
+              key={p.id}
+              className={`${styles.name} ${placed.includes(p.id) ? styles.nameOn : ""}`}
+              aria-pressed={placed.includes(p.id)}
+              onClick={() => onPickPlayer(p.id)}>
+              {p.name}
+            </button>
+          ))}
         </div>
         {warnings.length > 0 && (
           <div className={styles.warn} role="status">

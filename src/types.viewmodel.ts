@@ -223,9 +223,14 @@ export interface ShareRankingEntry {
   score: number;
 }
 
+/** The four places a name can go in the edit sheet: Team A's two, then Team B's two. */
+export type EditSlot = "t1A" | "t1B" | "t2A" | "t2B";
+
 export interface EditablePlayerOption {
   id: string;
   name: string;
+  /** On the match this sheet is about to end (Next match): shown after everyone else. */
+  finishing?: boolean;
 }
 
 export interface ScorekeeperViewModel {
