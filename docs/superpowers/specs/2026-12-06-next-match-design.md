@@ -83,9 +83,10 @@ than the letters A to D) come later and are not part of this design.
 
 - A court card that is playing, for anyone who can enter scores (the organizer and a
   remote PIN umpire; not a read-only watcher), gets a "Next match" button next to its
-  score buttons. Only in the "playing" state: a match still running after the scheduled
-  end (the existing `scoreNeeded` court state) keeps its "Save result" button, and nothing
-  shows once the session has ended.
+  score buttons. It shows while the court has a running match, both in the "playing" state
+  and in the existing `scoreNeeded` state (the points on the board have reached the
+  target, so the game is over; the kept points then become the starting point for
+  "Add score"). Nothing shows once the session has ended.
 - It opens the edit sheet for that court. The title reads "Next match – Court 1". A
   line under the hint says "Court 1 is still playing. Starting this match ends it; add
   its score later." (In "none" mode: "Starting this match ends it.")
@@ -127,17 +128,21 @@ than the letters A to D) come later and are not part of this design.
   (winner mode).
 - Each row follows the match's own result mode (as the court cards do), not the session's
   current one. The winner buttons carry the winning team's names ("Fikri & Monyta won"),
-  so a wrong tap is harder; one is fixed from the Matches tab.
-- The Matches tab shows a pending match with a "Score needed" tag instead of "Not
-  counted". Its existing edit-score button works.
+  so a wrong tap is harder. A wrong winner tap can only be undone by deleting the match,
+  as with a wrong "Team A won" tap today (the Matches tab edits scores only in score mode).
+- The Matches tab and the Recent results list show a pending match with a "Score needed"
+  tag and a dash in place of the score, not "Ended early" or "Not counted" and not 0 to 0.
+  The Matches tab's existing edit-score button works in score mode.
 - The new-player tier card (from the unconfirmed-tier work) still lists a new player after
   a pending match, because the organizer judges the tier by watching the game, not by the
   score. Its match line reads "Score needed" in place of the score, with no verdict until
   the match is scored.
 - Ending the night: the end confirmation adds a line when matches are still pending,
   "N matches still need a score. They won't count in Rankings."
-- This is unrelated to the court state `scoreNeeded` the app already has (a running
-  match after the scheduled end); the names should not be confused in code.
+- The court state `scoreNeeded` the app already has is a running match whose points have
+  reached the target and still need saving. "Score later" is the same idea one step
+  further, with the court already free, so they share the "Score needed" wording but
+  not the code or the data.
 
 ## Constraints
 
