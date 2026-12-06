@@ -1354,7 +1354,7 @@ export function useSessionStore() {
   const setPlayerTier = useCallback(
     (id: string, level: SkillLevel) => {
       if (!isOwner) return;
-      setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, level) }));
+      setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, level, s.matches) }));
       showToast(copy.toast.tierUpdated);
     },
     [isOwner, showToast],
@@ -1366,7 +1366,7 @@ export function useSessionStore() {
       if (!isOwner) return;
       setState((s) => {
         const p = s.players.find((x) => x.id === id);
-        return p ? { ...s, ...changeTier(s.players, s.queue, id, p.level) } : s;
+        return p ? { ...s, ...changeTier(s.players, s.queue, id, p.level, s.matches) } : s;
       });
       showToast(copy.toast.tierKept);
     },
@@ -1445,7 +1445,7 @@ export function useSessionStore() {
       }
       setState((prev) => {
         // changing the tier here confirms it; saving other edits doesn't
-        const tiered = prev.players.find((p) => p.id === id)?.level === level ? prev : { ...prev, ...changeTier(prev.players, prev.queue, id, level) };
+        const tiered = prev.players.find((p) => p.id === id)?.level === level ? prev : { ...prev, ...changeTier(prev.players, prev.queue, id, level, prev.matches) };
         return {
           ...tiered,
           players: tiered.players.map((p) => {

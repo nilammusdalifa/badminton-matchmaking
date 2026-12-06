@@ -3,7 +3,7 @@ import type { Court, Match, Player, SkillLevel } from "../types";
 import type { QueueItem } from "../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower, isLowerMatch } from "./hardGames";
 import { queueReasons } from "./queueReasons";
-import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "./session";
+import { applyAfterMatch, applyMatchStart, buildSuggestion, courtSuggestions, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf, withoutForm } from "./session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -43,6 +43,8 @@ interface Scenario {
   hardGames?: boolean;
   /** How often a hard game (and a lower game) is due: every round, 2nd (default) or 3rd. */
   hardEvery?: 1 | 2 | 3;
+  /** Pair by form (a streak or a struggle moves a player's points half a tier). Default off in the simulations. */
+  pairByForm?: boolean;
 }
 
 const clock = (min: number) => new Date(2026, 8, 30, Math.floor(min / 60), min % 60, 0, 0);
@@ -207,7 +209,8 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
     // start matches on free courts that are open
     const open = courts.filter((_, i) => opens[i] <= t);
     for (;;) {
-      const live = recomputePlayerStats(players, matches);
+      // team 1 always wins in these nights, so form would only mislead: it is off unless the scenario asks for it
+      const live = scenario.pairByForm ? recomputePlayerStats(players, matches) : withoutForm(recomputePlayerStats(players, matches));
       // mirrors the store: the plan is always one match per open court; with "Lock planned matches"
       // (planAhead) on, all of it is locked once 8+ players wait, otherwise it is only a live preview
       // (the full plan goes to courtSuggestions either way)

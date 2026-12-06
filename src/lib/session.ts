@@ -449,9 +449,65 @@ export function tierPointsOf(level: SkillLevel | undefined): number {
  * (`tierUnconfirmed`) counts halfway to D: overclaims are common and big, so a
  * newcomer's first match stays reasonable whichever way the guess is wrong.
  * Rankings keep the listed tier (`tierPointsOf`). */
-export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed">): number {
+export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed" | "form">): number {
   const points = tierPointsOf(p.level);
-  return p.tierUnconfirmed ? points / 2 : points;
+  const base = p.tierUnconfirmed ? points / 2 : points;
+  return base + (p.form === "streak" ? FORM_NUDGE : p.form === "struggling" ? -FORM_NUDGE : 0);
+}
+
+/** How far form moves a player's points in team balance: half a tier. Enough to decide between
+ * splits that are already close (a winning run gets a weaker partner, a losing run a stronger
+ * one), too little to turn A+A against C+C around. */
+export const FORM_NUDGE = 0.5;
+/** Form looks at the last four counted matches, and needs three of them to lean one way:
+ * "mostly wins" without one lucky game or two making a label. */
+const FORM_WINDOW = 4;
+const FORM_MIN = 3;
+
+/** Every match they finished whose result counts, in play order. */
+export function countedMatchesOf(id: string, matches: Match[]): Match[] {
+  return matches.filter((m) => m.status === "completed" && m.counted !== false && (m.t1.includes(id) || m.t2.includes(id)));
+}
+
+/** Their finished matches (counted or not) after the `tierSince`-th counted one: what has
+ * happened since their tier was last set. All of them when `tierSince` is 0 or absent. */
+export function matchesSinceTier(id: string, tierSince: number | undefined, matches: Match[]): Match[] {
+  let counted = 0;
+  const since = tierSince ?? 0;
+  return matches.filter((m) => {
+    if (m.status !== "completed" || !(m.t1.includes(id) || m.t2.includes(id))) return false;
+    const after = counted >= since;
+    if (m.counted !== false) counted++;
+    return after;
+  });
+}
+
+/** Tonight's form from the counted matches since their tier was set: ties (and matches with
+ * no winner) are dropped, then the last four are taken; three wins is a streak, three losses
+ * a struggle, fewer than three matches or a mixed record is no form. */
+export function formOf(id: string, tierSince: number | undefined, matches: Match[]): "streak" | "struggling" | undefined {
+  const results = countedMatchesOf(id, matches)
+    .slice(tierSince ?? 0)
+    .flatMap((m) => {
+      if (m.s1 === m.s2) return [];
+      const onT1 = m.t1.includes(id);
+      return [(m.s1 > m.s2) === onT1 ? 1 : -1];
+    })
+    .slice(-FORM_WINDOW);
+  if (results.length < FORM_MIN) return undefined;
+  const wins = results.filter((r) => r === 1).length;
+  const losses = results.length - wins;
+  return wins >= FORM_MIN ? "streak" : losses >= FORM_MIN ? "struggling" : undefined;
+}
+
+/** The same players without their form: what the planner sees when "Pair by form" is off. */
+export function withoutForm(players: Player[]): Player[] {
+  return players.map((p) => {
+    if (!("form" in p)) return p;
+    const { form: _form, ...rest } = p;
+    void _form;
+    return rest;
+  });
 }
 
 /** A tier as the umpire reads it: "A?" while it's still a guess. */
@@ -460,11 +516,16 @@ export function tierLabel(p: Pick<Player, "level" | "tierUnconfirmed">): string 
 }
 
 /** Sets a player's tier and so confirms it, even when it's the same tier. */
-export function setTier(players: Player[], id: string, level: SkillLevel): Player[] {
+export function setTier(players: Player[], id: string, level: SkillLevel, matches: Match[] = []): Player[] {
+  const counted = countedMatchesOf(id, matches).length;
   return players.map((p) => {
     if (p.id !== id) return p;
     const next: Player = { ...p, level };
     delete next.tierUnconfirmed;
+    delete next.watch;
+    delete next.suggestHiddenAt;
+    if (counted > 0) next.tierSince = counted;
+    else delete next.tierSince;
     return next;
   });
 }
@@ -474,8 +535,8 @@ export function setTier(players: Player[], id: string, level: SkillLevel): Playe
  * from the first one the app picked with them, so it's picked again on the new
  * tier rather than started split on the old guess. A match the umpire set by
  * hand stays as set. */
-export function changeTier(players: Player[], queue: QueueItem[], id: string, level: SkillLevel): { players: Player[]; queue: QueueItem[] } {
-  const next = setTier(players, id, level);
+export function changeTier(players: Player[], queue: QueueItem[], id: string, level: SkillLevel, matches: Match[] = []): { players: Player[]; queue: QueueItem[] } {
+  const next = setTier(players, id, level, matches);
   const before = players.find((p) => p.id === id);
   if (!before || tierLabel(before) === tierLabel(next.find((p) => p.id === id)!)) return { players: next, queue };
   const from = queue.findIndex((item) => !item.reasons.includes(copy.reason.setByUmpire) && [...item.team1, ...item.team2].includes(id));
@@ -1034,7 +1095,8 @@ export function buildSuggestion(
   const streak = four.find((p) => p.consecutiveGames >= 2);
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
   const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
-  const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2));
+  const formNote = four.flatMap((p) => (p.form ? [copy.reason.form(p.name, p.form)] : []));
+  const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2)) + (formNote.length ? " \u00b7 " + formNote.join(" \u00b7 ") : "");
   // `hard` is the all-A/B game, `lower` the all-C/D one beside it, `noD` the D-free one for a C who carried a D; each only when true
   return {
     team1: split.team1,
@@ -1558,7 +1620,8 @@ export function recomputePlayerStats(players: Player[], matches: Match[]): Playe
       }
     }
 
-    return {
+    const form = formOf(p.id, p.tierSince, matches);
+    const derived: Player = {
       ...p,
       games: g,
       rankGames: rankGames.get(p.id) || 0,
@@ -1579,6 +1642,10 @@ export function recomputePlayerStats(players: Player[], matches: Match[]): Playe
       toughOppGames,
       oppEdge: (rankGames.get(p.id) || 0) > 0 ? (edge.get(p.id) || 0) / (rankGames.get(p.id) || 1) : 0,
     };
+    // derived every time and only present when there is some, never `undefined`
+    if (form) derived.form = form;
+    else delete derived.form;
+    return derived;
   });
 }
 
