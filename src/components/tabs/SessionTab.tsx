@@ -390,15 +390,17 @@ export function SessionTab({
                       >
                         {copy.session.rest}
                       </button>
-                      <button
-                        className={styles.pillBtn}
-                        onClick={() => {
-                          setOpenRowId(null);
-                          w.onToggleWatch();
-                        }}
-                      >
-                        {w.watching ? copy.session.stopWatching : copy.session.keepWatching}
-                      </button>
+                      {w.onToggleWatch && (
+                        <button
+                          className={styles.pillBtn}
+                          onClick={() => {
+                            setOpenRowId(null);
+                            w.onToggleWatch?.();
+                          }}
+                        >
+                          {w.watching ? copy.session.stopWatching : copy.session.keepWatching}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

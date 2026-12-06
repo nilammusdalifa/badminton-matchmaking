@@ -72,9 +72,9 @@ rounds; both built and merged).
 - **Verdict** of a match for a player: as `buildTierChecks` computes today (`gameValue` minus
   `expectedValue` against `TIER_CHECK_MARGIN` 0.35): "above", "about", "below".
 - **Since the tier was set:** matches finished after the player's tier was last changed or
-  confirmed (see Data). A player's first matches count from their first game. Measured in
-  the player's own count of counted finished matches (`rankGames`), not in rotation games
-  (`rotationGames` includes credit for late arrivals).
+  confirmed (see Data). A player's first matches count from their first game. Measured as the
+  number of matches that had been started when the tier was set (matches are only ever
+  added at the end), so adding a score later to an earlier match cannot move it.
 - **Form** (for pairing only), from a player's last four counted finished matches (ties
   skipped), with at least three: **on a streak** when they won three or more of them;
   **struggling** when they lost three or more. Otherwise none. Works in all result modes
@@ -165,7 +165,7 @@ rounds; both built and merged).
 
 ### Data
 
-- `Player.watch?: true`, `Player.tierSince?: number` (the player's `rankGames` when the
+- `Player.watch?: true`, `Player.tierSince?: number` (matches started when the
   tier was last set or confirmed; absent means 0), `Player.suggestHiddenAt?: number`
   (`rankGames` when "Not yet" was tapped; absent means never). Only ever set when meaningful, never
   `undefined` (Firebase rejects it).

@@ -52,7 +52,8 @@ export interface WaitingEntry {
   /** Tonight's form, for a small tag beside the name (the organizer's view only). */
   form?: "streak" | "struggling";
   watching: boolean;
-  onToggleWatch: () => void;
+  /** Missing on a device that cannot change tiers (a remote umpire). */
+  onToggleWatch?: () => void;
   onSkip: () => void;
   onPause: () => void;
 }

@@ -228,4 +228,12 @@ describe("form tags and keeping an eye on", () => {
     fireEvent.click(screen.getByText("Ana").closest("button")!);
     expect(screen.getByRole("button", { name: copy.session.stopWatching })).toBeTruthy();
   });
+
+  it("a device that cannot change tiers is not offered the button", () => {
+    const waitingVM = props().waitingVM.map((w, i) => (i === 0 ? { ...w, onToggleWatch: undefined } : w));
+    render(<SessionTab {...props({ waitingVM })} />);
+    fireEvent.click(screen.getByText("Ana").closest("button")!);
+    expect(screen.queryByRole("button", { name: copy.session.keepWatching })).toBeNull();
+    expect(screen.getByRole("button", { name: copy.session.rest })).toBeTruthy();
+  });
 });

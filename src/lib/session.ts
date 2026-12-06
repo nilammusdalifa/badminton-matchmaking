@@ -469,25 +469,19 @@ export function countedMatchesOf(id: string, matches: Match[]): Match[] {
   return matches.filter((m) => m.status === "completed" && m.counted !== false && (m.t1.includes(id) || m.t2.includes(id)));
 }
 
-/** Their finished matches (counted or not) after the `tierSince`-th counted one: what has
- * happened since their tier was last set. All of them when `tierSince` is 0 or absent. */
+/** Their finished matches (counted or not) among those that came after their tier was last
+ * set. `tierSince` is how many matches had been started then (`matches.length`, matches only
+ * ever being added to the end), so a score added later to an earlier match never moves it. All
+ * of them when `tierSince` is 0 or absent. */
 export function matchesSinceTier(id: string, tierSince: number | undefined, matches: Match[]): Match[] {
-  let counted = 0;
-  const since = tierSince ?? 0;
-  return matches.filter((m) => {
-    if (m.status !== "completed" || !(m.t1.includes(id) || m.t2.includes(id))) return false;
-    const after = counted >= since;
-    if (m.counted !== false) counted++;
-    return after;
-  });
+  return matches.slice(tierSince ?? 0).filter((m) => m.status === "completed" && (m.t1.includes(id) || m.t2.includes(id)));
 }
 
 /** Tonight's form from the counted matches since their tier was set: ties (and matches with
  * no winner) are dropped, then the last four are taken; three wins is a streak, three losses
  * a struggle, fewer than three matches or a mixed record is no form. */
 export function formOf(id: string, tierSince: number | undefined, matches: Match[]): "streak" | "struggling" | undefined {
-  const results = countedMatchesOf(id, matches)
-    .slice(tierSince ?? 0)
+  const results = countedMatchesOf(id, matches.slice(tierSince ?? 0))
     .flatMap((m) => {
       if (m.s1 === m.s2) return [];
       const onT1 = m.t1.includes(id);
@@ -517,14 +511,14 @@ export function tierLabel(p: Pick<Player, "level" | "tierUnconfirmed">): string 
 
 /** Sets a player's tier and so confirms it, even when it's the same tier. */
 export function setTier(players: Player[], id: string, level: SkillLevel, matches: Match[] = []): Player[] {
-  const counted = countedMatchesOf(id, matches).length;
+  const started = matches.length;
   return players.map((p) => {
     if (p.id !== id) return p;
     const next: Player = { ...p, level };
     delete next.tierUnconfirmed;
     delete next.watch;
     delete next.suggestHiddenAt;
-    if (counted > 0) next.tierSince = counted;
+    if (started > 0) next.tierSince = started;
     else delete next.tierSince;
     return next;
   });
@@ -1478,7 +1472,7 @@ export function buildTierChecks(players: Player[], matches: Match[]): TierCheck[
   const order: SkillLevel[] = ["D", "C", "B", "A"];
   return players.flatMap((p) => {
     const entry = (kind: TierCheck["kind"], rows: TierCheck["matches"], suggested?: SkillLevel): TierCheck[] => [
-      { id: p.id, name: p.name, level: p.level, kind, matches: rows, ...(suggested ? { suggested } : {}) },
+      { id: p.id, name: p.name, level: p.level, kind, matches: rows, ...(suggested ? { suggested } : {}), ...(p.tierUnconfirmed ? { tierUnconfirmed: true as const } : {}) },
     ];
     // one card per player: a watched player first, then a guessed tier, then a suggestion
     if (p.watch) {

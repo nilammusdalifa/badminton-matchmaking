@@ -1418,7 +1418,7 @@ export function useSessionStore() {
       isOwner
         ? buildTierChecks(state.players, state.matches).map((c) => ({
             ...c,
-            tierText: tierLabel({ level: c.level, ...(c.kind === "new" ? { tierUnconfirmed: true as const } : {}) }),
+            tierText: tierLabel({ level: c.level, tierUnconfirmed: c.tierUnconfirmed }),
             onKeep: () => confirmTier(c.id),
             onSetLevel: (level: SkillLevel) => setPlayerTier(c.id, level),
             onMoveTo: (level: SkillLevel) => setPlayerTier(c.id, level),
@@ -2289,13 +2289,13 @@ export function useSessionStore() {
         reason: reasonText(p.id),
         form: p.form,
         watching: !!p.watch,
-        onToggleWatch: () => toggleWatch(p.id),
+        onToggleWatch: isOwner ? () => toggleWatch(p.id) : undefined,
         onSkip: () => skipNext(p.id),
         onPause: () => pausePlayer(p.id, "rest"),
       }));
     // state.tick keeps the minutes waited current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch]);
+  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (p.skipNextRound && p.status === "ready" && !isPlaying(p.id)));

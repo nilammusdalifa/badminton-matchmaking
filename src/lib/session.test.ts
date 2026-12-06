@@ -1854,7 +1854,7 @@ describe("buildTierChecks", () => {
 
   it("lists an unconfirmed player after their first completed match", () => {
     expect(buildTierChecks(roster, [M()])).toEqual([
-      { id: "u", name: "U", level: "A", kind: "new", matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
+      { id: "u", name: "U", level: "A", kind: "new", tierUnconfirmed: true, matches: [{ partner: "B", opponents: ["C", "D"], own: 12, opp: 21, resultMode: "score", scorePending: false, verdict: "below" }] },
     ]);
   });
 
@@ -2266,7 +2266,20 @@ describe("form", () => {
     const all = [...run("WL"), uncounted, ...run("W").map((m) => ({ ...m, id: "late" }))];
     expect(matchesSinceTier("me", undefined, all)).toHaveLength(4);
     expect(matchesSinceTier("me", 2, all).map((m) => m.id)).toEqual(["u", "late"]);
-    expect(matchesSinceTier("me", 3, all).map((m) => m.id)).toEqual([]);
+    expect(matchesSinceTier("me", 3, all).map((m) => m.id)).toEqual(["late"]);
+    expect(matchesSinceTier("me", 4, all).map((m) => m.id)).toEqual([]);
+  });
+
+  it("adding a score later to an earlier match does not pull older matches back into the count", () => {
+    // M1 counted, M2 closed with Next match (not counted yet), M3 counted: the tier is set here
+    const pending: Match = { ...completed("m2", ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
+    const early = [completed("m1", ["me", "p"], ["x", "y"], 21, 10), pending, completed("m3", ["me", "p"], ["x", "y"], 21, 10)];
+    const base = [makeBlankPlayer("me", "me", "B", "ready"), makeBlankPlayer("p", "p", "B", "ready")];
+    const moved = changeTier(base, [], "me", "A", early).players.find((q) => q.id === "me")!;
+    const later = [completed("m4", ["me", "p"], ["x", "y"], 21, 10), completed("m5", ["me", "p"], ["x", "y"], 21, 10)];
+    const scored = { ...completed("m2", ["me", "p"], ["x", "y"], 21, 10) }; // the score is added afterwards
+    expect(formOf("me", moved.tierSince, [early[0], scored, early[2], ...later])).toBeUndefined();
+    expect(matchesSinceTier("me", moved.tierSince, [early[0], scored, early[2], ...later]).map((m) => m.id)).toEqual(["m4", "m5"]);
   });
 
   it("recomputePlayerStats gives the form, and no form key to anyone without it", () => {
@@ -2379,6 +2392,11 @@ describe("tier suggestions and the watch mark", () => {
     expect(found).toHaveLength(1);
     expect(found[0].kind).toBe("watch");
     expect(check(roster("C", { watch: true }), [])).toBeUndefined();
+  });
+
+  it("a watched player with a guessed tier keeps the guess marked", () => {
+    expect(check(roster("C", { watch: true, tierUnconfirmed: true }), results("S"))!.tierUnconfirmed).toBe(true);
+    expect(check(roster("C", { watch: true }), results("S"))!.tierUnconfirmed).toBeUndefined();
   });
 
   it("a guessed tier is still the new-player check", () => {

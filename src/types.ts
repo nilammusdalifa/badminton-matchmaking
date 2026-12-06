@@ -23,8 +23,8 @@ export interface Player {
   /** The organizer keeps an eye on this player's tier: their matches show on a card
    * with Move up / Move down. Only ever `true` or absent. */
   watch?: true;
-  /** How many counted finished matches they had when their tier was last set or
-   * confirmed; form and tier suggestions only look at matches after that. Absent means 0. */
+  /** How many matches had been started when their tier was last set or confirmed; form and
+   * tier suggestions only look at matches after that. Absent means 0. */
   tierSince?: number;
   /** Their counted match count when "Not yet" was tapped on a tier suggestion. Absent means never. */
   suggestHiddenAt?: number;
@@ -231,6 +231,8 @@ export interface TierCheck {
   kind: "new" | "suggest" | "watch";
   /** The tier results point to, for "suggest". */
   suggested?: SkillLevel;
+  /** Their tier is still a guess (shown with its "?"), whatever the card is for. */
+  tierUnconfirmed?: true;
   matches: {
     partner: string;
     opponents: [string, string];
