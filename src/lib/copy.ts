@@ -313,6 +313,8 @@ export const copy = {
     addCourt: "Add a court",
     lockPlanned: "Lock planned matches",
     hardMatches: "Hard matches",
+    pairByForm: "Pair by form",
+    pairByFormHint: "A player on a winning run is paired more demandingly and one on a losing run more kindly, by never more than half a tier.",
     hardEveryTitle: "How often",
     hardEvery: (n: 1 | 2 | 3) => (n === 1 ? "Every round" : n === 2 ? "Every 2nd round" : "Every 3rd round"),
     closingHint: "Set a closing time to get a reminder to pause the court.",

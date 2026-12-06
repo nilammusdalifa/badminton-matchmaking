@@ -33,6 +33,8 @@ export function ManageTab({
   hardGames,
   hardEvery,
   onSetHardEvery,
+  pairByForm,
+  onTogglePairByForm,
   onToggleHardGames,
   courtHours,
   onSetCourtClosesAt,
@@ -296,6 +298,13 @@ export function ManageTab({
               ))}
             </div>
           )}
+          <label className={styles.hostToggle}>
+            <input type="checkbox" checked={pairByForm} onChange={onTogglePairByForm} />
+            <span>
+              <span className={styles.hostToggleTitle}>{copy.manage.pairByForm}</span>
+              <span className={styles.hostToggleHint}>{copy.manage.pairByFormHint}</span>
+            </span>
+          </label>
           {courtHours.length > 0 && (
             <>
               <div className={styles.panelHint}>{copy.manage.closingHint}</div>
