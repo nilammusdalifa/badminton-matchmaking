@@ -105,3 +105,13 @@ describe("queue reasons", () => {
     expect(copy.session.why.fair).toBe("Others are due first");
   });
 });
+
+describe("next match copy", () => {
+  it("says what starting a match on a running court does", () => {
+    expect(copy.court.nextMatch).toBe("Next match");
+    expect(copy.editMatch.titleNext("1")).toBe("Next match – Court 1");
+    expect(copy.editMatch.endsRunning("1")).toBe("Court 1 is still playing. Starting this match ends it; add its score later.");
+    expect(copy.editMatch.endsRunningNoScore("2")).toBe("Court 2 is still playing. Starting this match ends it.");
+    expect(copy.editMatch.finishingOn("1")).toBe("Finishing on Court 1");
+  });
+});

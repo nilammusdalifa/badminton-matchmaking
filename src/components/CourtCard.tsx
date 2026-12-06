@@ -76,6 +76,11 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                 {copy.court.matchFinished}
               </button>
             )}
+            {!readOnly && court.onNextMatch && (
+              <button className={styles.secondaryBtn} onClick={court.onNextMatch}>
+                {copy.court.nextMatch}
+              </button>
+            )}
           </>
         )}
         {state === "available" && court.closingSoon && (

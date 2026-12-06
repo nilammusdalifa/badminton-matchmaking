@@ -88,6 +88,8 @@ export interface CourtViewModel {
   /** This court has been playing longest, and some of its players are already in "Then". */
   inNextButOne?: boolean;
   state: "playing" | "scoreNeeded" | "available" | "paused";
+  /** Set while a match is running (and the session hasn't ended): start the next one now and keep this one as "score later". */
+  onNextMatch?: () => void;
   match?: {
     matchNumber: number;
     elapsed: string;

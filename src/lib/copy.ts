@@ -174,6 +174,7 @@ export const copy = {
     teamAWon: "Team A won",
     teamBWon: "Team B won",
     matchFinished: "Match finished",
+    nextMatch: "Next match",
     closingSoon: "Closing soon",
     closesNoNew: (at: string) => `Closes at ${at}. No new match will start here.`,
     keepOpenAndStart: "Keep open and start a match",
@@ -413,6 +414,10 @@ export const copy = {
     titleCourt: (court: string) => `Edit match – Court ${court}`,
     saveMatch: "Save match",
     startThis: "Start this match",
+    titleNext: (court: string) => `Next match \u2013 Court ${court}`,
+    endsRunning: (court: string) => `Court ${court} is still playing. Starting this match ends it; add its score later.`,
+    endsRunningNoScore: (court: string) => `Court ${court} is still playing. Starting this match ends it.`,
+    finishingOn: (court: string) => `Finishing on Court ${court}`,
     warnTitle: "Less fair than the app's pick",
     warnWaited: (people: { name: string; waited: number }[], more: number) => {
       if (people.length === 1 && more === 0) return `${people[0].name} has waited ${people[0].waited} match${people[0].waited === 1 ? "" : "es"}`;

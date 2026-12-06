@@ -26,6 +26,9 @@ function props(warnings: string[] = [], over: Partial<SessionStore["editMatch"]>
     onAutoFill: noop,
     close: noop,
     warnings,
+    endsRunningNote: null,
+    finishingLabel: null,
+    showAutoFill: true,
     ...over,
   };
 }
@@ -83,5 +86,23 @@ describe("EditMatchModal tap picker", () => {
     expect(onPickPlayer).toHaveBeenCalledWith("citra");
     fireEvent.click(screen.getByRole("button", { name: slotName("Team A", 1) }));
     expect(onClearSlot).toHaveBeenCalledWith("t1A");
+  });
+});
+
+describe("EditMatchModal as Next match", () => {
+  it("says what starting does and groups the finishing four after the others", () => {
+    const options = [...people, { id: "xena", name: "Xena", finishing: true }];
+    const text = renderText(
+      <EditMatchModal {...props([], { editablePlayers: options, endsRunningNote: "Court 1 is still playing. Starting this match ends it; add its score later.", finishingLabel: "Finishing on Court 1" })} />,
+    );
+    expect(text).toContain("Court 1 is still playing. Starting this match ends it; add its score later.");
+    expect(text).toContain("Finishing on Court 1");
+    expect(text.indexOf("Xena")).toBeGreaterThan(text.indexOf("Eko"));
+    expect(text.indexOf("Xena")).toBeGreaterThan(text.indexOf("Finishing on Court 1"));
+  });
+
+  it("hides Auto-fill when asked", () => {
+    expect(renderText(<EditMatchModal {...props()} />)).toContain(copy.editMatch.autoFill);
+    expect(renderText(<EditMatchModal {...props([], { showAutoFill: false })} />)).not.toContain(copy.editMatch.autoFill);
   });
 });

@@ -46,6 +46,8 @@ import {
   parseClockTime,
   playerPriority,
   pickIntoSlots,
+  endRunningMatch,
+  finishingPlayers,
   buildGamesPlayed,
   buildHighlights,
   buildStandings,
@@ -74,6 +76,7 @@ import { prepareSharePhoto } from "../lib/sharePhoto";
 import type { Court, HandPick, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
 import type {
   CourtViewModel,
+  EditablePlayerOption,
   EditSlot,
   GamesPlayedVM,
   QueueEntry,
@@ -147,6 +150,8 @@ interface AppState {
   /** The teams the edit sheet opened with or last auto-filled: the app's pick the
    * warnings compare a hand change against. Null when it opened empty. Local only. */
   editBaseline: HandPick | null;
+  /** The sheet is for Next match: starting it ends the match still running on `editCourtId` (kept as "score later"). */
+  editEndsRunning: boolean;
   setupOpen: boolean;
   setupStep: 0 | 1 | 2 | 3;
   setupName: string;
@@ -208,6 +213,7 @@ function initialState(): AppState {
     editT2A: "",
     editT2B: "",
     editBaseline: null,
+    editEndsRunning: false,
     setupOpen: false,
     setupStep: 0,
     setupName: "",
@@ -863,17 +869,20 @@ export function useSessionStore() {
   // match funnels through this one function, so checking again here is what
   // actually guarantees it — not just a UI convention two callers happen to follow.
   const startMatchWithPlayers = useCallback(
-    (courtId: string, ids1: [string, string], ids2: [string, string]) => {
+    (courtId: string, ids1: [string, string], ids2: [string, string], endRunning = false) => {
       const allFour = [...ids1, ...ids2];
       if (new Set(allFour).size < 4) {
         showToast(copy.toast.pickFour);
         return;
       }
-      if (state.matches.some((m) => m.status === "in_progress" && m.courtId === courtId)) {
+      // Next match: judged as it will stand once the running match here is closed.
+      const closing = endRunning ? endRunningMatch(state.players, state.matches, courtId, Date.now()) : null;
+      const matchesNow = closing ? closing.matches : state.matches;
+      if (matchesNow.some((m) => m.status === "in_progress" && m.courtId === courtId)) {
         showToast(copy.toast.courtBusy);
         return;
       }
-      const alreadyPlaying = allFour.find((id) => isPlayingFn(id, state.matches));
+      const alreadyPlaying = allFour.find((id) => isPlayingFn(id, matchesNow));
       if (alreadyPlaying) {
         const name = getPlayer(alreadyPlaying)?.name || copy.toast.thatPlayer;
         showToast(copy.toast.alreadyOnCourt(name));
@@ -881,10 +890,12 @@ export function useSessionStore() {
       }
       setState((s) => {
         const four = [...ids1, ...ids2];
+        const closed = endRunning ? endRunningMatch(s.players, s.matches, courtId, Date.now()) : null;
+        const before = { players: closed?.players ?? s.players, matches: closed?.matches ?? s.matches };
         const newMatch: Match = {
           id: "m" + Date.now(),
           round: 0, // vestigial — the header no longer surfaces a "round" concept
-          num: s.matches.length + 1,
+          num: before.matches.length + 1,
           courtId,
           status: "in_progress",
           t1: ids1,
@@ -895,9 +906,9 @@ export function useSessionStore() {
           resultMode: s.sessionResultMode,
           // Captured before the mutation below touches anyone, so cancelling
           // this match later can put everyone back exactly where they were.
-          counterSnapshot: buildCounterSnapshot(s.players, s.matches, four),
+          counterSnapshot: buildCounterSnapshot(before.players, before.matches, four),
         };
-        const players = applyMatchStart(s.players, s.matches, four);
+        const players = applyMatchStart(before.players, before.matches, four);
         const requestedPairs = s.requestedPairs.filter(
           ([a, b]) => !((ids1.includes(a) && ids1.includes(b)) || (ids2.includes(a) && ids2.includes(b))),
         );
@@ -905,11 +916,21 @@ export function useSessionStore() {
         // a match starts the positions move up, so every preview goes back to
         // its best pick instead of carrying an old shuffle all night.
         const suggestSeed = Object.fromEntries(Object.entries(s.suggestSeed).filter(([key]) => !key.startsWith("plan")));
-        return { ...s, matches: [...s.matches, newMatch], players, requestedPairs, queue: dropStarted(s.queue, four), suggestSeed };
+        return {
+          ...s,
+          matches: [...before.matches, newMatch],
+          players,
+          requestedPairs,
+          queue: dropStarted(s.queue, four),
+          suggestSeed,
+          // the match closed to make room is a finished game, and its scorekeeper sheet goes with it
+          completedCount: s.completedCount + (closed ? 1 : 0),
+          scorekeeperMatchId: closed && s.scorekeeperMatchId === closed.closedId ? null : s.scorekeeperMatchId,
+        };
       });
       showToast(copy.toast.matchStarted(courtId));
     },
-    [state.matches, getPlayer, showToast],
+    [state.players, state.matches, getPlayer, showToast],
   );
 
   const startMatch = useCallback(
@@ -992,6 +1013,7 @@ export function useSessionStore() {
         editT2A: sug ? sug.team2[0].id : "",
         editT2B: sug ? sug.team2[1].id : "",
         editBaseline: sug ? { t1: [sug.team1[0].id, sug.team1[1].id], t2: [sug.team2[0].id, sug.team2[1].id] } : null,
+        editEndsRunning: false,
       }));
     },
     [suggestions],
@@ -1010,10 +1032,16 @@ export function useSessionStore() {
         editT2A: item.team2[0],
         editT2B: item.team2[1],
         editBaseline: { t1: [...item.team1], t2: [...item.team2] },
+        editEndsRunning: false,
       }));
     },
     [state.queue],
   );
+  // Next match: the same sheet on a court that is still playing. Names are called and paired
+  // by hand, so the slots start empty; starting it keeps the running match as "score later".
+  const openNextMatch = useCallback((courtId: string) => {
+    setState((s) => ({ ...s, editCourtId: courtId, editQueueIndex: null, editEndsRunning: true, editT1A: "", editT1B: "", editT2A: "", editT2B: "", editBaseline: null }));
+  }, []);
   // Refills all 4 pickers with a fresh balanced suggestion — the same logic
   // behind "Shuffle", but reachable from inside the manual-assign modal so
   // organizers who opened it empty (or changed their mind) don't have to
@@ -1101,7 +1129,7 @@ export function useSessionStore() {
       suggestSeed: { ...s.suggestSeed, [courtId]: (s.suggestSeed[courtId] || 0) + 1 },
     }));
   }, [state.editCourtId, state.editQueueIndex, state.suggestSeed, state.queue, state.matches, state.courts, state.requestedPairs, state.hardGames, livePlayers, suggestions, plan, planSeeds, showToast]);
-  const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null, editBaseline: null })), []);
+  const closeEdit = useCallback(() => setState((s) => ({ ...s, editCourtId: null, editQueueIndex: null, editBaseline: null, editEndsRunning: false })), []);
   // Tap a name to put it in the first empty slot (or take it back out); tap a slot to empty it.
   const onPickPlayer = useCallback(
     (id: string) =>
@@ -1146,15 +1174,15 @@ export function useSessionStore() {
         showToast(copy.toast.notAllFree);
         return;
       }
-      setState((s) => ({ ...s, queue: next, editQueueIndex: null, editBaseline: null }));
+      setState((s) => ({ ...s, queue: next, editQueueIndex: null, editBaseline: null, editEndsRunning: false }));
       return;
     }
     if (!editCourtId || ids.some((x) => !x) || new Set(ids).size < 4) {
       showToast(copy.toast.pickFour);
       return;
     }
-    startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B]);
-    setState((s) => ({ ...s, editCourtId: null, editBaseline: null }));
+    startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B], state.editEndsRunning);
+    setState((s) => ({ ...s, editCourtId: null, editBaseline: null, editEndsRunning: false }));
   }, [state, livePlayers, showToast, startMatchWithPlayers]);
 
   // ---- roster / player state --------------------------------------------
@@ -1951,6 +1979,7 @@ export function useSessionStore() {
             onQuickFinish: () => quickFinish(activeMatch.id),
           },
           suggestion: null,
+          onNextMatch: state.sessionEnded ? undefined : () => openNextMatch(court.id),
         };
       }
       if (court.paused) {
@@ -2023,6 +2052,8 @@ export function useSessionStore() {
     shuffleQueue,
     nextButOneCourtId,
     openEdit,
+    openNextMatch,
+    state.sessionEnded,
     togglePauseCourt,
     quickWin,
     quickFinish,
@@ -2268,20 +2299,31 @@ export function useSessionStore() {
       w.kind === "waited" ? copy.editMatch.warnWaited(w.people, w.more) : w.kind === "inARow" ? copy.editMatch.warnInARow(w.names) : copy.editMatch.warnUneven(w.chosen, w.even),
     );
   }, [state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, state.editBaseline, livePlayers, state.matches]);
-  const editablePlayers = useMemo(() => {
+  // The match still running on the court the Next match sheet is open for.
+  const editRunning = useMemo(
+    () => (state.editEndsRunning && state.editCourtId ? (state.matches.find((m) => m.status === "in_progress" && m.courtId === state.editCourtId) ?? null) : null),
+    [state.editEndsRunning, state.editCourtId, state.matches],
+  );
+  const editablePlayers = useMemo<EditablePlayerOption[]>(() => {
     const picking = state.editCourtId || state.editQueueIndex !== null;
     const inMatch = picking ? [state.editT1A, state.editT1B, state.editT2A, state.editT2B].map((id) => getPlayer(id)).filter((p): p is Player => Boolean(p)) : [];
     // a planned match can use anyone in the rotation, including players on court now
     const pool = state.editQueueIndex !== null ? state.players.filter((p) => p.status === "ready") : readyPlayers;
+    // Next match: the four on this court are about to be free, so they can be picked too (after everyone else)
+    const finishing = editRunning ? finishingPlayers(livePlayers, editRunning) : [];
+    const finishingIds = new Set(finishing.map((p) => p.id));
     const seen = new Set<string>();
-    const everyone = [...pool, ...inMatch].filter((p) => {
+    const everyone = [...pool, ...inMatch, ...finishing].filter((p) => {
       if (seen.has(p.id)) return false;
       seen.add(p.id);
       return true;
     });
     // the order the queue is in, so the names read as they were called
-    return playerPriority(everyone).map((p) => ({ id: p.id, name: p.name }));
-  }, [readyPlayers, state.players, state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, getPlayer]);
+    return [
+      ...playerPriority(everyone.filter((p) => !finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name })),
+      ...playerPriority(everyone.filter((p) => finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, finishing: true })),
+    ];
+  }, [readyPlayers, state.players, state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, getPlayer, editRunning, livePlayers]);
 
   const sk = state.scorekeeperMatchId ? state.matches.find((m) => m.id === state.scorekeeperMatchId) : null;
   const skT1Names = sk ? teamNames(sk.t1, state.players) : ["", ""];
@@ -2524,7 +2566,9 @@ export function useSessionStore() {
       title:
         state.editQueueIndex !== null
           ? copy.editMatch.titleQueue(state.editQueueIndex === 0)
-          : copy.editMatch.titleCourt(state.editCourtId || ""),
+          : state.editEndsRunning
+            ? copy.editMatch.titleNext(state.editCourtId || "")
+            : copy.editMatch.titleCourt(state.editCourtId || ""),
       confirmLabel: state.editQueueIndex !== null ? copy.editMatch.saveMatch : copy.editMatch.startThis,
       courtLabel: state.editCourtId || "",
       editablePlayers,
@@ -2538,6 +2582,13 @@ export function useSessionStore() {
       onAutoFill: autoFillEdit,
       close: closeEdit,
       warnings: editWarnings,
+      endsRunningNote: state.editEndsRunning
+        ? (editRunning?.resultMode ?? "score") === "none"
+          ? copy.editMatch.endsRunningNoScore(state.editCourtId || "")
+          : copy.editMatch.endsRunning(state.editCourtId || "")
+        : null,
+      finishingLabel: state.editEndsRunning ? copy.editMatch.finishingOn(state.editCourtId || "") : null,
+      showAutoFill: !state.editEndsRunning,
     },
 
     confirm: {

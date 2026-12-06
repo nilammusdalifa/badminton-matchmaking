@@ -37,3 +37,43 @@ describe("CourtCard on an open court", () => {
     expect(renderText(<CourtCard court={court()} />)).toContain("Start match");
   });
 });
+
+function running(state: "playing" | "scoreNeeded", over: Partial<CourtViewModel> = {}): CourtViewModel {
+  return {
+    id: "1",
+    name: "Court 1",
+    state,
+    match: {
+      matchNumber: 3,
+      elapsed: "08:10",
+      t1p1: "Ana",
+      t1p2: "Budi",
+      t2p1: "Citra",
+      t2p2: "Dewi",
+      s1: 12,
+      s2: 9,
+      resultMode: "score",
+      onEnterScore() {},
+      onWinT1() {},
+      onWinT2() {},
+      onQuickFinish() {},
+    },
+    suggestion: null,
+    onTogglePause() {},
+    onEdit() {},
+    onNextMatch() {},
+    ...over,
+  } as CourtViewModel;
+}
+
+describe("CourtCard on a running court", () => {
+  it("shows Next match to the organizer, never to a watcher", () => {
+    expect(renderText(<CourtCard court={running("playing")} />)).toContain("Next match");
+    expect(renderText(<CourtCard court={running("playing")} readOnly />)).not.toContain("Next match");
+  });
+
+  it("shows no Next match without the action, and shows it once the points have reached the target", () => {
+    expect(renderText(<CourtCard court={running("playing", { onNextMatch: undefined })} />)).not.toContain("Next match");
+    expect(renderText(<CourtCard court={running("scoreNeeded")} />)).toContain("Next match");
+  });
+});

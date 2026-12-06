@@ -169,3 +169,17 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Next match: what starting does, and the four who are finishing on this court. */
+.endsNote {
+  font-size: 14px;
+  color: var(--color-accent-2-300);
+  margin-top: -6px;
+}
+.finishingLabel {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sm-text-3);
+  margin-top: 4px;
+}

@@ -20,10 +20,23 @@ export function EditMatchModal({
   onAutoFill,
   close,
   warnings,
+  endsRunningNote,
+  finishingLabel,
+  showAutoFill,
 }: EditMatchProps) {
   if (!open) return null;
   const placed = [t1A, t1B, t2A, t2B];
   const nameOf = (id: string) => editablePlayers.find((p) => p.id === id)?.name ?? "";
+  const nameButton = (p: { id: string; name: string }) => (
+    <button
+      type="button"
+      key={p.id}
+      className={`${styles.name} ${placed.includes(p.id) ? styles.nameOn : ""}`}
+      aria-pressed={placed.includes(p.id)}
+      onClick={() => onPickPlayer(p.id)}>
+      {p.name}
+    </button>
+  );
   const slot = (key: EditSlot, id: string, team: string, n: number) => (
     <button
       type="button"
@@ -45,10 +58,13 @@ export function EditMatchModal({
         </div>
         <div className={styles.hintRow}>
           <div className={styles.hint}>{copy.editMatch.hint}</div>
-          <button className={styles.autoFillBtn} onClick={onAutoFill}>
-            {copy.editMatch.autoFill}
-          </button>
+          {showAutoFill && (
+            <button className={styles.autoFillBtn} onClick={onAutoFill}>
+              {copy.editMatch.autoFill}
+            </button>
+          )}
         </div>
+        {endsRunningNote && <div className={styles.endsNote}>{endsRunningNote}</div>}
         <div className={styles.grid}>
           <div className={styles.teamCol}>
             <span className={`${styles.teamLabel} ${styles.a}`}>{copy.court.teamA}</span>
@@ -62,16 +78,9 @@ export function EditMatchModal({
           </div>
         </div>
         <div className={styles.names}>
-          {editablePlayers.map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              className={`${styles.name} ${placed.includes(p.id) ? styles.nameOn : ""}`}
-              aria-pressed={placed.includes(p.id)}
-              onClick={() => onPickPlayer(p.id)}>
-              {p.name}
-            </button>
-          ))}
+          {editablePlayers.filter((p) => !p.finishing).map(nameButton)}
+          {finishingLabel && editablePlayers.some((p) => p.finishing) && <div className={styles.finishingLabel}>{finishingLabel}</div>}
+          {editablePlayers.filter((p) => p.finishing).map(nameButton)}
         </div>
         {warnings.length > 0 && (
           <div className={styles.warn} role="status">
