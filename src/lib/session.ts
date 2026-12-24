@@ -1,5 +1,5 @@
 import type { EditablePlayerOption, GamesPlayedRow, GamesPlayedVM, PlannedChoice } from "../types.viewmodel";
-import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, TierCheck } from "../types";
+import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, PauseReason, Player, PlayerStatus, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, TierCheck } from "../types";
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
@@ -8,11 +8,13 @@ import { dCarriesSinceRelief, hardDue, hardEveryOf, hardGamePick, hardShareBlock
 const PHOTO_REMINDER_LEAD_MINUTES = 30;
 
 /** Times written in a free-text schedule, as minutes after midnight: "19:00",
- * "7:30 PM", "7pm". A bare number ("Wed 12 Nov") isn't a time — it needs a
- * colon or am/pm. Out-of-range values are dropped. */
+ * "19.00" (the usual Indonesian way), "7:30 PM", "7pm". A bare number
+ * ("Wed 12 Nov") isn't a time — it needs a colon, a dot or am/pm. A dot only
+ * counts when no further ".digits" follow, so a date like "1.12.2026" stays a
+ * date. Out-of-range values are dropped. */
 function scheduleTimes(schedule: string): number[] {
   const times: number[] = [];
-  for (const m of schedule.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m\b\.?)?/gi)) {
+  for (const m of schedule.matchAll(/(\d{1,2})(?:(?::|\.(?=\d{2}(?![.\d])))(\d{2}))?\s*(?:([ap])\.?m\b\.?)?/gi)) {
     const [, h, min, ampm] = m;
     if (min === undefined && !ampm) continue;
     let hour = parseInt(h, 10);
@@ -86,6 +88,35 @@ export function scheduleEnded(schedule: string, anchorMs: number | null, nowMs: 
 export function matchStartedAt(match: Pick<Match, "id">): number | null {
   const m = match.id.match(/^m(\d{12,})$/);
   return m ? Number(m[1]) : null;
+}
+
+/** True when a new match can go on this court with these four: the court has
+ * no match in progress and none of the four is on any court. Checked against
+ * the newest state, so two taps handled before a re-render can't both start one. */
+export function canStartOnCourt(matches: Match[], courtId: string, four: string[]): boolean {
+  const live = matches.filter((m) => m.status === "in_progress");
+  return !live.some((m) => m.courtId === courtId) && !live.some((m) => [...m.t1, ...m.t2].some((id) => four.includes(id)));
+}
+
+/** How soon after a match starts a one-tap result ("Team A won", "Match
+ * finished") is accepted. The result buttons appear where Start match was, so
+ * a double-tap on Start would otherwise also record a result. */
+export const QUICK_FINISH_GUARD_MS = 600;
+
+/** True when a one-tap result may be recorded: the match is still in progress
+ * and has been running at least `QUICK_FINISH_GUARD_MS` (a match whose id
+ * carries no start time is always allowed). */
+export function canQuickFinish(match: Match | undefined, nowMs: number): boolean {
+  if (!match || match.status !== "in_progress") return false;
+  const startedAt = matchStartedAt(match);
+  return startedAt === null || nowMs - startedAt >= QUICK_FINISH_GUARD_MS;
+}
+
+/** True when a one-tap result was held back only because the match started a
+ * moment ago (not because it is already finished): worth telling the umpire,
+ * since a deliberate quick back-fill tap is otherwise lost without a word. */
+export function quickFinishTooSoon(match: Match | undefined, nowMs: number): boolean {
+  return !!match && match.status === "in_progress" && !canQuickFinish(match, nowMs);
 }
 
 /** The latest moment known to belong to the session: a match start, or a
@@ -373,8 +404,18 @@ export function cancelMatchPlayers(players: Player[], match: Pick<Match, "t1" | 
   return reverseCounterSnapshot(applyAfterMatch(players, match, now), match.counterSnapshot);
 }
 
-export function formatElapsed(match: Match, tick: number): string {
-  const secs = Math.max(0, match.elapsedAtTick0 + tick);
+/** Seconds a match has been running. Counted from its start time (in its id),
+ * so a reload or another device reads the same; `elapsedAtTick0` is relative
+ * to the tick of the page that started it, which restarts at 0 on every load,
+ * so it is only the fallback for an id that carries no start time. */
+export function matchElapsedSeconds(match: Match, nowMs: number, tick: number): number {
+  const startedAt = matchStartedAt(match);
+  const secs = startedAt !== null ? Math.floor((nowMs - startedAt) / 1000) : match.elapsedAtTick0 + tick;
+  return Math.max(0, secs);
+}
+
+export function formatElapsed(match: Match, nowMs: number, tick: number): string {
+  const secs = matchElapsedSeconds(match, nowMs, tick);
   const m = Math.floor(secs / 60);
   const s = secs % 60;
   return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
@@ -431,6 +472,39 @@ export function joinRotation(players: Player[], matches: Match[], ids: readonly 
     const ready = { ...markReady(p, now), skipped: 0 };
     if (target === null || p.isHost || total(p) >= target) return ready;
     return { ...ready, creditGames: (p.creditGames ?? 0) + target - total(p) };
+  });
+}
+
+/** Rest from the waiting list: paused, remembering their place in line (see
+ * `Player.restUndo`). */
+export function restPlayer(players: Player[], id: string, reason: PauseReason, now: number): Player[] {
+  return players.map((p) => {
+    if (p.id !== id) return p;
+    const undo = { since: now, skipped: p.skipped, ...(p.idleSince !== undefined ? { idleSince: p.idleSince } : {}) };
+    return { ...p, status: "paused" as const, pauseReason: reason, ...(p.status === "ready" ? { restUndo: undo } : {}) };
+  });
+}
+
+/** Back to queue. Undoing a Rest before any match has started since puts them
+ * back exactly where they were; otherwise they sat a match out by choice and
+ * join the rotation afresh (`joinRotation`). */
+export function backFromRest(players: Player[], matches: Match[], id: string, now: number): Player[] {
+  const p = players.find((x) => x.id === id);
+  const undo = p?.restUndo;
+  const missedOne = !undo || matches.some((m) => (matchStartedAt(m) ?? 0) >= undo.since);
+  const next = missedOne
+    ? joinRotation(players, matches, [id], now).map((x) => (x.id === id ? { ...x, pauseReason: null, consecutiveGames: 0 } : x))
+    : players.map((x) => {
+        if (x.id !== id || !undo) return x;
+        const back: Player = { ...x, status: "ready", pauseReason: null, skipped: undo.skipped };
+        if (undo.idleSince !== undefined) back.idleSince = undo.idleSince;
+        return back;
+      });
+  return next.map((x) => {
+    if (x.id !== id || !x.restUndo) return x;
+    const out = { ...x };
+    delete out.restUndo;
+    return out;
   });
 }
 

@@ -1,8 +1,10 @@
-import { type Database, get, off, onValue, ref, serverTimestamp, set } from "firebase/database";
+import { type Database, get, off, onValue, ref, remove, runTransaction, serverTimestamp, set, update } from "firebase/database";
 import { auth, database, firebaseConfigured } from "./firebase";
 import type { PersistedState } from "./persistence";
-import { isLocked, MAX_PIN_TRIES, nextAttempt } from "./pin";
+import { isLocked, isSessionLocked, MAX_PIN_TRIES, MAX_SESSION_TRIES, nextAttempt, nextSessionTries } from "./pin";
 import type { PushResult } from "./umpireAccess";
+import { mergeSessions, sameSync } from "./syncMerge";
+import type { Match } from "../types";
 
 /** What actually lives at `sessions/{id}/data` — the shared game data plus a
  * `rev` counter used purely to detect stale writes (see useSessionStore's
@@ -53,6 +55,49 @@ export function pushSessionToFirebase(sessionId: string, data: PersistedState, r
   } catch (err) {
     fail(err);
   }
+}
+
+export type MergedPushResult = { ok: true; committed: FirebasePayload; dropped: Match[] } | { ok: false; code: string };
+
+/**
+ * Saves this device's copy of the session as one atomic step (a Firebase
+ * transaction). If the server still holds the copy this device last synced
+ * (`baseRev`), its copy is written as the next rev. If another device saved
+ * meanwhile, this device's changes are merged onto the server's newer copy
+ * (see `mergeSessions`) rather than replacing it, so neither side's edits are
+ * lost. Resolves with what the server now holds, which may include the other
+ * device's changes; never rejects.
+ */
+export async function pushSessionMerged(sessionId: string, base: PersistedState | null, baseRev: number, mine: PersistedState): Promise<MergedPushResult> {
+  if (!firebaseConfigured || !database || !auth?.currentUser) return { ok: false, code: "UNAVAILABLE" };
+  let dropped: Match[] = [];
+  try {
+    const result = await runTransaction(
+      ref(database, `sessions/${sessionId}/data`),
+      (current: FirebasePayload | null) => {
+        dropped = [];
+        if (!current) return clean({ ...mine, rev: baseRev + 1 });
+        const { rev, ...theirs } = current;
+        if (sameSync(theirs, mine)) return undefined; // already there: nothing to write
+        if (rev === baseRev) return clean({ ...mine, rev: rev + 1 });
+        const merge = mergeSessions(base, mine, theirs);
+        dropped = merge.dropped;
+        return clean({ ...merge.merged, rev: rev + 1 });
+      },
+      // Only ever show what the server accepted: a tentative local copy would
+      // reach this device's own listener and look like another device's save.
+      { applyLocally: false },
+    );
+    return { ok: true, committed: result.snapshot.val() as FirebasePayload, dropped };
+  } catch (err) {
+    console.error("Failed to sync session to Firebase:", err);
+    return { ok: false, code: pushErrorCode(err) };
+  }
+}
+
+/** Firebase rejects `undefined` values outright; a JSON round-trip drops them. */
+function clean<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
 }
 
 /**
@@ -156,6 +201,62 @@ function serverTimeOffset(db: Database): Promise<number> {
   });
 }
 
+/** How long the PIN check waits for a database connection before saying
+ * live sync isn't available, without counting a try. */
+export const CLAIM_CONNECT_WAIT_MS = 3000;
+/** How long one read or write of the PIN check may take. Offline, Firebase
+ * queues writes and leaves reads waiting instead of failing, so without a
+ * limit the umpire would sit on "Checking…" until the connection returns. */
+export const CLAIM_STEP_TIMEOUT_MS = 8000;
+
+class ClaimTimeout extends Error {}
+
+/** `promise`, or a `ClaimTimeout` rejection once `ms` have passed. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ClaimTimeout()), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** True once `.info/connected` reports a live connection, false if it doesn't
+ * within `ms`. A page that just loaded briefly reports false before it connects. */
+function waitForConnection(db: Database, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    let unsubscribe: (() => void) | undefined;
+    let settled = false;
+    const finish = (connected: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubscribe?.();
+      resolve(connected);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    try {
+      unsubscribe = onValue(
+        ref(db, ".info/connected"),
+        (snap) => {
+          if (snap.val() === true) finish(true);
+        },
+        () => finish(false),
+      );
+      if (settled) unsubscribe();
+    } catch {
+      finish(false);
+    }
+  });
+}
+
 /**
  * Attempts to claim Umpire (edit) access for this device by submitting a
  * PIN. Every guess is first counted at `attempts/{uid}`; the claim at
@@ -169,11 +270,14 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   if (!firebaseConfigured || !database) return "unavailable";
   const uid = auth?.currentUser?.uid;
   if (!uid) return "unavailable";
+  // Offline, a try written now would be queued and counted later, after this
+  // check had already told the umpire to try again: don't write one at all.
+  if (!(await waitForConnection(database, CLAIM_CONNECT_WAIT_MS))) return "unavailable";
   const attemptRef = ref(database, `sessions/${sessionId}/attempts/${uid}`);
 
   let prev: { count: number; at: number } | null;
   try {
-    prev = readAttempt((await get(attemptRef)).val());
+    prev = readAttempt((await withTimeout(get(attemptRef), CLAIM_STEP_TIMEOUT_MS)).val());
   } catch {
     return "unavailable";
   }
@@ -182,28 +286,86 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   const nowMs = Date.now() + (await serverTimeOffset(database));
   if (isLocked(prev, nowMs)) return "locked";
 
-  // If the estimate of the server's clock is still off near the end of the
-  // lock period, the first write is rejected; the other count is then the
-  // one the server expects. If that one is over the limit, the device is
-  // still locked: say so without writing it.
+  // The session's own count (every device together). Rules from before it
+  // existed refuse to read it: then a try is counted the old way, on this
+  // device only, so umpires can still get in until the new rules are deployed.
+  const triesRef = ref(database, `sessions/${sessionId}/tries`);
+  const readTries = async () => readAttempt((await withTimeout(get(triesRef), CLAIM_STEP_TIMEOUT_MS)).val());
+  let legacy = false;
+  let tries: { count: number; at: number } | null = null;
+  try {
+    tries = await readTries();
+  } catch (e) {
+    if (e instanceof ClaimTimeout) return "unavailable";
+    legacy = true;
+  }
+  if (!legacy && isSessionLocked(tries, nowMs)) return "locked";
+
+  // If the estimate of the server's clock is still off near the end of a lock
+  // period, the first write is rejected; the other counts are then the ones
+  // the server expects. Counts over a limit are never written: if only those
+  // are left, the device or the session is still locked.
   const first = nextAttempt(prev, nowMs);
   const other = first === 1 ? (prev ? prev.count + 1 : 1) : 1;
-  try {
-    await set(attemptRef, { count: first, at: serverTimestamp(), guess: enteredPin });
-  } catch {
-    if (other === first) return "unavailable";
-    if (other > MAX_PIN_TRIES) return "locked";
+  const ownCounts = [...new Set([first, other])].filter((c) => c <= MAX_PIN_TRIES);
+  let overLimit = other > MAX_PIN_TRIES;
+  const attemptValue = (count: number) => ({ count, at: serverTimestamp(), guess: enteredPin });
+  // This device's try and the session's count in one write: the rules refuse a
+  // try that doesn't move the session's count on.
+  const sessionRef = ref(database, `sessions/${sessionId}`);
+  const write = (count: number, sessionCount: number) =>
+    legacy
+      ? set(attemptRef, attemptValue(count))
+      : update(sessionRef, { [`attempts/${uid}`]: attemptValue(count), tries: { count: sessionCount, at: serverTimestamp() } });
+
+  const sent = new Set<string>();
+  let counted = false;
+  // Two rounds: a write refused because another device tried on the session at
+  // the same moment goes again with the count read afresh.
+  for (let round = 0; round < 2 && !counted; round++) {
+    const sessionCounts = legacy ? [0] : nextSessionTries(tries, nowMs).filter((c) => c <= MAX_SESSION_TRIES);
+    if (!legacy && sessionCounts.length < nextSessionTries(tries, nowMs).length) overLimit = true;
+    for (const own of ownCounts) {
+      for (const sessionCount of sessionCounts) {
+        const key = own + "/" + sessionCount;
+        if (counted || sent.has(key)) continue;
+        sent.add(key);
+        try {
+          await withTimeout(write(own, sessionCount), CLAIM_STEP_TIMEOUT_MS);
+          counted = true;
+        } catch (e) {
+          if (e instanceof ClaimTimeout) return "unavailable";
+        }
+      }
+    }
+    if (counted || legacy) break;
+    let fresh: typeof tries;
     try {
-      await set(attemptRef, { count: other, at: serverTimestamp(), guess: enteredPin });
+      fresh = await readTries();
     } catch {
       return "unavailable";
     }
+    if (fresh?.count === tries?.count && fresh?.at === tries?.at) break;
+    tries = fresh;
+    if (isSessionLocked(tries, nowMs)) return "locked";
   }
+  if (!counted) return overLimit ? "locked" : "unavailable";
 
   try {
-    await set(ref(database, `sessions/${sessionId}/editorClaims/${uid}`), enteredPin);
-    return "ok";
-  } catch {
-    return "wrong-pin";
+    await withTimeout(set(ref(database, `sessions/${sessionId}/editorClaims/${uid}`), enteredPin), CLAIM_STEP_TIMEOUT_MS);
+  } catch (e) {
+    // Lost the connection mid-check: not the user's fault, so not a wrong PIN.
+    return e instanceof ClaimTimeout ? "unavailable" : "wrong-pin";
   }
+  // The right PIN: clear this device's tries, which the rules allow only while
+  // it holds a claim for the current PIN. Otherwise an umpire who got in on a
+  // late try would be locked out for 10 minutes if the PIN then changed. Best
+  // effort: the umpire is in either way.
+  try {
+    await withTimeout(remove(attemptRef), CLAIM_STEP_TIMEOUT_MS);
+  } catch {
+    // older rules, or offline: the tries simply expire after the lock period
+  }
+  return "ok";
 }
+

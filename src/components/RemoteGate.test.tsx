@@ -55,8 +55,8 @@ describe("RemoteGate PIN step", () => {
     expect(text).toContain("Too many tries. Wait 10 minutes, then try again.");
   });
   it("asks for the new PIN when the old one stopped working", () => {
-    expect(copy.gate.pinChanged).toBe("The PIN changed. Enter the new one.");
+    expect(copy.gate.pinChanged).toBe("The PIN changed, so your last change wasn't saved. Enter the new PIN.");
     const text = renderText(<RemoteGate {...props({ roleStep: "pin", pinError: copy.gate.pinChanged })} />);
-    expect(text).toContain("The PIN changed. Enter the new one.");
+    expect(text).toContain("The PIN changed, so your last change wasn't saved. Enter the new PIN.");
   });
 });

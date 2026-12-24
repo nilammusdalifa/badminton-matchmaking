@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:emulator": "vite --mode emulator --host 127.0.0.1 --port 5174 --strictPort",
+    "emulators": "npx --yes firebase-tools@13.29.1 emulators:start --only auth,database --project demo-smashmatch"
   },
   "dependencies": {
     "firebase": "^12.19.0",

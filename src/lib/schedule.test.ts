@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatAgo, formatDuration, formatSchedule, zonedToEpoch } from "./locale";
-import { buildStandings, lastActivityMs, makeBlankPlayer, matchStartedAt, rankMinGames, scheduleEnded, tieBreakReason } from "./session";
+import { buildStandings, lastActivityMs, makeBlankPlayer, matchStartedAt, photoReminderMinutes, rankMinGames, scheduleEnded, scheduleEndTime, tieBreakReason } from "./session";
 import type { Match, Player } from "../types";
 
 const jkt = (iso: string) => Date.parse(iso + "+07:00");
@@ -38,6 +38,26 @@ describe("scheduleEnded", () => {
   it("can't tell without a time range or an anchor", () => {
     expect(scheduleEnded("Wed 12 Nov", anchor, jkt("2026-11-30T00:00:00"))).toBe(false);
     expect(scheduleEnded(SCHEDULE, null, jkt("2026-11-30T00:00:00"))).toBe(false);
+  });
+});
+
+describe("schedules written with dots (19.00–22.00)", () => {
+  const anchor = jkt("2026-12-23T21:00:00"); // the real Go Badmin night: "Wed 19:00–22.00"
+
+  it("ends the night at a dotted end time", () => {
+    expect(scheduleEnded("Wed 19:00–22.00", anchor, jkt("2026-12-23T21:59:00"))).toBe(false);
+    expect(scheduleEnded("Wed 19:00–22.00", anchor, jkt("2026-12-25T01:00:00"))).toBe(true);
+    expect(scheduleEnded("Rabu, 19.00-22.00", anchor, jkt("2026-12-23T22:01:00"))).toBe(true);
+  });
+  it("gives courts the dotted end as their closing time", () => {
+    expect(scheduleEndTime("Rabu, 19.00-22.00")).toBe("22:00");
+  });
+  it("reminds about the group photo before a dotted end", () => {
+    expect(photoReminderMinutes("Rabu 19.00–22.00", new Date(2026, 11, 23, 21, 40))).toBe(20);
+  });
+  it("doesn't read a date like 1.12.2026 as a time", () => {
+    expect(scheduleEndTime("Sabtu 1.12.2026 19:00–22:00")).toBe("22:00");
+    expect(scheduleEndTime("Sabtu 1.12.2026")).toBeNull();
   });
 });
 

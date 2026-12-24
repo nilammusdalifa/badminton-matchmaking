@@ -18,7 +18,7 @@
         "attempts": {
           "$uid": {
             ".read": "auth.uid === $uid",
-            ".write": "auth.uid === $uid && newData.hasChildren(['count', 'at', 'guess']) && newData.child('at').val() === now && newData.child('count').val() === ((!data.exists() || data.child('at').val() <= now - 600000) ? 1 : data.child('count').val() + 1)",
+            ".write": "auth.uid === $uid && ((newData.hasChildren(['count', 'at', 'guess']) && newData.parent().parent().child('tries').child('at').val() === now && newData.child('at').val() === now && newData.child('count').val() === ((!data.exists() || data.child('at').val() <= now - 600000) ? 1 : data.child('count').val() + 1)) || (!newData.exists() && root.child('sessions').child($sessionId).child('pin').exists() && root.child('sessions').child($sessionId).child('editorClaims').child($uid).val() === root.child('sessions').child($sessionId).child('pin').val()))",
             "count": {
               ".validate": "newData.isNumber()"
             },
@@ -31,6 +31,20 @@
             "$other": {
               ".validate": false
             }
+          }
+        },
+        "tries": {
+          ".read": "auth != null",
+          ".write": "auth != null && newData.exists() && newData.parent().child('attempts').child(auth.uid).child('at').val() === now",
+          ".validate": "newData.hasChildren(['count', 'at']) && newData.child('at').val() === now && newData.child('count').val() <= 20 && (newData.child('count').val() === (data.exists() ? data.child('count').val() + 1 : 1) || (data.exists() && data.child('at').val() <= now - 600000 && newData.child('count').val() === 1))",
+          "count": {
+            ".validate": "newData.isNumber()"
+          },
+          "at": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
           }
         },
         "editorClaims": {

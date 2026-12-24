@@ -1,7 +1,7 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
-import { getAuth, signInAnonymously, onAuthStateChanged, type Auth } from "firebase/auth";
-import { getDatabase, type Database } from "firebase/database";
+import { connectAuthEmulator, getAuth, signInAnonymously, onAuthStateChanged, type Auth } from "firebase/auth";
+import { connectDatabaseEmulator, getDatabase, type Database } from "firebase/database";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -43,6 +43,15 @@ function createApp(): FirebaseApp | null {
 export const app: FirebaseApp | null = createApp();
 export const auth: Auth | null = app ? getAuth(app) : null;
 export const database: Database | null = app ? getDatabase(app) : null;
+
+/** Local testing only (`npm run dev:emulator`, see `.env.emulator`): point Auth
+ * and the Database at the Firebase emulators on this machine, so live sharing,
+ * PINs and the lockout can be exercised without touching real data. Never in a
+ * production build: `import.meta.env.DEV` is false there. */
+if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATOR && auth && database) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectDatabaseEmulator(database, "127.0.0.1", 9000);
+}
 
 let anonymousAuthPromise: Promise<string> | null = null;
 

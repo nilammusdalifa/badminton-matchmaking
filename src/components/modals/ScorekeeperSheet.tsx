@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CloseIcon } from "../icons";
 import { copy } from "../../lib/copy";
+import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./ScorekeeperSheet.module.css";
 
@@ -44,6 +45,8 @@ export function ScorekeeperSheet({
     setAskEndedEarly(false);
   }, [courtLabel, t1, t2]);
 
+  const { ref, titleId } = useDialog(open, close);
+
   if (!open) return null;
 
   const handleSave = () => {
@@ -56,10 +59,12 @@ export function ScorekeeperSheet({
 
   return (
     <div className={styles.backdrop}>
-      <div className={styles.sheet}>
+      <div className={styles.sheet} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className={styles.head}>
           <div>
-            <div className={styles.headTitle}>{courtLabel}</div>
+            <div className={styles.headTitle} id={titleId}>
+              {courtLabel}
+            </div>
             <div className={styles.headHint}>
               {isEditingCompleted ? copy.scorekeeper.fixHint : copy.scorekeeper.tapHint}
             </div>

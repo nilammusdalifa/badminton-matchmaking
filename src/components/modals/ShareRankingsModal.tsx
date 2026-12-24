@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialog } from "../../hooks/useDialog";
 import { copy } from "../../lib/copy";
 import { shortName } from "../../lib/session";
 import { CROWN_IMAGE } from "../../lib/crownImage";
@@ -43,6 +44,8 @@ function Shape({ points, fill, opacity = 1 }: { points: string; fill: string; op
 export function ShareRankingsModal({ open, top, early, sessionName, playersCount, matchesCompleted, close, download, cardRef, fallbackImageUrl, onOpenImage, onCloseImage, photo, onPickPhoto, onClearPhoto }: ShareRankingsProps) {
   const scale = usePreviewScale();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Escape steps back the way the visible button does: from the picture to the card, then closed.
+  const { ref } = useDialog(open, fallbackImageUrl ? onCloseImage : close);
   if (!open) return null;
 
   const title = cardTitle(sessionName);
@@ -57,7 +60,7 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
   if (fallbackImageUrl) {
     return (
       <div className={styles.backdrop}>
-        <div className={styles.wrap}>
+        <div className={styles.wrap} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
           <img className={styles.fallbackImg} src={fallbackImageUrl} alt={copy.share.topAlt(top.length)} />
           <div className={styles.fallbackHint}>{copy.share.saveHint}</div>
           <div className={styles.actions}>
@@ -72,7 +75,7 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
 
   return (
     <div className={styles.backdrop}>
-      <div className={styles.wrap}>
+      <div className={styles.wrap} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
         {/* The card is laid out at its real 1179 x 1440 and scaled down by a
            transform just for this preview. renderRankingsImage undoes the
            transform on the copy it draws from (data-share-frame/-card), so the

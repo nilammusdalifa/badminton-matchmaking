@@ -1,6 +1,7 @@
 import { PlayerAddForm } from "../PlayerAddForm";
 import { copy } from "../../lib/copy";
 import { formatSchedule } from "../../lib/locale";
+import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./SetupWizardModal.module.css";
 
@@ -41,12 +42,15 @@ export function SetupWizardModal({
   resultMode,
   onSetResultMode,
 }: SetupProps) {
+  const { ref, titleId } = useDialog(open, close);
   if (!open) return null;
   return (
     <div className={styles.backdrop}>
-      <div className={styles.dialog}>
+      <div className={styles.dialog} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className={styles.head}>
-          <div className={styles.headTitle}>{copy.setup.title(stepLabel)}</div>
+          <div className={styles.headTitle} id={titleId}>
+            {copy.setup.title(stepLabel)}
+          </div>
           <button className={styles.closeBtn} onClick={close} aria-label={copy.setup.close}>
             ×
           </button>

@@ -1,4 +1,5 @@
 import { copy } from "../../lib/copy";
+import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import type { EditSlot } from "../../types.viewmodel";
 import styles from "./EditMatchModal.module.css";
@@ -25,6 +26,7 @@ export function EditMatchModal({
   showAutoFill,
   plannedChoices,
 }: EditMatchProps) {
+  const { ref, titleId } = useDialog(open, close);
   if (!open) return null;
   const placed = [t1A, t1B, t2A, t2B];
   const nameOf = (id: string) => editablePlayers.find((p) => p.id === id)?.name ?? "";
@@ -50,9 +52,11 @@ export function EditMatchModal({
   );
   return (
     <div className={styles.backdrop}>
-      <div className={styles.dialog}>
+      <div className={styles.dialog} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className={styles.head}>
-          <div className={styles.headTitle}>{title}</div>
+          <div className={styles.headTitle} id={titleId}>
+            {title}
+          </div>
           <button className={styles.closeBtn} onClick={close} aria-label={copy.editMatch.close}>
             ×
           </button>

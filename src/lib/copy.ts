@@ -48,7 +48,7 @@ export const copy = {
     notFoundBody: "This link is no longer valid. Ask for a new one.",
     wrongPin: "Wrong PIN. Ask the umpire.",
     locked: "Too many tries. Wait 10 minutes, then try again.",
-    pinChanged: "The PIN changed. Enter the new one.",
+    pinChanged: "The PIN changed, so your last change wasn't saved. Enter the new PIN.",
     syncUnavailable: "Live sync isn't available. Try again shortly.",
   },
 
@@ -587,6 +587,8 @@ export const copy = {
     addedMany: (added: number, skipped: number) => (skipped > 0 ? `${added} added, ${skipped} already on roster` : `${playerCount(added)} added`),
     tierUpdated: "Tier updated",
     tierKept: "Tier kept",
+    /** A guessed tier counts for less in matchmaking, so confirming it can change who the next match pairs up. */
+    tierKeptReplanned: "Tier kept. The next match was picked again for it.",
     countsInRankings: "Counts in the rankings",
     notInRankings: "Not in the rankings",
     playerUpdated: "Player updated",
@@ -608,7 +610,11 @@ export const copy = {
     courtPaused: (court: string) => `${court} paused`,
     courtsClosed: (names: string[]) => names.join(" and ") + (names.length === 1 ? " closed and is paused" : " closed and are paused"),
     sessionReset: "Session reset",
+    matchClash: (court: string) => `${court}: another device started a match there at the same time, so yours was removed.`,
     matchDeleted: "Match deleted",
+    matchCancelled: "Match cancelled",
+    /** A result tap right after Start match, likely the second half of a double-tap. */
+    resultTooSoon: "That match only just started. Tap again to save the result.",
     newSessionStarted: "New session started",
     sharedTitle: "Rankings",
   },

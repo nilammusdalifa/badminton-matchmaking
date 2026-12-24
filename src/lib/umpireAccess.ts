@@ -6,9 +6,12 @@
 export type PushResult = { ok: true } | { ok: false; code: string };
 
 /** Refused pushes in a row before a remembered umpire is sent back to the PIN
- * step. A single refusal can be a transient stale-`rev` race with another
- * device (also PERMISSION_DENIED), so it never drops the umpire on its own. */
-export const UMPIRE_DROP_DENIALS = 2;
+ * step. One is enough: a save is a transaction (see `pushSessionMerged`) that
+ * Firebase retries by itself when another device saved first, so a refusal is
+ * never a race, only the rules turning this device away (the PIN changed).
+ * Waiting for a second one left the umpire looking at an edit nobody else
+ * would ever see. */
+export const UMPIRE_DROP_DENIALS = 1;
 
 /** The run of consecutive PERMISSION_DENIED pushes after this result: reset by
  * a push that landed, one longer after a denial, unchanged by any other

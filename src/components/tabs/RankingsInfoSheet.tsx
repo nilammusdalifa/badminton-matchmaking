@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useDialog } from "../../hooks/useDialog";
 import { copy } from "../../lib/copy";
 import { RANK_MIN_GAMES } from "../../lib/session";
 import type { ResultMode } from "../../types";
@@ -17,17 +18,15 @@ export function RankingsInfoSheet({ resultMode, hideTier, onClose }: RankingsInf
   const closeRef = useRef<HTMLButtonElement>(null);
   const detailsId = useId();
 
-  // Escape closes it, and focus starts inside it.
+  // Escape closes it (only it, when another pop-up is under it); focus starts on Close.
+  const { ref } = useDialog(true, onClose);
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   return (
     <div className={styles.sheetBackdrop} onClick={onClose}>
-      <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={copy.rankings.howItWorks} onClick={(e) => e.stopPropagation()}>
+      <div className={styles.sheet} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.howItWorks} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className={styles.sheetTitle}>{copy.rankings.howItWorks}</div>
         <p className={styles.sheetSummary}>{copy.rankings.sheet.summary}</p>
         <button type="button" className={styles.sheetMore} aria-expanded={more} aria-controls={detailsId} onClick={() => setMore((m) => !m)}>

@@ -11,10 +11,9 @@ describe("umpire push denials", () => {
     expect(nextDenialCount(1, { ok: false, code: "UNKNOWN" })).toBe(1);
     expect(nextDenialCount(0, { ok: false, code: "NETWORK_ERROR" })).toBe(0);
   });
-  it("drops the umpire after 2 denials in a row, never after 1", () => {
-    expect(UMPIRE_DROP_DENIALS).toBe(2);
+  it("drops the umpire on the first denial: saves are transactions, so a denial is never a race", () => {
+    expect(UMPIRE_DROP_DENIALS).toBe(1);
     expect(shouldDropUmpire(0)).toBe(false);
-    expect(shouldDropUmpire(1)).toBe(false);
-    expect(shouldDropUmpire(2)).toBe(true);
+    expect(shouldDropUmpire(1)).toBe(true);
   });
 });

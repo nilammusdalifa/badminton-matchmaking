@@ -88,6 +88,11 @@ export interface Player {
    * start level with the fewest-games player and take turns instead of
    * catching up (see `joinRotation`). Left out when 0; missing means 0. */
   creditGames?: number;
+  /** Set when they tap Rest from the waiting list: their place in line just
+   * before. Back to queue before any match has started since restores it, so a
+   * mistaken tap costs nothing; after one has, they rejoin like anyone back
+   * from a rest (see `backFromRest`). */
+  restUndo?: { since: number; skipped: number; idleSince?: number };
 }
 
 /** A player's rotation-fairness fields, captured just before a match-start

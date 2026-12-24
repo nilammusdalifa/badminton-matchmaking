@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
 import { auth, ensureAnonymousAuth, firebaseConfigured } from "../lib/firebase";
-import { claimUmpireAccess, fetchSessionLabel, type FirebasePayload, pushSessionOwnership, pushSessionToFirebase, subscribeToRemoteSession } from "../lib/firebaseSync";
-import { clearUmpireSession, load, loadIdentity, loadUmpireSession, save, saveIdentity, saveUmpireSession, type PersistedState } from "../lib/persistence";
+import { claimUmpireAccess, fetchSessionLabel, type FirebasePayload, pushSessionMerged, pushSessionOwnership, subscribeToRemoteSession } from "../lib/firebaseSync";
+import { clearUmpireSession, load, loadIdentity, loadSyncMeta, loadUmpireSession, parsePersisted, save, saveIdentity, saveSyncMeta, saveUmpireSession, STORAGE_KEY, type PersistedState } from "../lib/persistence";
+import { mergeSessions, sameSync } from "../lib/syncMerge";
 import { nextDenialCount, type PushResult, shouldDropUmpire } from "../lib/umpireAccess";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
@@ -19,6 +20,12 @@ import {
   courtsDueToPause,
   fewPlayersHint,
   formatElapsed,
+  canQuickFinish,
+  restPlayer,
+  backFromRest,
+  quickFinishTooSoon,
+  canStartOnCourt,
+  matchElapsedSeconds,
   initialsFor,
   isCourtClosingSoon,
   isCourtKeptOpen,
@@ -71,7 +78,6 @@ import {
   resetPlayersForNewSession,
   resumeCourt,
   reverseCounterSnapshot,
-  syncFingerprint,
   teamNames,
   withListDefaults,
 } from "../lib/session";
@@ -290,19 +296,33 @@ export function useSessionStore() {
   // tells the persistence effect "this state change came from a merge, not
   // a fresh local action" so it doesn't re-push it (which would otherwise
   // ping-pong forever) or double-count it as a new revision.
-  const localRevRef = useRef(0);
-  const lastKnownRemoteRevRef = useRef(0);
+  // The last copy of the shared session this device knows the server holds,
+  // and its rev. A save is a transaction that writes this device's copy when
+  // the server still holds that rev, and otherwise merges this device's
+  // changes onto the newer copy (see pushSessionMerged), so two devices
+  // editing at once both keep their changes. The host saves it on the phone
+  // (sync meta), so results scored offline survive a reload.
+  const [initialSync] = useState(() => (isRemoteMode ? null : loadSyncMeta(state.sessionId)));
+  const baseRef = useRef<PersistedState | null>(initialSync?.base ?? null);
+  const baseRevRef = useRef(initialSync?.baseRev ?? 0);
+  // This device's copy as of the last render, what a save sends.
+  const persistedRef = useRef<PersistedState | null>(null);
+  // One save at a time; a change made while one is in flight is sent after it.
+  const pushingRef = useRef(false);
+  const pendingPushRef = useRef(false);
+  const syncTargetRef = useRef<string | null>(null);
+  syncTargetRef.current = isRemoteMode ? viewSessionId : state.sessionId;
+  const remoteRoleRef = useRef(remoteRole);
+  remoteRoleRef.current = remoteRole;
+  // Set further down, once the functions they call exist.
+  const syncNowRef = useRef<() => void>(() => {});
+  const noticeDropsRef = useRef<(dropped: Match[]) => void>(() => {});
   // A remembered umpire whose claim stopped working (the PIN changed, or this
   // device lost its anonymous uid) gets every push refused. Count refusals in
   // a row; `umpireGenRef` bumps when the umpire is dropped, so a late result
   // from a push made before that can't count against the next claim.
   const umpireDenialsRef = useRef(0);
   const umpireGenRef = useRef(0);
-  const isApplyingRemoteRef = useRef(false);
-  // What this device last pushed (or adopted from Firebase), minus live match
-  // points — see syncFingerprint. Live-point-only changes are saved locally
-  // but not pushed.
-  const lastPushedKeyRef = useRef<string | null>(null);
   // P0 fix: a device that can write (organizer, or Umpire) must never push
   // before it has heard back from its OWN subscription at least once —
   // otherwise the persistence effect's very first run, on mount, fires with
@@ -317,24 +337,50 @@ export function useSessionStore() {
   // also a real answer, not something to keep waiting on).
   const hasHydratedRef = useRef(false);
 
-  const applyRemoteUpdate = useCallback((payload: FirebasePayload) => {
-    if (payload.rev <= localRevRef.current) return; // our own echo, or older than what we already have
-    lastKnownRemoteRevRef.current = payload.rev;
-    umpireDenialsRef.current = 0; // a refusal before this newer snapshot was a stale-rev race, not lost access
-    isApplyingRemoteRef.current = true;
-    setState((s) => {
-      const next = { ...s, ...withListDefaults(payload) };
-      // A scorekeeper sheet left open on a match another device just changed
-      // must show the merged points — otherwise its next +1 or Undo would
-      // write the old ones back over them.
-      const live = liveScoreFor(next.matches, s.scorekeeperMatchId);
-      if (live && (live.s1 !== s.scorekeeperT1 || live.s2 !== s.scorekeeperT2)) {
-        const serve = next.matches.find((m) => m.id === s.scorekeeperMatchId)?.serve ?? null;
-        return { ...next, scorekeeperT1: live.s1, scorekeeperT2: live.s2, scorekeeperServe: serve, scorekeeperHistory: [skStep(live.s1, live.s2, serve)] };
-      }
-      return next;
-    });
-  }, []);
+  /** Remembers what the server now holds (and, for the host, saves it on the phone). */
+  const setSyncBase = useCallback(
+    (payload: FirebasePayload) => {
+      const { rev, ...rest } = payload;
+      baseRef.current = withListDefaults(rest);
+      baseRevRef.current = rev;
+      const target = syncTargetRef.current;
+      if (!isRemoteMode && target) saveSyncMeta({ sessionId: target, baseRev: rev, base: baseRef.current });
+    },
+    [isRemoteMode],
+  );
+
+  /** Puts a newer server copy on screen. Changes this device hasn't sent yet
+   * are merged with it rather than replaced; the merged copy is then sent by
+   * the persistence effect. A viewer, or a device that has never synced this
+   * session (an umpire just joining), takes the server's copy as it is.
+   * Returns live matches the merge had to drop. */
+  const applyRemoteUpdate = useCallback(
+    (payload: FirebasePayload) => {
+      if (payload.rev <= baseRevRef.current) return []; // already have it (own save coming back, or older)
+      const prevBase = baseRef.current;
+      setSyncBase(payload);
+      umpireDenialsRef.current = 0; // a refusal before this newer snapshot was a stale-rev race, not lost access
+      const theirs = baseRef.current!;
+      const local = persistedRef.current;
+      const unsent = prevBase !== null && local !== null && remoteRoleRef.current !== "player" && !sameSync(local, prevBase);
+      const merge = unsent ? mergeSessions(prevBase, local, theirs) : null;
+      const next = merge ? merge.merged : theirs;
+      setState((s) => {
+        const merged = { ...s, ...withListDefaults(next) };
+        // A scorekeeper sheet left open on a match another device just changed
+        // must show the merged points — otherwise its next +1 or Undo would
+        // write the old ones back over them.
+        const live = liveScoreFor(merged.matches, s.scorekeeperMatchId);
+        if (live && (live.s1 !== s.scorekeeperT1 || live.s2 !== s.scorekeeperT2)) {
+          const serve = merged.matches.find((m) => m.id === s.scorekeeperMatchId)?.serve ?? null;
+          return { ...merged, scorekeeperT1: live.s1, scorekeeperT2: live.s2, scorekeeperServe: serve, scorekeeperHistory: [skStep(live.s1, live.s2, serve)] };
+        }
+        return merged;
+      });
+      return merge?.dropped ?? [];
+    },
+    [setSyncBase],
+  );
 
   useEffect(() => {
     ensureAnonymousAuth()
@@ -405,8 +451,8 @@ export function useSessionStore() {
       umpireGenRef.current += 1;
       umpireDenialsRef.current = 0;
       clearUmpireSession(viewSessionId);
-      localRevRef.current = 0;
-      lastKnownRemoteRevRef.current = 0;
+      baseRef.current = null;
+      baseRevRef.current = 0;
       hasHydratedRef.current = false;
       setRemoteRole(null);
       setRemoteRoleStep("pin");
@@ -434,7 +480,7 @@ export function useSessionStore() {
         return;
       }
       setRemoteMissing(false);
-      applyRemoteUpdate(payload);
+      noticeDropsRef.current(applyRemoteUpdate(payload));
     });
     return unsubscribe;
   }, [isRemoteMode, viewSessionId, remoteRole, authReady, applyRemoteUpdate]);
@@ -448,7 +494,19 @@ export function useSessionStore() {
     if (isRemoteMode || !authReady || !firebaseConfigured) return;
     const unsubscribe = subscribeToRemoteSession(state.sessionId, (payload) => {
       hasHydratedRef.current = true;
-      if (payload) applyRemoteUpdate(payload);
+      if (payload && payload.rev > baseRevRef.current) noticeDropsRef.current(applyRemoteUpdate(payload));
+      else {
+        // The server holds nothing (a new session, or its copy was deleted):
+        // forget the last synced copy, so this device sends all of its own
+        // rather than deciding nothing changed since.
+        if (!payload) {
+          baseRef.current = null;
+          baseRevRef.current = 0;
+        }
+        // Otherwise the server still holds what this device last synced: send
+        // whatever changed here since, such as results scored offline.
+        syncNowRef.current();
+      }
     });
     return unsubscribe;
   }, [isRemoteMode, authReady, state.sessionId, applyRemoteUpdate]);
@@ -498,50 +556,12 @@ export function useSessionStore() {
       hardEvery: state.hardEvery,
       pairByForm: state.pairByForm,
     };
-    // This change arrived FROM a merge (see applyRemoteUpdate) rather than a
-    // fresh local action — adopt it locally but don't push it right back to
-    // Firebase (it came from there) or count it as a new revision this
-    // device authored.
-    if (isApplyingRemoteRef.current) {
-      isApplyingRemoteRef.current = false;
-      lastPushedKeyRef.current = syncFingerprint(persisted);
-      if (!isRemoteMode) save(persisted);
-      return;
-    }
-    // Only live points on an in-progress match changed: keep them on this
-    // device (and in its local save) but don't push or bump the revision —
-    // see syncFingerprint.
-    const key = syncFingerprint(persisted);
-    if (key === lastPushedKeyRef.current) {
-      if (!isRemoteMode) save(persisted);
-      return;
-    }
-    const rev = Math.max(localRevRef.current, lastKnownRemoteRevRef.current) + 1;
-    localRevRef.current = rev;
-    lastKnownRemoteRevRef.current = rev;
-    if (isRemoteMode) {
-      // hasHydratedRef guard: never push before this device's own
-      // subscription has delivered its first callback (see the ref's
-      // definition above) — otherwise this can be the still-blank state
-      // from the instant Umpire access was claimed, about to overwrite the
-      // real session it hasn't finished loading yet.
-      if (remoteRole === "umpire" && viewSessionId && hasHydratedRef.current) {
-        lastPushedKeyRef.current = key;
-        const gen = umpireGenRef.current;
-        pushSessionToFirebase(viewSessionId, persisted, rev, (result) => onUmpirePushResult(result, gen));
-      }
-      return;
-    }
-    save(persisted);
-    if (!firebaseConfigured || hasHydratedRef.current) {
-      lastPushedKeyRef.current = key;
-      pushSessionToFirebase(state.sessionId, persisted, rev);
-    }
+    persistedRef.current = persisted;
+    if (!isRemoteMode) save(persisted);
+    syncNowRef.current();
   }, [
     isRemoteMode,
     remoteRole,
-    viewSessionId,
-    onUmpirePushResult,
     state.sessionId,
     state.players,
     state.matches,
@@ -561,6 +581,59 @@ export function useSessionStore() {
     state.hardEvery,
     state.pairByForm,
   ]);
+
+  // Sends this device's copy when it differs from what the server is known to
+  // hold, as one merged transaction (see pushSessionMerged). Never before the
+  // first snapshot (hasHydratedRef), never from a viewer, one at a time.
+  syncNowRef.current = () => {
+    if (!firebaseConfigured || !hasHydratedRef.current) return;
+    const target = syncTargetRef.current;
+    if (!target || (isRemoteMode && remoteRoleRef.current !== "umpire")) return;
+    const mine = persistedRef.current;
+    if (!mine || (baseRef.current && sameSync(mine, baseRef.current))) return;
+    if (pushingRef.current) {
+      pendingPushRef.current = true;
+      return;
+    }
+    pushingRef.current = true;
+    const gen = umpireGenRef.current;
+    void pushSessionMerged(target, baseRef.current, baseRevRef.current, mine).then((result) => {
+      pushingRef.current = false;
+      if (isRemoteMode) onUmpirePushResult(result.ok ? { ok: true } : { ok: false, code: result.code }, gen);
+      if (result.ok && result.committed && result.committed.rev >= baseRevRef.current) {
+        setSyncBase(result.committed);
+        const committed = baseRef.current!;
+        if (!sameSync(committed, mine)) {
+          // The other device's changes came back merged in: show them, keeping any edit made here since.
+          const now = persistedRef.current;
+          const next = now && !sameSync(now, mine) ? mergeSessions(mine, now, committed).merged : committed;
+          setState((s) => ({ ...s, ...withListDefaults(next) }));
+        }
+        noticeDropsRef.current(result.dropped);
+      }
+      if (pendingPushRef.current) {
+        pendingPushRef.current = false;
+        syncNowRef.current();
+      }
+    });
+  };
+
+  // The app open in two tabs on this device: when the other tab saves, adopt
+  // what it saved, so this tab's next save builds on it instead of silently
+  // overwriting it. The browser fires `storage` only in the tabs that didn't
+  // write. This tab's on-screen bits (open sheets, typed names) stay as they
+  // are. Sending it to Firebase again is harmless: the save is merged.
+  useEffect(() => {
+    if (isRemoteMode) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY) return;
+      const persisted = parsePersisted(e.newValue);
+      if (!persisted) return;
+      setState((s) => ({ ...s, ...persisted }));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [isRemoteMode]);
 
   // Rankings/matchmaking always read this instead of state.players directly —
   // games/wins/losses/diff/trend/favPartner/toughOpp/perf are derived fresh
@@ -601,6 +674,9 @@ export function useSessionStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.courts, state.matches, state.sessionEnded, runsSession, state.tick],
   );
+  noticeDropsRef.current = (dropped: Match[]) => {
+    if (dropped.length) showToast(copy.toast.matchClash(copy.courtName(dropped[0].courtId)), 4000);
+  };
 
   // At closing time a court with nothing being played on it pauses itself, so
   // the players flow to the courts still open. A court still mid-match waits
@@ -845,8 +921,16 @@ export function useSessionStore() {
   const quickWin = useCallback(
     (matchId: string, winner: "t1" | "t2") => {
       const now = Date.now();
+      // The result buttons replace Start match in the same spot: a double-tap
+      // on Start, or a second tap here, must not record a result.
+      const current = state.matches.find((m) => m.id === matchId);
+      if (!canQuickFinish(current, now)) {
+        if (quickFinishTooSoon(current, now)) showToast(copy.toast.resultTooSoon);
+        return;
+      }
       setState((s) => {
         const target = s.matches.find((m) => m.id === matchId);
+        if (!canQuickFinish(target, now)) return s;
         return {
           ...s,
           matches: s.matches.map((m) => (m.id === matchId ? { ...m, s1: winner === "t1" ? 1 : 0, s2: winner === "t2" ? 1 : 0, status: "completed" as const } : m)),
@@ -856,13 +940,19 @@ export function useSessionStore() {
       });
       showToast(copy.toast.resultSaved);
     },
-    [showToast],
+    [state.matches, showToast],
   );
   const quickFinish = useCallback(
     (matchId: string) => {
       const now = Date.now();
+      const current = state.matches.find((m) => m.id === matchId);
+      if (!canQuickFinish(current, now)) {
+        if (quickFinishTooSoon(current, now)) showToast(copy.toast.resultTooSoon);
+        return;
+      }
       setState((s) => {
         const target = s.matches.find((m) => m.id === matchId);
+        if (!canQuickFinish(target, now)) return s;
         return {
           ...s,
           matches: s.matches.map((m) => (m.id === matchId ? { ...m, s1: 0, s2: 0, status: "completed" as const } : m)),
@@ -872,7 +962,7 @@ export function useSessionStore() {
       });
       showToast(copy.toast.matchFinished);
     },
-    [showToast],
+    [state.matches, showToast],
   );
 
   // ---- match lifecycle --------------------------------------------------
@@ -906,6 +996,8 @@ export function useSessionStore() {
         const four = [...ids1, ...ids2];
         const closed = endsMatchId ? endRunningMatch(s.players, s.matches, courtId, Date.now(), endsMatchId) : null;
         const before = { players: closed?.players ?? s.players, matches: closed?.matches ?? s.matches };
+        // A second tap handled before this re-render sees the match the first one started.
+        if (!canStartOnCourt(before.matches, courtId, four)) return s;
         const newMatch: Match = {
           id: "m" + Date.now(),
           round: 0, // vestigial — the header no longer surfaces a "round" concept
@@ -1237,7 +1329,8 @@ export function useSessionStore() {
   const pausePlayer = useCallback(
     (id: string, reason: PauseReason = "rest") => {
       const p = getPlayer(id);
-      setState((s) => ({ ...s, players: s.players.map((pl) => (pl.id === id ? { ...pl, status: "paused" as const, pauseReason: reason } : pl)) }));
+      const now = Date.now();
+      setState((s) => ({ ...s, players: restPlayer(s.players, id, reason, now) }));
       showToast(copy.toast.resting(p ? p.name : "Player"));
     },
     [getPlayer, showToast],
@@ -1245,10 +1338,7 @@ export function useSessionStore() {
   const resumePlayer = useCallback(
     (id: string) => {
       const now = Date.now();
-      setState((s) => ({
-        ...s,
-        players: joinRotation(s.players, s.matches, [id], now).map((p) => (p.id === id ? { ...p, pauseReason: null, consecutiveGames: 0 } : p)),
-      }));
+      setState((s) => ({ ...s, players: backFromRest(s.players, s.matches, id, now) }));
       showToast(copy.toast.backInRotation);
     },
     [showToast],
@@ -1379,13 +1469,14 @@ export function useSessionStore() {
   const confirmTier = useCallback(
     (id: string) => {
       if (!isOwner) return;
-      setState((s) => {
-        const p = s.players.find((x) => x.id === id);
-        return p ? { ...s, ...changeTier(s.players, s.queue, id, p.level, s.matches) } : s;
-      });
-      showToast(copy.toast.tierKept);
+      const p = state.players.find((x) => x.id === id);
+      if (!p) return;
+      // Worked out once from this render's state, so the message matches what happens.
+      const next = changeTier(state.players, state.queue, id, p.level, state.matches);
+      setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, p.level, s.matches) }));
+      showToast(next.queue.length < state.queue.length ? copy.toast.tierKeptReplanned : copy.toast.tierKept);
     },
-    [isOwner, showToast],
+    [isOwner, state.players, state.queue, state.matches, showToast],
   );
   // Marking a player to keep an eye on, and "Not yet" on a tier suggestion (organizer only).
   const toggleWatch = useCallback(
@@ -1778,6 +1869,7 @@ export function useSessionStore() {
   const closeConfirm = useCallback(() => setState((s) => ({ ...s, confirmAction: null, pendingDeleteMatchId: null })), []);
   const confirmActionRun = useCallback(() => {
     const now = Date.now();
+    const deleting = state.confirmAction === "deleteMatch" ? state.matches.find((m) => m.id === state.pendingDeleteMatchId) : undefined;
     setState((s) => {
       if (s.confirmAction === "end") {
         // Any match still in progress at end-of-session never counted toward
@@ -1830,8 +1922,8 @@ export function useSessionStore() {
       return s;
     });
     if (state.confirmAction === "reset") showToast(copy.toast.sessionReset);
-    if (state.confirmAction === "deleteMatch") showToast(copy.toast.matchDeleted);
-  }, [state.confirmAction, showToast]);
+    if (deleting) showToast(deleting.status === "in_progress" ? copy.toast.matchCancelled : copy.toast.matchDeleted);
+  }, [state.confirmAction, state.matches, state.pendingDeleteMatchId, showToast]);
 
   const openSetup = useCallback(() => {
     if (!isOwner) return;
@@ -1839,7 +1931,8 @@ export function useSessionStore() {
       if (s.setupOpen) return s;
       const open = { ...s, setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode };
       // Nothing set up yet: there is nothing to put away.
-      if (isFirstRun(s.players.length, s.courts.length)) return { ...open, setupBackup: null };
+      // (Not ended either, so the wizard shows instead of the Session complete screen.)
+      if (isFirstRun(s.players.length, s.courts.length)) return { ...open, sessionEnded: false, setupBackup: null };
       // New Session starts from nothing — roster, courts, name and schedule
       // too; only the share link and PIN carry over. The outgoing session is
       // archived right away (so it survives a reload mid-wizard) and also kept
@@ -1938,10 +2031,10 @@ export function useSessionStore() {
     }));
     showToast(copy.toast.newSessionStarted);
   }, [showToast, state.sessionId, state.sessionPin]);
-  const onStartNewFromReview = useCallback(() => {
-    setState((s) => ({ ...s, sessionEnded: false }));
-    openSetup();
-  }, [openSetup]);
+  // openSetup clears sessionEnded itself, after keeping the ended night in
+  // setupBackup, so closing the wizard goes back to Session complete instead
+  // of reopening that night as live.
+  const onStartNewFromReview = openSetup;
 
   // ------------------------------------------------------------------
   // Derived view models
@@ -2054,7 +2147,7 @@ export function useSessionStore() {
           inNextButOne: court.id === nextButOneCourtId,
           match: {
             matchNumber: activeMatch.num,
-            elapsed: formatElapsed(activeMatch, state.tick),
+            elapsed: formatElapsed(activeMatch, Date.now(), state.tick),
             t1p1: t1[0],
             t1p2: t1[1],
             t2p1: t2[0],
@@ -2161,7 +2254,7 @@ export function useSessionStore() {
       if (used.has(index)) return [];
       const from = index >= 1 ? running[index - 1] : undefined;
       const fromCourt = from && [...item.team1, ...item.team2].some((id) => [...from.t1, ...from.t2].includes(id)) ? state.courts.find((c) => c.id === from.courtId) : undefined;
-      const playedMin = from ? Math.floor(Math.max(0, from.elapsedAtTick0 + state.tick) / 60) : 0;
+      const playedMin = from ? Math.floor(matchElapsedSeconds(from, Date.now(), state.tick) / 60) : 0;
       const locked = index < state.queue.length;
       return [
         {

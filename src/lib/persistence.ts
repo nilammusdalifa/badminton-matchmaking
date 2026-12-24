@@ -1,6 +1,6 @@
 import type { Court, Match, Player, QueueItem, ResultMode, SessionHistoryEntry } from "../types";
 
-const STORAGE_KEY = "smashmatch.v1";
+export const STORAGE_KEY = "smashmatch.v1";
 
 export interface PersistedState {
   players: Player[];
@@ -99,8 +99,18 @@ export function clearUmpireSession(sessionId: string): void {
  * either, so every read is guarded and simply falls back to "nothing saved". */
 export function load(): PersistedState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+    return parsePersisted(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** A saved blob as `PersistedState`, or null when it's missing, not JSON, or
+ * not the right shape. Used for this tab's own load and for a save another tab
+ * of the app just wrote (the `storage` event). */
+export function parsePersisted(raw: string | null): PersistedState | null {
+  if (!raw) return null;
+  try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.players) || !Array.isArray(parsed.matches)) {
       return null;
@@ -117,5 +127,36 @@ export function save(state: PersistedState): void {
   } catch {
     // Storage full or unavailable (private browsing, etc.) — the live app
     // still works, it just won't survive a refresh. Not worth surfacing.
+  }
+}
+
+/** The last copy of this device's own session that it knows the server holds,
+ * and that copy's rev. Kept so that after a reload (say the phone closed the
+ * tab while the hall's wifi was down) results scored offline are merged and
+ * sent, instead of being replaced by the server's older copy. */
+export interface SyncMeta {
+  sessionId: string;
+  baseRev: number;
+  base: PersistedState;
+}
+
+const SYNC_KEY = "smashmatch.sync.v1";
+
+export function loadSyncMeta(sessionId: string): SyncMeta | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SYNC_KEY) || "null");
+    if (!parsed || parsed.sessionId !== sessionId || typeof parsed.baseRev !== "number") return null;
+    const base = parsePersisted(JSON.stringify(parsed.base));
+    return base ? { sessionId, baseRev: parsed.baseRev, base } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSyncMeta(meta: SyncMeta): void {
+  try {
+    localStorage.setItem(SYNC_KEY, JSON.stringify(meta));
+  } catch {
+    // Storage full or unavailable: a reload then trusts the server's copy, as before.
   }
 }
