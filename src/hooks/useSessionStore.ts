@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
-import { auth, ensureAnonymousAuth, firebaseConfigured } from "../lib/firebase";
-import { claimUmpireAccess, fetchSessionLabel, type FirebasePayload, pushSessionMerged, pushSessionOwnership, subscribeToRemoteSession } from "../lib/firebaseSync";
-import { clearUmpireSession, load, loadIdentity, loadSyncMeta, loadUmpireSession, parsePersisted, save, saveIdentity, saveSyncMeta, saveUmpireSession, STORAGE_KEY, type PersistedState } from "../lib/persistence";
-import { mergeSessions, sameSync } from "../lib/syncMerge";
-import { nextDenialCount, type PushResult, shouldDropUmpire } from "../lib/umpireAccess";
+import { firebaseConfigured } from "../lib/firebase";
+import { claimUmpireAccess, fetchSessionLabel } from "../lib/firebaseSync";
+import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, type PersistedState } from "../lib/persistence";
+import { useLiveSync } from "./useLiveSync";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
   applyLiveScore,
@@ -273,7 +272,6 @@ export function useSessionStore() {
   // stable for the life of this mount.
   const [viewSessionId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("view"));
   const isRemoteMode = viewSessionId !== null;
-  const [authReady, setAuthReady] = useState(false);
   // An umpire who already claimed access for this session on this device
   // (see saveUmpireSession) skips the gate on reload instead of spending
   // another PIN try; the database rules still decide whether edits land.
@@ -281,90 +279,22 @@ export function useSessionStore() {
   const [remoteRoleStep, setRemoteRoleStep] = useState<"choose" | "pin">("choose");
   const [remotePinError, setRemotePinError] = useState("");
   const [remoteChecking, setRemoteChecking] = useState(false);
-  const [remoteConnected, setRemoteConnected] = useState(false);
-  const [remoteMissing, setRemoteMissing] = useState(false);
   const [remoteSessionLabel, setRemoteSessionLabel] = useState<{ name: string; schedule: string } | null>(null);
 
-  // Merge-guard for two-way sync: every device that can write (the
-  // organizer, or an Umpire elsewhere) tags its own pushes with a `rev` that
-  // only ever increases. `localRevRef` is the highest rev *this* device has
-  // authored; `lastKnownRemoteRevRef` is the highest rev it's seen from
-  // anywhere. An incoming update is only applied if it's actually newer than
-  // this device's own last write — otherwise it's either this device's own
-  // echo coming back, or a stale/out-of-order snapshot, and applying it
-  // would silently clobber a more recent local edit. `isApplyingRemoteRef`
-  // tells the persistence effect "this state change came from a merge, not
-  // a fresh local action" so it doesn't re-push it (which would otherwise
-  // ping-pong forever) or double-count it as a new revision.
-  // The last copy of the shared session this device knows the server holds,
-  // and its rev. A save is a transaction that writes this device's copy when
-  // the server still holds that rev, and otherwise merges this device's
-  // changes onto the newer copy (see pushSessionMerged), so two devices
-  // editing at once both keep their changes. The host saves it on the phone
-  // (sync meta), so results scored offline survive a reload.
-  const [initialSync] = useState(() => (isRemoteMode ? null : loadSyncMeta(state.sessionId)));
-  const baseRef = useRef<PersistedState | null>(initialSync?.base ?? null);
-  const baseRevRef = useRef(initialSync?.baseRev ?? 0);
-  // This device's copy as of the last render, what a save sends.
-  const persistedRef = useRef<PersistedState | null>(null);
-  // One save at a time; a change made while one is in flight is sent after it.
-  const pushingRef = useRef(false);
-  const pendingPushRef = useRef(false);
-  const syncTargetRef = useRef<string | null>(null);
-  syncTargetRef.current = isRemoteMode ? viewSessionId : state.sessionId;
-  const remoteRoleRef = useRef(remoteRole);
-  remoteRoleRef.current = remoteRole;
-  // Set further down, once the functions they call exist.
-  const syncNowRef = useRef<() => void>(() => {});
-  const noticeDropsRef = useRef<(dropped: Match[]) => void>(() => {});
-  // A remembered umpire whose claim stopped working (the PIN changed, or this
-  // device lost its anonymous uid) gets every push refused. Count refusals in
-  // a row; `umpireGenRef` bumps when the umpire is dropped, so a late result
-  // from a push made before that can't count against the next claim.
-  const umpireDenialsRef = useRef(0);
-  const umpireGenRef = useRef(0);
-  // P0 fix: a device that can write (organizer, or Umpire) must never push
-  // before it has heard back from its OWN subscription at least once —
-  // otherwise the persistence effect's very first run, on mount, fires with
-  // nothing but blank initial state (no players/matches yet) and pushes
-  // that over whatever the real shared session already has, before the
-  // async Firebase read that would have pulled the real data down even had
-  // a chance to land. Reproduced directly: an Umpire whose PIN was accepted
-  // could overwrite an organizer's live 6-player session with an empty one
-  // in the moment between claiming access and the first snapshot arriving.
-  // Sits at "has this device's subscription delivered its first callback
-  // yet" (true even for a null payload — a genuinely new/missing session is
-  // also a real answer, not something to keep waiting on).
-  const hasHydratedRef = useRef(false);
+  const showToast = useCallback((msg: string, durationMs = 2400) => {
+    clearTimeout(toastTimer.current);
+    setState((s) => ({ ...s, toastMsg: msg }));
+    toastTimer.current = setTimeout(() => setState((s) => ({ ...s, toastMsg: null })), durationMs);
+  }, []);
 
-  /** Remembers what the server now holds (and, for the host, saves it on the phone). */
-  const setSyncBase = useCallback(
-    (payload: FirebasePayload) => {
-      const { rev, ...rest } = payload;
-      baseRef.current = withListDefaults(rest);
-      baseRevRef.current = rev;
-      const target = syncTargetRef.current;
-      if (!isRemoteMode && target) saveSyncMeta({ sessionId: target, baseRev: rev, base: baseRef.current });
-    },
-    [isRemoteMode],
-  );
-
-  /** Puts a newer server copy on screen. Changes this device hasn't sent yet
-   * are merged with it rather than replaced; the merged copy is then sent by
-   * the persistence effect. A viewer, or a device that has never synced this
-   * session (an umpire just joining), takes the server's copy as it is.
-   * Returns live matches the merge had to drop. */
-  const applyRemoteUpdate = useCallback(
-    (payload: FirebasePayload) => {
-      if (payload.rev <= baseRevRef.current) return []; // already have it (own save coming back, or older)
-      const prevBase = baseRef.current;
-      setSyncBase(payload);
-      umpireDenialsRef.current = 0; // a refusal before this newer snapshot was a stale-rev race, not lost access
-      const theirs = baseRef.current!;
-      const local = persistedRef.current;
-      const unsent = prevBase !== null && local !== null && remoteRoleRef.current !== "player" && !sameSync(local, prevBase);
-      const merge = unsent ? mergeSessions(prevBase, local, theirs) : null;
-      const next = merge ? merge.merged : theirs;
+  // Saving to and listening to the shared copy lives in useLiveSync; the store
+  // only says how a synced copy reaches the screen.
+  const { authReady, remoteConnected, remoteMissing, sendLatest, onUmpireClaimed } = useLiveSync({
+    sessionId: state.sessionId,
+    sessionPin: state.sessionPin,
+    viewSessionId,
+    remoteRole,
+    showServerCopy: (next) =>
       setState((s) => {
         const merged = { ...s, ...withListDefaults(next) };
         // A scorekeeper sheet left open on a match another device just changed
@@ -376,28 +306,15 @@ export function useSessionStore() {
           return { ...merged, scorekeeperT1: live.s1, scorekeeperT2: live.s2, scorekeeperServe: serve, scorekeeperHistory: [skStep(live.s1, live.s2, serve)] };
         }
         return merged;
-      });
-      return merge?.dropped ?? [];
+      }),
+    showSavedCopy: (next) => setState((s) => ({ ...s, ...withListDefaults(next) })),
+    showToast,
+    onUmpireDropped: () => {
+      setRemoteRole(null);
+      setRemoteRoleStep("pin");
+      setRemotePinError(copy.gate.pinChanged);
     },
-    [setSyncBase],
-  );
-
-  useEffect(() => {
-    ensureAnonymousAuth()
-      .then(() => setAuthReady(true))
-      .catch(() => setAuthReady(true)); // don't block the app forever — local-only mode still works
-  }, []);
-
-  // Stamp this device's own session's pin/ownerUid to Firebase once auth is
-  // ready, so the security rules have something to resolve a share link
-  // against. `ownerUid` is write-once and `pin` can only be rewritten by the
-  // owner, so re-running this is either a no-op or a harmless rejection —
-  // safe to fire on every relevant render.
-  useEffect(() => {
-    if (!authReady || isRemoteMode || !firebaseConfigured) return;
-    const uid = auth?.currentUser?.uid;
-    if (uid) pushSessionOwnership(state.sessionId, state.sessionPin, uid);
-  }, [authReady, isRemoteMode, state.sessionId, state.sessionPin]);
+  });
 
   // Name the session on the join screen: one read on mount, before a role is
   // chosen. Public data, so it doesn't wait for auth. Any failure leaves the
@@ -429,87 +346,20 @@ export function useSessionStore() {
       setRemoteChecking(false);
       if (result === "ok") {
         saveUmpireSession(viewSessionId);
-        umpireDenialsRef.current = 0;
+        onUmpireClaimed();
         setRemoteRole("umpire");
       }
       else if (result === "unavailable") setRemotePinError(copy.gate.syncUnavailable);
       else if (result === "locked") setRemotePinError(copy.gate.locked);
       else setRemotePinError(copy.gate.wrongPin);
     },
-    [viewSessionId],
-  );
-  // Pushes refused twice in a row: the remembered claim no longer works. Forget
-  // it, send the umpire back to the PIN step, and let the next snapshot win:
-  // with the revs reset and hydration cleared, nothing is pushed until the
-  // session is read again, and that read is applied over the edits that were
-  // refused (they never reached anyone).
-  const onUmpirePushResult = useCallback(
-    (result: PushResult, gen: number) => {
-      if (!viewSessionId || gen !== umpireGenRef.current) return;
-      umpireDenialsRef.current = nextDenialCount(umpireDenialsRef.current, result);
-      if (!shouldDropUmpire(umpireDenialsRef.current)) return;
-      umpireGenRef.current += 1;
-      umpireDenialsRef.current = 0;
-      clearUmpireSession(viewSessionId);
-      baseRef.current = null;
-      baseRevRef.current = 0;
-      hasHydratedRef.current = false;
-      setRemoteRole(null);
-      setRemoteRoleStep("pin");
-      setRemotePinError(copy.gate.pinChanged);
-    },
-    [viewSessionId],
+    [viewSessionId, onUmpireClaimed],
   );
   const backToRoleChoice = useCallback(() => {
     setRemoteRoleStep("choose");
     setRemotePinError("");
   }, []);
 
-  // Once a role is picked, subscribe to the shared session's live data —
-  // both Player and Umpire read it the same way; only write access differs.
-  // Overlaying only the shared/persisted fields onto local state never
-  // touches this device's own UI-only fields (active tab, open modals,
-  // toast, sessionId/sessionPin identity).
-  useEffect(() => {
-    if (!isRemoteMode || !viewSessionId || !remoteRole || !authReady) return;
-    const unsubscribe = subscribeToRemoteSession(viewSessionId, (payload) => {
-      hasHydratedRef.current = true;
-      setRemoteConnected(true);
-      if (!payload) {
-        setRemoteMissing(true);
-        return;
-      }
-      setRemoteMissing(false);
-      noticeDropsRef.current(applyRemoteUpdate(payload));
-    });
-    return unsubscribe;
-  }, [isRemoteMode, viewSessionId, remoteRole, authReady, applyRemoteUpdate]);
-
-  // The organizer's own device is normally push-only — but that means an
-  // Umpire editing the same session from elsewhere would have their change
-  // invisible here, and silently overwritten the next time this device
-  // pushes its own (stale) copy. Subscribing here too closes that gap: any
-  // rev newer than what this device has authored gets merged in.
-  useEffect(() => {
-    if (isRemoteMode || !authReady || !firebaseConfigured) return;
-    const unsubscribe = subscribeToRemoteSession(state.sessionId, (payload) => {
-      hasHydratedRef.current = true;
-      if (payload && payload.rev > baseRevRef.current) noticeDropsRef.current(applyRemoteUpdate(payload));
-      else {
-        // The server holds nothing (a new session, or its copy was deleted):
-        // forget the last synced copy, so this device sends all of its own
-        // rather than deciding nothing changed since.
-        if (!payload) {
-          baseRef.current = null;
-          baseRevRef.current = 0;
-        }
-        // Otherwise the server still holds what this device last synced: send
-        // whatever changed here since, such as results scored offline.
-        syncNowRef.current();
-      }
-    });
-    return unsubscribe;
-  }, [isRemoteMode, authReady, state.sessionId, applyRemoteUpdate]);
 
   // Live match clock: a single shared ticker avoids one interval per court.
   useEffect(() => {
@@ -556,11 +406,11 @@ export function useSessionStore() {
       hardEvery: state.hardEvery,
       pairByForm: state.pairByForm,
     };
-    persistedRef.current = persisted;
     if (!isRemoteMode) save(persisted);
-    syncNowRef.current();
+    sendLatest(persisted);
   }, [
     isRemoteMode,
+    sendLatest,
     remoteRole,
     state.sessionId,
     state.players,
@@ -582,41 +432,6 @@ export function useSessionStore() {
     state.pairByForm,
   ]);
 
-  // Sends this device's copy when it differs from what the server is known to
-  // hold, as one merged transaction (see pushSessionMerged). Never before the
-  // first snapshot (hasHydratedRef), never from a viewer, one at a time.
-  syncNowRef.current = () => {
-    if (!firebaseConfigured || !hasHydratedRef.current) return;
-    const target = syncTargetRef.current;
-    if (!target || (isRemoteMode && remoteRoleRef.current !== "umpire")) return;
-    const mine = persistedRef.current;
-    if (!mine || (baseRef.current && sameSync(mine, baseRef.current))) return;
-    if (pushingRef.current) {
-      pendingPushRef.current = true;
-      return;
-    }
-    pushingRef.current = true;
-    const gen = umpireGenRef.current;
-    void pushSessionMerged(target, baseRef.current, baseRevRef.current, mine).then((result) => {
-      pushingRef.current = false;
-      if (isRemoteMode) onUmpirePushResult(result.ok ? { ok: true } : { ok: false, code: result.code }, gen);
-      if (result.ok && result.committed && result.committed.rev >= baseRevRef.current) {
-        setSyncBase(result.committed);
-        const committed = baseRef.current!;
-        if (!sameSync(committed, mine)) {
-          // The other device's changes came back merged in: show them, keeping any edit made here since.
-          const now = persistedRef.current;
-          const next = now && !sameSync(now, mine) ? mergeSessions(mine, now, committed).merged : committed;
-          setState((s) => ({ ...s, ...withListDefaults(next) }));
-        }
-        noticeDropsRef.current(result.dropped);
-      }
-      if (pendingPushRef.current) {
-        pendingPushRef.current = false;
-        syncNowRef.current();
-      }
-    });
-  };
 
   // The app open in two tabs on this device: when the other tab saves, adopt
   // what it saved, so this tab's next save builds on it instead of silently
@@ -647,11 +462,6 @@ export function useSessionStore() {
 
   const getPlayer = useCallback((id: string) => state.players.find((p) => p.id === id), [state.players]);
 
-  const showToast = useCallback((msg: string, durationMs = 2400) => {
-    clearTimeout(toastTimer.current);
-    setState((s) => ({ ...s, toastMsg: msg }));
-    toastTimer.current = setTimeout(() => setState((s) => ({ ...s, toastMsg: null })), durationMs);
-  }, []);
 
   // "Take a group photo" nudge for the last 30 minutes of the schedule. It's
   // derived from the clock each second (no stored state to fall out of sync)
@@ -674,9 +484,6 @@ export function useSessionStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.courts, state.matches, state.sessionEnded, runsSession, state.tick],
   );
-  noticeDropsRef.current = (dropped: Match[]) => {
-    if (dropped.length) showToast(copy.toast.matchClash(copy.courtName(dropped[0].courtId)), 4000);
-  };
 
   // At closing time a court with nothing being played on it pauses itself, so
   // the players flow to the courts still open. A court still mid-match waits
