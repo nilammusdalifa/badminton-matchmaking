@@ -7,8 +7,8 @@ import { mergeSessions, sameSync } from "./syncMerge";
 import type { Match } from "../types";
 
 /** What actually lives at `sessions/{id}/data` — the shared game data plus a
- * `rev` counter used purely to detect stale writes (see useSessionStore's
- * merge-guard refs). `rev` can't live at its own sibling path instead: the
+ * `rev` counter used purely to detect stale writes (see `baseRevRef` in
+ * useLiveSync). `rev` can't live at its own sibling path instead: the
  * deployed security rules only grant `.read` on `data` itself, and changing
  * that means hand-editing rules in the Firebase Console, which isn't
  * something this app can do for you. */
@@ -122,7 +122,7 @@ export function pushSessionOwnership(sessionId: string, pin: string, ownerUid: s
  * Player view, by an Umpire device once it's claimed access, and by the
  * organizer's own device (so an Umpire's edits from elsewhere don't get
  * silently overwritten the next time the organizer's device saves its own
- * change — see the merge-guard refs in useSessionStore). Returns an
+ * change — see the subscriptions in useLiveSync). Returns an
  * unsubscribe function.
  */
 export function subscribeToRemoteSession(sessionId: string, callback: (payload: FirebasePayload | null) => void): () => void {

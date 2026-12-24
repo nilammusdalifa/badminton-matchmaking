@@ -31,7 +31,7 @@ export interface PersistedState {
  * Firebase mirror path and the share link/PIN don't change every reload.
  * Deliberately a separate localStorage key from `PersistedState`, not part
  * of it: it must never be overwritten by data received from a *remote*
- * session (see the Firebase sync effects in useSessionStore), and it's
+ * session (see the Firebase sync effects in useLiveSync), and it's
  * never pushed to Firebase either — a remote viewer has no business knowing
  * a session's local identity fields, only its shared game data. */
 export interface LocalSessionIdentity {

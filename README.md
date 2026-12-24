@@ -15,6 +15,9 @@ npm run dev
 - `src/hooks/useSessionStore.ts` — all app state and business logic (match
   suggestions, fairness scoring, roster/session lifecycle), exposed as a single
   hook that returns typed view models per screen.
+- `src/hooks/useLiveSync.ts` — live sharing with Firebase, called by the store:
+  sign-in, listening to the shared copy, and saving this device's copy as a
+  merged transaction.
 - `src/lib/session.ts` — pure helper functions (priority scoring, team
   balancing, suggestion building) used by the hook.
 - `src/components/tabs/` — the four main screens (Session, Matches, Rankings, Manage).

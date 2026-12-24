@@ -78,8 +78,8 @@ export function useLiveSync(opts: LiveSyncOptions) {
   const umpireGenRef = useRef(0);
   // P0 fix: a device that can write (organizer, or Umpire) must never push
   // before it has heard back from its OWN subscription at least once —
-  // otherwise the persistence effect's very first run, on mount, fires with
-  // nothing but blank initial state (no players/matches yet) and pushes
+  // otherwise the store's persistence effect's very first run, on mount,
+  // fires with nothing but blank initial state (no players/matches yet) and pushes
   // that over whatever the real shared session already has, before the
   // async Firebase read that would have pulled the real data down even had
   // a chance to land. Reproduced directly: an Umpire whose PIN was accepted
@@ -104,7 +104,7 @@ export function useLiveSync(opts: LiveSyncOptions) {
 
   /** Puts a newer server copy on screen. Changes this device hasn't sent yet
    * are merged with it rather than replaced; the merged copy is then sent by
-   * the persistence effect. A viewer, or a device that has never synced this
+   * the store's persistence effect. A viewer, or a device that has never synced this
    * session (an umpire just joining), takes the server's copy as it is.
    * Returns live matches the merge had to drop. */
   const applyRemoteUpdate = useCallback(
@@ -253,7 +253,7 @@ export function useLiveSync(opts: LiveSyncOptions) {
     if (dropped.length) optsRef.current.showToast(copy.toast.matchClash(copy.courtName(dropped[0].courtId)), 4000);
   };
 
-  /** Records this device's latest copy (from the persistence effect) and sends it if it changed. */
+  /** Records this device's latest copy (from the store's persistence effect) and sends it if it changed. */
   const sendLatest = useCallback((persisted: PersistedState) => {
     persistedRef.current = persisted;
     syncNowRef.current();
