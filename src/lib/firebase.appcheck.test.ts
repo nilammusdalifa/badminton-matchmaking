@@ -17,9 +17,9 @@ vi.mock("firebase/app-check", () => ({
     appCheckArgs.push(options);
     return {};
   }),
-  ReCaptchaV3Provider: class {
+  ReCaptchaEnterpriseProvider: class {
     constructor(public siteKey: string) {
-      calls.push("ReCaptchaV3Provider");
+      calls.push("ReCaptchaEnterpriseProvider");
     }
   },
 }));
@@ -61,10 +61,10 @@ describe("firebase.ts App Check", () => {
     stubConfig();
     vi.stubEnv("VITE_APPCHECK_SITE_KEY", "site-key");
     await loadFirebaseModule();
-    expect(calls).toEqual(["initializeApp", "ReCaptchaV3Provider", "initializeAppCheck", "getAuth", "getDatabase"]);
+    expect(calls).toEqual(["initializeApp", "ReCaptchaEnterpriseProvider", "initializeAppCheck", "getAuth", "getDatabase"]);
   });
 
-  it("uses the reCAPTCHA v3 provider with the site key and auto-refreshing tokens", async () => {
+  it("uses the Fraud Defense (reCAPTCHA Enterprise) provider with the site key and auto-refreshing tokens", async () => {
     stubConfig();
     vi.stubEnv("VITE_APPCHECK_SITE_KEY", "site-key");
     await loadFirebaseModule();

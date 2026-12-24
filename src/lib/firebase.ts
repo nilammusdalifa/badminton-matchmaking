@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { connectAuthEmulator, getAuth, signInAnonymously, onAuthStateChanged, type Auth } from "firebase/auth";
 import { connectDatabaseEmulator, getDatabase, type Database } from "firebase/database";
 
@@ -19,7 +19,10 @@ const firebaseConfig = {
  * of crashing at import time. */
 export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.databaseURL);
 
-/** Optional reCAPTCHA v3 site key for Firebase App Check. App Check makes the
+/** Optional Fraud Defense (reCAPTCHA Enterprise) site key for Firebase App
+ * Check: the provider the web app is registered with in the Firebase console
+ * (App Check → Apps). A plain reCAPTCHA v3 provider here would be refused with
+ * a 400 on every token. App Check makes the
  * database refuse requests that don't come from this app, which blunts the
  * "sign in as a fresh anonymous user for 5 more PIN tries" trick. With no key
  * set (local dev, tests, a fresh checkout) it is skipped entirely. */
@@ -33,7 +36,7 @@ function createApp(): FirebaseApp | null {
   // carries a token.
   if (appCheckSiteKey) {
     initializeAppCheck(created, {
-      provider: new ReCaptchaV3Provider(appCheckSiteKey),
+      provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
       isTokenAutoRefreshEnabled: true,
     });
   }
