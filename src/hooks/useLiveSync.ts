@@ -41,17 +41,14 @@ export function useLiveSync(opts: LiveSyncOptions) {
   const [remoteConnected, setRemoteConnected] = useState(false);
   const [remoteMissing, setRemoteMissing] = useState(false);
 
-  // Merge-guard for two-way sync: every device that can write (the
-  // organizer, or an Umpire elsewhere) tags its own pushes with a `rev` that
-  // only ever increases. `localRevRef` is the highest rev *this* device has
-  // authored; `lastKnownRemoteRevRef` is the highest rev it's seen from
-  // anywhere. An incoming update is only applied if it's actually newer than
-  // this device's own last write — otherwise it's either this device's own
-  // echo coming back, or a stale/out-of-order snapshot, and applying it
-  // would silently clobber a more recent local edit. `isApplyingRemoteRef`
-  // tells the persistence effect "this state change came from a merge, not
-  // a fresh local action" so it doesn't re-push it (which would otherwise
-  // ping-pong forever) or double-count it as a new revision.
+  // The server's copy carries a `rev` that goes up by one with every save
+  // from any device. An incoming snapshot is only applied when its rev is
+  // newer than `baseRevRef`; anything else is this device's own save coming
+  // back, or an older snapshot arriving late, and applying it would undo a
+  // more recent edit. Applying a snapshot doesn't send it straight back:
+  // the save after it only goes out when this device's copy differs from
+  // the one the server holds (`sameSync`), which stops two devices bouncing
+  // the same copy between them.
   // The last copy of the shared session this device knows the server holds,
   // and its rev. A save is a transaction that writes this device's copy when
   // the server still holds that rev, and otherwise merges this device's
