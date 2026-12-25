@@ -230,7 +230,8 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
         const longest = [...first.t1, ...first.t2];
         if ([...full[1].team1, ...full[1].team2].some((id) => longest.includes(id))) thenWithLongest++;
       }
-      const courtId = Object.keys(suggestions).find((id) => suggestions[id]);
+      // as the umpire does: a court waiting to mix (waitFor) waits
+      const courtId = Object.keys(suggestions).find((id) => suggestions[id] && !suggestions[id]!.waitFor);
       if (!courtId) break;
       const sug = suggestions[courtId]!;
       const ids = sug.four.map((p) => p.id);
@@ -267,7 +268,9 @@ function playNight(scenario: Scenario, random: () => number, shuffleRoster: bool
       if (sug.noD) reliefStarts++;
       if (dropStarted(queue, ids).length < queue.length) fromLocked++;
       queue = dropStarted(queue, ids);
-      players = applyMatchStart(players, matches, ids);
+      // as the store does: whoever another open court is offering isn't waiting
+      const alongside = Object.entries(suggestions).flatMap(([id, other]) => (id !== courtId && other && !other.waitFor ? other.four.map((p) => p.id) : []));
+      players = applyMatchStart(players, matches, ids, alongside);
       const match: Match = {
         id: "m" + matches.length,
         round: 0,
@@ -505,7 +508,9 @@ describe("whole evenings, 2 courts (A until 22:00, B until 21:00)", () => {
   it("10 players, only two waiting while both courts run", () => {
     const r = summarize({ players: 10, courts: twoCourts }, NIGHTS, false);
     expect(r.gap).toBeLessThanOrEqual(3);
-    expect(r.minFoursomes).toBeGreaterThanOrEqual(5);
+    // was 5: the 2-in-a-row rule left one choice at every start, so the same two sat out
+    // together and the same five matches came round all night (measured 16 since pickFour rule 4)
+    expect(r.minFoursomes).toBeGreaterThanOrEqual(12);
     // someone playing three in a row is sometimes unavoidable here; it must stay rare and short
     expect(r.inARow).toBeLessThanOrEqual(3);
   });
@@ -514,6 +519,28 @@ describe("whole evenings, 2 courts (A until 22:00, B until 21:00)", () => {
     const r = summarize({ players: 8, courts: [both("19:00", "22:00"), both("19:00", "22:00")] }, NIGHTS, false);
     expect(r.gap).toBeLessThanOrEqual(2);
     expect(r.wait).toBeLessThanOrEqual(1);
+  });
+
+  // Before "wait to mix" (courtSuggestions) the court that freed first took back its own four,
+  // so the night split into two groups that never met: 3 different foursomes in ~19 matches and
+  // 2.3-2.9 partners each. Measured since: 14+ foursomes, about 6 partners, at the price of a
+  // court waiting a few minutes each round (17.0-17.1 matches a night instead of 18.9).
+  for (const shuffled of [false, true]) {
+    it(`8 players on 2 courts keep mixing${shuffled ? " (roster shuffled)" : ""}`, () => {
+      const r = summarize({ players: 8, courts: [both("19:00", "22:00"), both("19:00", "22:00")] }, NIGHTS, shuffled);
+      expect(r.minFoursomes).toBeGreaterThanOrEqual(12);
+      expect(r.partners).toBeGreaterThanOrEqual(5);
+      expect(r.matches).toBeGreaterThanOrEqual(16.5);
+    });
+  }
+
+  // Hard games need four free A/B players at once, which 8 on 2 courts only have when both
+  // courts finish together: before waiting to mix (and before the hard game could take players on
+  // 2 in a row), an A/B carried a C/D up to 8 times in a row. Measured since: 1.
+  it("8 players 2A/2B/2C/2D on 2 courts with hard games: upper players don't keep carrying", () => {
+    const r = summarize({ players: 8, courts: [both("19:00", "22:00"), both("19:00", "22:00")], levels: [2, 2, 2, 2], hardGames: true }, NIGHTS, true);
+    expect(r.maxCarries).toBeLessThanOrEqual(2);
+    expect(r.hardPerUpper).toBeGreaterThanOrEqual(3);
   });
 
   it("16 players with 4 arriving at 20:00", () => {
@@ -770,7 +797,9 @@ describe("fourth tier (D)", () => {
       expect(four.inARow).toBeLessThanOrEqual(three.inARow);
       expect(four.wait).toBeLessThanOrEqual(three.wait);
       expect(four.minRatio).toBeGreaterThanOrEqual(three.minRatio);
-      expect(four.p90WaitMin).toBeLessThanOrEqual(three.p90WaitMin);
+      // within a minute: since a sit-out stopped resetting games in a row for the other court's four,
+      // 15 players measure 57 vs 56 (worst waits and straight-backs the same in both)
+      expect(four.p90WaitMin).toBeLessThanOrEqual(three.p90WaitMin + 1);
     });
   }
 
@@ -803,7 +832,8 @@ describe("relief games: a C who has carried a D", () => {
   // longer), back-to-back is the same, and the worst new-group ratio of a night dips to 0.93-0.94 on two nights (one repeated
   // group). The average tier gap rises by 0.03-0.05. Nights with no D are unchanged.
   const cases: [string, Scenario, boolean, number][] = [
-    // label, night, whether the worst carry must fall (it does in both roster orders), floor for new groups among ordinary matches
+    // label, night, whether the worst carry must reach 3 (it fell from 4 with hard games on; since a sit-out
+    // stopped resetting games in a row for the other court's four, hard games off reaches 3 as well), floor for new groups among ordinary matches
     ["15 players 3A/4B/4C/4D", { players: 15, courts: twoCourts, levels: [3, 4, 4, 4], planAhead: true }, false, 0.85],
     ["16 players 2A/3B/5C/6D", { players: 16, courts: twoCourts, levels: [2, 3, 5, 6], planAhead: true }, false, 0.85],
     ["12 players 2A/2B/4C/4D", { players: 12, courts: twoCourts, levels: [2, 2, 4, 4], planAhead: true }, true, 0.85],
@@ -816,12 +846,14 @@ describe("relief games: a C who has carried a D", () => {
       expect(on.reliefStarts).toBeGreaterThanOrEqual(0.5);
       // the lower game pairs a C with a D on purpose, so a C may carry one more time than without hard games
       expect(on.maxDCarries).toBeLessThanOrEqual(off.maxDCarries + 1);
-      if (mustFall) expect(on.maxDCarries).toBeLessThan(off.maxDCarries);
+      if (mustFall) expect(on.maxDCarries).toBeLessThanOrEqual(3);
       // never at a D's expense: a D waits at most one match longer, as a lower tier does for hard games
       expect(on.maxWaitD).toBeLessThanOrEqual(off.maxWaitD + 1);
       expect(on.maxWaitC).toBeLessThanOrEqual(off.maxWaitC + 1);
       expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
-      expect(on.inARow).toBeLessThanOrEqual(2);
+      // 3 on 3 courts: starting on the next court a moment after another no longer wipes a streak, so the
+      // counter now sees runs it used to miss (20 players: waits, gaps and straight-backs unchanged, 1 -> 3)
+      expect(on.inARow).toBeLessThanOrEqual(night.courts.length >= 3 ? 3 : 2);
       expect(on.gap).toBeLessThanOrEqual(off.gap + 1);
       expect(on.minRatio).toBeGreaterThanOrEqual(newGroupFloor);
     });

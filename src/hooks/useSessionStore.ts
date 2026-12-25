@@ -780,7 +780,7 @@ export function useSessionStore() {
   // match funnels through this one function, so checking again here is what
   // actually guarantees it — not just a UI convention two callers happen to follow.
   const startMatchWithPlayers = useCallback(
-    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string) => {
+    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string, alongside: readonly string[] = []) => {
       const allFour = [...ids1, ...ids2];
       if (new Set(allFour).size < 4) {
         showToast(copy.toast.pickFour);
@@ -821,7 +821,7 @@ export function useSessionStore() {
           // this match later can put everyone back exactly where they were.
           counterSnapshot: buildCounterSnapshot(before.players, before.matches, four),
         };
-        const players = applyMatchStart(before.players, before.matches, four);
+        const players = applyMatchStart(before.players, before.matches, four, alongside);
         const requestedPairs = s.requestedPairs.filter(
           ([a, b]) => !((ids1.includes(a) && ids1.includes(b)) || (ids2.includes(a) && ids2.includes(b))),
         );
@@ -852,7 +852,10 @@ export function useSessionStore() {
       // ignores what earlier courts have already claimed.
       const sug = suggestions[courtId];
       if (!sug) return;
-      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id]);
+      // whoever another open court is offering starts there next: their games in a row carry on
+      // (a court waiting to mix isn't starting anyone, so its four are really waiting)
+      const alongside = Object.entries(suggestions).flatMap(([id, other]) => (id !== courtId && other && !other.waitFor ? other.four.map((p) => p.id) : []));
+      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id], undefined, alongside);
     },
     [suggestions, startMatchWithPlayers],
   );
@@ -2016,6 +2019,7 @@ export function useSessionStore() {
               team2Label: suggestion.team2.map((p) => p.name).join(" & "),
               reason: suggestionReason(suggestion),
               locked: suggestion.queueIndex !== undefined && suggestion.queueIndex < state.queue.length,
+              ...(suggestion.waitFor ? { waitFor: state.courts.find((c) => c.id === suggestion.waitFor)?.name ?? suggestion.waitFor } : {}),
               onStart: () => startMatch(court.id),
               onRegenerate: suggestion.queueIndex !== undefined ? () => shuffleQueue(suggestion.queueIndex as number) : () => rerollSuggestion(court.id),
             }
@@ -2053,10 +2057,12 @@ export function useSessionStore() {
   // the queue tags, the queue's preview and a viewer's own line. Every open
   // court's suggestion can start now, so each is "Up next", as its card says;
   // the plan items no court took come after. With no court free, the first of
-  // those is next: it takes the first court to free. `groups[0]` is everyone
-  // in a next match, then one entry per later match.
+  // those is next: it takes the first court to free. A court waiting to mix
+  // (`waitFor`) isn't offering its four a match: the plan says who plays once
+  // the court it waits for is done. `groups[0]` is everyone in a next match,
+  // then one entry per later match.
   const upcoming = useMemo(() => {
-    const onCourts = Object.values(suggestions).flatMap((sg) => (sg ? [sg] : []));
+    const onCourts = Object.values(suggestions).flatMap((sg) => (sg && !sg.waitFor ? [sg] : []));
     const used = new Set(onCourts.flatMap((sg) => (sg.queueIndex !== undefined ? [sg.queueIndex] : [])));
     const left = plan.flatMap((item, index) => (used.has(index) ? [] : [{ index, ids: [...item.team1, ...item.team2] }]));
     const groups = onCourts.length > 0 ? [onCourts.flatMap((sg) => sg.four.map((p) => p.id)), ...left.map((l) => l.ids)] : left.map((l) => l.ids);

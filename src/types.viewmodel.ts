@@ -139,6 +139,9 @@ export interface CourtViewModel {
     reason: string;
     /** Starts exactly as shown; otherwise a preview that may change. */
     locked: boolean;
+    /** These four just played together: the court waits for this court (its
+     * name) to finish so the groups can mix. Starting is still allowed. */
+    waitFor?: string;
     onStart: () => void;
     onRegenerate: () => void;
   } | null;

@@ -213,6 +213,9 @@ export interface Suggestion {
   noD?: boolean;
   /** The lower game that goes with a hard game (see `QueueItem.lower`). Absent when not. */
   lower?: true;
+  /** The four just played together and the only way to mix them is the court
+   * still playing: the id of that court, to wait for. Absent when not. */
+  waitFor?: string;
 }
 
 export interface SessionHistoryEntry {

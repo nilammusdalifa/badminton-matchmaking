@@ -842,6 +842,15 @@ function combinations<T>(items: T[], k: number): T[][] {
 
 /** Nobody is picked for a third match in a row while others are available. */
 export const MAX_CONSECUTIVE = 2;
+
+/** A foursome as a key: its ids sorted. */
+const fourKey = (ids: readonly string[]) => [...ids].sort().join("|");
+
+/** Every foursome that has played (or is playing) tonight, by `fourKey`. */
+export function playedFoursomes(matches: Match[]): Set<string> {
+  return new Set(matches.map((m) => fourKey([...m.t1, ...m.t2])));
+}
+
 /** How many of the highest-priority players are weighed against each other. */
 const CANDIDATE_WINDOW = 8;
 /** How many of the best-scoring groups Shuffle cycles through. */
@@ -904,7 +913,8 @@ export function groupCost(
  *     play (at most 4, by priority). `opts.forced`, when given, replaces this
  *     group (a hard game's must-play and due players); its players need not be
  *     in `pool`, which then only supplies the rest.
- *  2. Nobody plays a third match in a row, unless too few others are ready.
+ *  2. Nobody plays a third match in a row, unless too few others are ready:
+ *     then every rested player plays, and a third in a row comes before a fourth.
  *  3. The rest are chosen from the next 8 by priority: every combination is
  *     costed as `8 × familiarity − Σ priority + 6 × Σ (rotation games − fewest)`,
  *     where familiarity is how often each pair of the four has already shared
@@ -923,14 +933,25 @@ export function groupCost(
  *     just finished together get split up rather than sent straight back out
  *     as the same group, and neither
  *     balance nor variety ever costs anyone a turn: they only choose between
- *     groups that are otherwise equal. */
+ *     groups that are otherwise equal.
+ *  4. No exact repeats (`opts.played`, the foursomes already played): when the
+ *     pick is a foursome that has played before and rule 2 held someone back,
+ *     one player on two in a row may play a third instead, once a night
+ *     (`maxConsecutive` not past 2), taking the place of a rested player who
+ *     has also just played. Nobody who has waited is left out for it. With 10
+ *     on 2 courts rule 2 otherwise leaves one choice at every start, the same
+ *     two sit out together all night and the same five matches come round.
+ *     Only with 6 or fewer free (the four just off court and two waiting), and
+ *     not on a single court: 5 or 6 players there have only a few foursomes,
+ *     so it would fire all night (their variety comes from the split instead),
+ *     and a bigger pool has other groups to choose from. */
 export function pickFour(
   pool: Player[],
   meet: Map<string, number>,
   seed = 0,
   singleCourt = false,
   extraReady = 0,
-  opts: { forced?: Player[]; avoidAC?: boolean; partner?: Map<string, number>; matchup?: Map<string, number>; uneven?: Set<string>; lookahead?: boolean } = {},
+  opts: { forced?: Player[]; avoidAC?: boolean; partner?: Map<string, number>; matchup?: Map<string, number>; uneven?: Set<string>; lookahead?: boolean; played?: Set<string> } = {},
 ): Player[] | null {
   if (pool.length < 4) return null;
   const waitWeight = singleCourt ? SINGLE_COURT_WAIT_WEIGHT : 1;
@@ -940,13 +961,22 @@ export function pickFour(
   const sorted = playerPriority(pool);
   let rest = sorted.filter((p) => !must.some((m) => m.id === p.id));
   const rested = rest.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE);
+  // rule 4: who may play a third in a row, if rule 2 holds them back
+  const third = !singleCourt && pool.length <= LOOKAHEAD_PLAYERS && rested.length >= 4 - must.length ? rest.filter((p) => p.consecutiveGames === MAX_CONSECUTIVE && (p.maxConsecutive || 0) <= MAX_CONSECUTIVE) : [];
+  // too few rested: every rested player plays, and the places left go to a third in a row before a fourth
+  const lead = rested.length >= 4 - must.length ? must : [...must, ...rested];
   if (rested.length >= 4 - must.length) rest = rested;
+  else {
+    rest = rest.filter((p) => !rested.includes(p));
+    const onTwo = rest.filter((p) => p.consecutiveGames <= MAX_CONSECUTIVE);
+    if (onTwo.length >= 4 - lead.length) rest = onTwo;
+  }
   rest = rest.slice(0, CANDIDATE_WINDOW);
 
   const minGames = Math.min(...[...pool, ...must].map(rotationGames));
-  const ranked = combinations(rest, 4 - must.length)
+  const rank = (combos: Player[][]) => combos
     .map((combo) => {
-      const four = [...must, ...combo];
+      const four = [...lead, ...combo];
       const { cost, familiarity } = groupCost(four, meet, minGames, waitWeight, opts.avoidAC);
       // how the four would be split, for the tie-breaks: unsplittable, repeated partnerships, tier gap
       const split = pickBalancedFoursome(four, opts.partner, opts.matchup, opts.uneven);
@@ -959,9 +989,17 @@ export function pickFour(
       return { four, familiarity, cost, unsplittable, repeats, gap: opts.avoidAC ? 0 : gap, ahead };
     })
     .sort((x, y) => x.cost - y.cost || Number(x.unsplittable) - Number(y.unsplittable) || x.repeats - y.repeats || x.gap - y.gap || y.ahead - x.ahead);
-  // never empty: `pool` has 4+ players and at most `must.length` of them are in `must`,
-  // so `rest` always holds the 4 - must.length still needed
-  return ranked[seed % Math.min(ranked.length, SHUFFLE_CHOICES)].four;
+  const ranked = rank(combinations(rest, 4 - lead.length));
+  // never empty: `pool` has 4+ players and at most `lead.length` of them are in `lead`,
+  // so `rest` always holds the 4 - lead.length still needed
+  const picked = ranked[seed % Math.min(ranked.length, SHUFFLE_CHOICES)].four;
+  if (!opts.played?.has(fourKey(picked.map((p) => p.id))) || third.length === 0 || must.length === 4) return picked;
+  // rule 4: everyone in the pick who has waited stays in; one third-in-a-row player takes another's place
+  const waited = picked.filter((p) => p.skipped > 0 && !must.includes(p));
+  const swappable = picked.filter((p) => p.skipped === 0 && !must.includes(p));
+  const options = third.flatMap((t) => swappable.map((out) => [...waited, ...swappable.filter((p) => p !== out), t]));
+  const fresh = rank(options).filter((x) => !opts.played!.has(fourKey(x.four.map((p) => p.id))));
+  return fresh.length > 0 ? fresh[0].four : picked;
 }
 
 /** `pickFour`'s tie-break (d): the fresh splits (`freshSplits`) of `four`
@@ -1099,6 +1137,7 @@ export function buildSuggestion(
   }
 
   const extraReady = options.extraReady ?? 0;
+  const played = playedFoursomes(matches);
   // Hard games only with the switch on: with it off the night runs as before,
   // even when an all-A/B match happens to be on court.
   let four: Player[] | null = null;
@@ -1110,8 +1149,13 @@ export function buildSuggestion(
     const hardActive = !!options.hardPlanned || matches.some((m) => m.status === "in_progress" && isHardMatch(m, levelOf));
     const dCarries = dCarriesSinceRelief(players, matches);
     const openCourts = options.openCourts ?? 1;
+    // the same 2-in-a-row rule as `pickFour`, with its fallback: when fewer than four are
+    // rested (everyone plays every match, as with 8 on 2 courts) a third in a row comes
+    // before a fourth, and only when even that is too few can it hold nobody back
+    const rested = ordered.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE);
+    const onTwo = ordered.filter((p) => p.consecutiveGames <= MAX_CONSECUTIVE);
     const pick = hardGamePick({
-      pool: ordered.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE),
+      pool: rested.length >= 4 ? rested : onTwo.length >= 4 ? onTwo : ordered,
       mustPlay: mustPlayers(pool, extraReady),
       dCarries,
       enabled: true,
@@ -1143,9 +1187,9 @@ export function buildSuggestion(
             : copy.reason.plain(label);
       }
     }
-    four ??= pickFour(pool, meet, seed, options.singleCourt, extraReady, { avoidAC: hardActive || !!options.avoidAC, partner, matchup, uneven, lookahead });
+    four ??= pickFour(pool, meet, seed, options.singleCourt, extraReady, { avoidAC: hardActive || !!options.avoidAC, partner, matchup, uneven, lookahead, played });
   } else {
-    four = pickFour(pool, meet, seed, options.singleCourt, extraReady, { partner, matchup, uneven, lookahead });
+    four = pickFour(pool, meet, seed, options.singleCourt, extraReady, { partner, matchup, uneven, lookahead, played });
   }
   if (!four) return null;
   const split = pickBalancedFoursome(four, partner, matchup, uneven);
@@ -1364,22 +1408,30 @@ export function planQueue(args: {
     let firstFresh = depth; // slots from here on were picked, not kept
     let keeping = true;
 
+    let finished = 0; // running courts the plan has already let finish
+    const finishNext = () => {
+      const done = running[finished++];
+      if (!done) return;
+      const finishing = [...done.t1, ...done.t2];
+      M = M.map((m) => (m.id === done.id ? { ...m, status: "completed" as const } : m));
+      P = P.map((p) => (finishing.includes(p.id) ? { ...p, games: p.games + 1 } : p));
+    };
+
     for (let j = 0; j < depth; j++) {
-      let item: QueueItem | null = null;
-      const kept = existing[j];
-      if (keeping && kept && !(seedAt && seedAt.index === j) && !staleHard(kept)) {
-        const ready = new Set(readyPool(P, M).map((p) => p.id));
-        const ids = itemIds(kept);
-        if (new Set(ids).size === 4 && ids.every((id) => ready.has(id))) item = kept;
-      }
-      if (!item) {
+      const choose = (): QueueItem | null => {
+        const kept = existing[j];
+        if (keeping && kept && !(seedAt && seedAt.index === j) && !staleHard(kept)) {
+          const ready = new Set(readyPool(P, M).map((p) => p.id));
+          const ids = itemIds(kept);
+          if (new Set(ids).size === 4 && ids.every((id) => ready.has(id))) return kept;
+        }
         if (keeping) firstFresh = j;
         keeping = false;
         const extraReady = 4 * Math.max(j, running.length ? 1 : 0);
         const seed = seedAt && seedAt.index === j ? seedAt.seed : (args.seeds?.[j] ?? 0);
         const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore });
-        if (!sug) break;
-        item = {
+        if (!sug) return null;
+        return {
           team1: [sug.team1[0].id, sug.team1[1].id],
           team2: [sug.team2[0].id, sug.team2[1].id],
           seed,
@@ -1390,18 +1442,28 @@ export function planQueue(args: {
           ...(sug.lower ? { lower: true as const } : {}),
           ...(sug.noD ? { noD: true } : {}),
         };
+      };
+      const wasKeeping: boolean = keeping;
+      const wasFirstFresh: number = firstFresh;
+      let item = choose();
+      if (!item) break;
+      // wait to mix (see `courtSuggestions`): a fresh pick of the four who just played together,
+      // with a court still playing, waits for that court and is picked again with its four free
+      if (item !== existing[j] && finished < running.length && readyPool(P, M).length === 4 && justPlayedTogether(itemIds(item), M)) {
+        finishNext();
+        keeping = wasKeeping;
+        firstFresh = wasFirstFresh;
+        item = choose() ?? item;
       }
       out.push(item);
 
-      // the world as item j+1 will see it: the next-longest court finishes, then this match starts
-      const done = running[j];
-      if (done) {
-        const finishing = [...done.t1, ...done.t2];
-        M = M.map((m) => (m.id === done.id ? { ...m, status: "completed" as const } : m));
-        P = P.map((p) => (finishing.includes(p.id) ? { ...p, games: p.games + 1 } : p));
-      }
+      // the world as item j+1 will see it: the next-longest court finishes (unless this one waited for it), then this match starts
+      const freed = finished <= j && finished < running.length;
+      if (finished <= j) finishNext();
       const ids = itemIds(item);
-      P = applyMatchStart(P, M, ids);
+      // with no court finishing in between, item j+1 starts at the same moment as this one: nobody
+      // free has sat a match out in time, so their games in a row carry on (see `applyMatchStart`)
+      P = applyMatchStart(P, M, ids, freed ? [] : P.map((p) => p.id));
       M = [...M, { id: "queue" + j, round: 0, num: M.length + 1, courtId: "", status: "in_progress", t1: item.team1, t2: item.team2, s1: 0, s2: 0, elapsedAtTick0: 0 }];
       pairs = pairs.filter(([a, b]) => !((item!.team1.includes(a) && item!.team1.includes(b)) || (item!.team2.includes(a) && item!.team2.includes(b))));
     }
@@ -1417,6 +1479,17 @@ export function planQueue(args: {
   return second[h]?.hard ? second : first.out;
 }
 
+/** All four just came off court together: each one's latest match is the same
+ * finished match. */
+function justPlayedTogether(four: readonly string[], matches: Match[]): boolean {
+  const last = (id: string) => {
+    for (let i = matches.length - 1; i >= 0; i--) if (matches[i].t1.includes(id) || matches[i].t2.includes(id)) return matches[i];
+    return null;
+  };
+  const m = last(four[0]);
+  return !!m && m.status === "completed" && four.every((id) => last(id) === m);
+}
+
 /** Suggestions for every court that can take a match right now, keyed by
  * court id — computed once so the court card, "Start Match", the manual-assign
  * modal and auto-fill all show and start the same four. Free courts take the
@@ -1424,7 +1497,13 @@ export function planQueue(args: {
  * exclude whoever earlier courts already claimed. A court that is paused,
  * busy or closing soon has no entry; `null` means it's open but too few
  * players are waiting. With `hardGames`, a fresh pick may be a hard game unless
- * one is already planned in `queue` or picked for an earlier court this pass. */
+ * one is already planned in `queue` or picked for an earlier court this pass.
+ *
+ * Wait to mix: when a court's four are the four who just came off court
+ * together, nobody else is free and another court is still playing, the suggestion says to wait
+ * for it (`waitFor`, the court playing longest). Otherwise a roster with no
+ * one else free (8 on 2 courts) splits into two groups that never meet. The
+ * umpire can still start it anyway. */
 export function courtSuggestions(
   courts: Court[],
   players: Player[],
@@ -1459,6 +1538,12 @@ export function courtSuggestions(
       next++;
     }
     suggestion ??= buildSuggestion(players, matches, requestedPairs, claimed, seeds[court.id] || 0, { ...options, hardPlanned, lowerPlanned });
+    const running = matches.find((m) => m.status === "in_progress"); // playing longest: it started first
+    if (suggestion && running && justPlayedTogether(suggestion.four.map((p) => p.id), matches)) {
+      // only when nobody else is free: with anyone waiting, the four already mix with them
+      const four = suggestion.four.map((p) => p.id);
+      if (readyPool(players, matches).every((p) => claimed.includes(p.id) || four.includes(p.id))) suggestion = { ...suggestion, waitFor: running.courtId };
+    }
     out[court.id] = suggestion;
     if (suggestion) claimed.push(...suggestion.four.map((p) => p.id));
     if (suggestion?.hard) hardPlanned = true;
@@ -1469,14 +1554,19 @@ export function courtSuggestions(
 
 /** The rotation counters after `four` start a match: they reset their wait
  * and add a game in a row; every other ready player who isn't on a court
- * waits one more. `matches` is the list BEFORE the new match is added. */
-export function applyMatchStart(players: Player[], matches: Match[], four: readonly string[]): Player[] {
+ * waits one more. `matches` is the list BEFORE the new match is added.
+ * `alongside`: players picked for another open court at the same moment. They
+ * still count this as a sit-out (so they stay first in line for that court),
+ * but their games in a row carry on: resetting them would make the next round
+ * treat them as rested and send the same four out again. */
+export function applyMatchStart(players: Player[], matches: Match[], four: readonly string[], alongside: readonly string[] = []): Player[] {
   return players.map((p) => {
     if (four.includes(p.id)) {
       const consecutiveGames = (p.consecutiveGames || 0) + 1;
       return { ...p, skipped: 0, consecutiveGames, skipNextRound: false, maxConsecutive: Math.max(p.maxConsecutive || 0, consecutiveGames) };
     }
-    if (p.status === "ready" && !isPlaying(p.id, matches)) return { ...p, skipped: p.skipped + 1, consecutiveGames: 0, skipNextRound: false };
+    if (p.status === "ready" && !isPlaying(p.id, matches))
+      return { ...p, skipped: p.skipped + 1, consecutiveGames: alongside.includes(p.id) ? p.consecutiveGames : 0, skipNextRound: false };
     return p;
   });
 }

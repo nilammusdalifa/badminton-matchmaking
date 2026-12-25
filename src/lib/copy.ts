@@ -197,6 +197,10 @@ export const copy = {
     upNext: "Up next",
     keptOpen: "Kept open for 1 more match",
     startMatch: "Start match",
+    /** A free court holding its four until another court finishes, so the groups can mix. */
+    waitToMix: (court: string) => `Waiting for ${court} so groups can mix`,
+    waitToMixWhy: (court: string) => `These four just played together. When ${court} finishes, both courts get new groups.`,
+    startAnyway: "Start anyway",
     inQueueNeedMore: (inQueue: number, missing: number) => `${inQueue} in queue · need ${missing} more to start`,
     notEnoughInQueue: "Not enough players in the queue yet",
     assignManually: "+ Assign players manually",

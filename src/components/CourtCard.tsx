@@ -121,7 +121,9 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
           <>
             {court.keptOpen && <div className={styles.keptOpen}>{copy.court.keptOpen}</div>}
             {readOnly ? (
-              suggestion ? (
+              suggestion?.waitFor ? (
+                <div className={styles.noSuggestion}>{copy.court.waitToMix(suggestion.waitFor)}</div>
+              ) : suggestion ? (
                 <div className={styles.suggestion}>
                   <div className={styles.upNextLabel}>{suggestion.locked ? copy.court.upNext : `${copy.court.upNext} · ${copy.session.mayChange}`}</div>
                   {teams(suggestion.team1Label, suggestion.team2Label)}
@@ -129,6 +131,19 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
               ) : (
                 <div className={styles.noSuggestion}>{copy.court.open}</div>
               )
+            ) : suggestion?.waitFor ? (
+              <>
+                <div className={styles.noteStrong}>{copy.court.waitToMix(suggestion.waitFor)}</div>
+                <div className={styles.noSuggestion}>{copy.court.waitToMixWhy(suggestion.waitFor)}</div>
+                <div className={styles.actionsRow}>
+                  <button className={`sm-btn sm-btn-secondary ${styles.mainBtn}`} onClick={suggestion.onStart}>
+                    {copy.court.startAnyway}
+                  </button>
+                  <button className="sm-btn sm-btn-secondary sm-btn-nowrap" onClick={court.onEdit}>
+                    {copy.session.edit}
+                  </button>
+                </div>
+              </>
             ) : suggestion ? (
               <>
                 <div className={styles.suggestion}>
