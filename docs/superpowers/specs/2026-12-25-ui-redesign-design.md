@@ -61,3 +61,16 @@ of Manage, and a viewer experience built around what players *can't* do.
 ## Left to the builder
 Exact spacing values, icon choices, and wording within the house style. Component tests change only
 where markup or copy intentionally changed.
+
+## As built (changes from the design above)
+- **Scorekeeper**: the +1 is a 76px button under the typed score, not the whole half as one
+  button (an input can't sit inside a button).
+- **Manage**: the roster stays first (an earlier, tested decision: walk-ins happen all night).
+  Sharing moved up anyway: a "Copy live link" button beside the Manage title, and the Live
+  sharing panel (link + PIN) right after the roster.
+- **Matches**: winner-only and no-score matches keep a quiet Delete on the row, since they
+  have no score sheet to delete from.
+- **Session**: the tier check shows two players and "Show N more players", so a night with
+  many new players doesn't push the queue off the screen.
+- **Copy**: on-court roster buttons read "Rest after" / "Leave after" (they sit beside
+  "On court"); the court note reads "Some players here are in the match after next".
