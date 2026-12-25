@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LevelPicker } from "../LevelPicker";
+import { ShareNodesIcon } from "../icons";
 import { PlayerAddForm } from "../PlayerAddForm";
 import { copy } from "../../lib/copy";
 import type { SkillLevel } from "../../types";
@@ -66,6 +67,13 @@ export function ManageTab({
     <>
       <div className={styles.section}>
         <h1 className={styles.title}>{copy.manage.title}</h1>
+        {/* Sharing the link is the first thing a host does on a new night: one tap, here at the top. */}
+        {shareEnabled && (
+          <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={onCopyShareLink}>
+            <ShareNodesIcon />
+            {copy.manage.copyLink}
+          </button>
+        )}
       </div>
 
       <div className={styles.panel}>
@@ -73,7 +81,7 @@ export function ManageTab({
           <div className={styles.rosterTitle}>{copy.manage.roster(playersCount)}</div>
           <button
             type="button"
-            className={styles.rosterAddBtn}
+            className={`sm-btn sm-btn-small ${addOpen ? "sm-btn-secondary" : "sm-btn-primary"}`}
             aria-expanded={addOpen}
             aria-controls="roster-add"
             onClick={() => setAddOpen((open) => !open)}
@@ -109,13 +117,13 @@ export function ManageTab({
                   </div>
                   <div className={styles.rosterActions}>
                     {p.actions.map((a) => (
-                      <button key={a.label} className={styles.pillBtn} onClick={a.onClick}>
+                      <button key={a.label} className="sm-btn sm-btn-secondary sm-btn-small" onClick={a.onClick}>
                         {a.label}
                       </button>
                     ))}
                     {isOwner && (
                       <button
-                        className={styles.pillBtn}
+                        className="sm-btn sm-btn-secondary sm-btn-small"
                         aria-expanded={editing}
                         onClick={() => {
                           if (editing) {
@@ -177,16 +185,16 @@ export function ManageTab({
                       </span>
                     </label>
                     <div className={styles.editActions}>
-                      <button type="submit" className={styles.addBtn} disabled={!draftName.trim()}>
+                      <button type="submit" className="sm-btn sm-btn-primary sm-btn-small" disabled={!draftName.trim()}>
                         {copy.manage.save}
                       </button>
-                      <button type="button" className={styles.pillBtn} onClick={() => setEditingId(null)}>
+                      <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setEditingId(null)}>
                         {copy.manage.cancel}
                       </button>
                       {p.onRemove && (
                         <button
                           type="button"
-                          className={styles.removeBtn}
+                          className={`sm-btn sm-btn-danger sm-btn-small ${styles.removeBtn}`}
                           onClick={() => {
                             p.onRemove?.();
                             setEditingId(null);
@@ -204,19 +212,22 @@ export function ManageTab({
         </div>
       </div>
 
-      <div className={styles.panel}>
-        <div className={styles.panelTitle}>{copy.manage.walkIn}</div>
-        <div className={styles.panelHint}>{copy.manage.walkInHint}</div>
-        <PlayerAddForm
-          newPlayerName={newPlayerName}
-          newPlayerLevel={newPlayerLevel}
-          onNewPlayerNameChange={onNewPlayerNameChange}
-          setNewPlayerLevel={setNewPlayerLevel}
-          onAddPlayer={onAddPlayer}
-          onAddPlayers={onAddPlayers}
-          addLabel={copy.manage.addPlayer}
-        />
-      </div>
+      {shareEnabled && (
+        <div className={styles.panel}>
+          <div className={styles.panelTitle}>{copy.manage.liveSharing}</div>
+          <div className={styles.panelHint}>
+            {isOwner ? copy.manage.shareWithPin : copy.manage.shareNoPin}
+          </div>
+          <div className={styles.shareRow}>
+            <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
+              {copy.manage.copyLink}
+            </button>
+            {isOwner && <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>}
+          </div>
+          {isOwner && <div className={styles.pinHint}>{copy.manage.pinHint}</div>}
+          <div className={styles.shareUrl}>{shareUrl}</div>
+        </div>
+      )}
 
       <div className={styles.panel}>
         <div className={styles.panelTitle}>{copy.manage.partnerRequests}</div>
@@ -238,7 +249,7 @@ export function ManageTab({
               </option>
             ))}
           </select>
-          <button className={styles.addBtn} onClick={onAddPartnerRequest}>
+          <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onAddPartnerRequest}>
             {copy.manage.pairThem}
           </button>
         </div>
@@ -247,7 +258,7 @@ export function ManageTab({
             {requestedPairsVM.map((rp, i) => (
               <div className={styles.requestedRow} key={i}>
                 <span>{rp.label}</span>
-                <button className={styles.removeBtn} onClick={rp.onRemove}>
+                <button className="sm-btn sm-btn-ghost sm-btn-small" onClick={rp.onRemove}>
                   {copy.common.remove}
                 </button>
               </div>
@@ -325,36 +336,23 @@ export function ManageTab({
       </div>
       )}
 
-      {shareEnabled && (
-        <div className={styles.panel}>
-          <div className={styles.panelTitle}>{copy.manage.liveSharing}</div>
-          <div className={styles.panelHint}>
-            {isOwner ? copy.manage.shareWithPin : copy.manage.shareNoPin}
-          </div>
-          <div className={styles.shareRow}>
-            <button className={styles.addBtn} onClick={onCopyShareLink}>
-              {copy.manage.copyLink}
-            </button>
-            {isOwner && <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>}
-          </div>
-          {isOwner && <div className={styles.pinHint}>{copy.manage.pinHint}</div>}
-          <div className={styles.shareUrl}>{shareUrl}</div>
-        </div>
-      )}
-
       {isOwner && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.manage.session}</div>
           <div className={styles.dangerZone}>
-            <button className={styles.zoneBtn} onClick={onOpenSetup}>
-              {copy.manage.newSession}
-            </button>
-            <button className={`${styles.zoneBtn} ${styles.danger}`} onClick={onEndSession}>
+            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onEndSession}>
               {copy.manage.endAndSee}
             </button>
-            <button className={`${styles.zoneBtn} ${styles.dangerSolid}`} onClick={onResetSession}>
-              {copy.manage.eraseAndRestart}
+            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onOpenSetup}>
+              {copy.manage.newSession}
             </button>
+            {/* Set apart and outlined: it wipes tonight's results, so it should never be the easy tap. */}
+            <div className={styles.eraseRow}>
+              <span className="sm-hint">{copy.manage.eraseHint}</span>
+              <button className="sm-btn sm-btn-danger sm-btn-small" onClick={onResetSession}>
+                {copy.manage.eraseAndRestart}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -57,11 +57,11 @@ export function PlayerAddForm({
             <span className={styles.tierLabel}>{copy.manage.tier}</span>
             <LevelPicker value={newPlayerLevel} onChange={setNewPlayerLevel} />
           </span>
-          <button type="button" className={styles.addBtn} onClick={submitBulk}>
+          <button type="button" className="sm-btn sm-btn-primary" onClick={submitBulk}>
             {copy.manage.addAll}
           </button>
         </div>
-        <button type="button" className={styles.toggleBtn} onClick={() => setBulkMode(false)}>
+        <button type="button" className={`sm-btn sm-btn-ghost sm-btn-small ${styles.toggleBtn}`} onClick={() => setBulkMode(false)}>
           {copy.manage.addOneByOne}
         </button>
       </div>
@@ -96,12 +96,12 @@ export function PlayerAddForm({
             <span className={styles.tierLabel}>{copy.manage.tier}</span>
             <LevelPicker value={newPlayerLevel} onChange={setNewPlayerLevel} />
           </span>
-          <button type="submit" className={styles.addBtn}>
+          <button type="submit" className="sm-btn sm-btn-primary">
             {addLabel}
           </button>
         </div>
       </form>
-      <button type="button" className={styles.toggleBtn} onClick={() => setBulkMode(true)}>
+      <button type="button" className={`sm-btn sm-btn-ghost sm-btn-small ${styles.toggleBtn}`} onClick={() => setBulkMode(true)}>
         {copy.manage.pasteList}
       </button>
     </div>

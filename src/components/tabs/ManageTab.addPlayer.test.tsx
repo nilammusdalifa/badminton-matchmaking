@@ -89,8 +89,8 @@ describe("ManageTab + Add player", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
     const header = screen.getByText(copy.manage.roster(20)).parentElement as HTMLElement;
     expect(header.contains(button)).toBe(true);
-    // the form that is open by default is the lower walk-in panel only
-    expect(screen.getAllByRole("textbox", { name: copy.manage.playerName })).toHaveLength(1);
+    // no add form is open until the button is tapped
+    expect(screen.queryAllByRole("textbox", { name: copy.manage.playerName })).toHaveLength(0);
   });
 
   it("opens the add form right under the header with one tap, and focuses the name field", () => {
@@ -129,13 +129,12 @@ describe("ManageTab + Add player", () => {
     expect(document.activeElement).toBe(nameField);
   });
 
-  it("closes again with Done, and leaves the lower walk-in panel alone", () => {
+  it("closes again with Done", () => {
     render(<ManageTab {...manageProps()} />);
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerOpen }));
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerDone }));
     expect(document.getElementById("roster-add")).toBeNull();
     expect(screen.getByRole("button", { name: copy.manage.addPlayerOpen }).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText(copy.manage.walkIn)).toBeTruthy();
   });
 
   it("does not steal focus when the form is not opened from the header", () => {

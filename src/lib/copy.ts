@@ -310,8 +310,6 @@ export const copy = {
   // ---- manage tab, wizard, forms -----------------------------------------
   manage: {
     title: "Manage",
-    walkIn: "Add a walk-in player",
-    walkInHint: "Added straight to the queue.",
     addPlayer: "Add player",
     addPlayerOpen: "+ Add player",
     addPlayerDone: "Done",
@@ -328,6 +326,7 @@ export const copy = {
     session: "Session",
     endAndSee: "End & see results",
     eraseAndRestart: "Erase results & restart",
+    eraseHint: "Erases tonight's matches and stats. Players stay.",
     liveSharing: "Live sharing",
     shareWithPin: "Share the link to let people watch live. The PIN lets someone enter scores.",
     shareNoPin: "Share the link to let people watch live.",
@@ -520,8 +519,9 @@ export const copy = {
     onCourt: "On court",
     onCourtLeavingMatch: "On court · leaving after this match",
     onCourtRestingMatch: "On court · resting after this match",
-    restAfter: "Rest after this match",
-    leaveAfter: "Leave after this match",
+    /** Beside "On court", so "after this match" is implied: short enough for one row on a phone. */
+    restAfter: "Rest after",
+    leaveAfter: "Leave after",
     left: "Left session",
     rejoin: "Rejoin",
     notCheckedIn: "Not checked in",

@@ -64,15 +64,20 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
 }
 
 describe("ManageTab", () => {
-  it("puts the roster first, the danger zone last", () => {
+  it("puts the roster first, sharing next, the danger zone last", () => {
     const text = renderText(<ManageTab {...props()} />);
     const at = (s: string) => text.indexOf(s);
     expect(at("Roster (2)")).toBeGreaterThan(-1);
-    expect(at("Roster (2)")).toBeLessThan(at("Add a walk-in player"));
-    expect(at("Add a walk-in player")).toBeLessThan(at("Partner requests"));
+    expect(at("Roster (2)")).toBeLessThan(at("Live sharing"));
+    expect(at("Live sharing")).toBeLessThan(at("Partner requests"));
     expect(at("Partner requests")).toBeLessThan(at("Courts"));
-    expect(at("Courts")).toBeLessThan(at("Live sharing"));
-    expect(at("Live sharing")).toBeLessThan(at("End & see results"));
+    expect(at("Courts")).toBeLessThan(at("End & see results"));
+    expect(at("End & see results")).toBeLessThan(at("Erase results & restart"));
+  });
+
+  it("has a single add-player form, the one under the roster's + Add player", () => {
+    const text = renderText(<ManageTab {...props()} />);
+    expect(text).not.toContain("Add a walk-in player");
   });
 });
 
