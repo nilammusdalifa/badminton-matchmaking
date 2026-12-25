@@ -27,7 +27,8 @@ roster shuffled. "Uneven" is teams 2 or more tier points apart by true tier. Sim
   changes the night, because it also switches on the **no-D relief game**: a match with no D in it, for a C who has carried a D
   twice (`midPick` in `src/lib/hardGames.ts`).
 - With few A/B players, the pool without Ds is mostly Cs plus one or two A/B players. Such a foursome is often A + C + C + C
-  (best split 4 v 2) and cannot be split evenly. 20% to 50% of relief games are uneven, against about 10% of other matches.
+  (best split 4 v 2) and cannot be split evenly. With 2 to 5 A/B players 19% to 50% of relief games are uneven, against about 10% of
+  other matches; with more room it is lower (9.1% with 3 A/B of 16, 8.8% with 6 of 12) and 0% with no A/B at all.
 - The hard and lower games themselves are rarely uneven (0% to 2.7%).
 - Where relief games are even (0 A/B: all C and D) nothing gets worse.
 - With 4 A/B players the other mixed matches also get a little worse (9.6% to 13.1%) and the longest wait goes from 27 to 36 minutes:

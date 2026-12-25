@@ -64,7 +64,10 @@ describe("Skip next", () => {
 
   it("8 players on 2 courts: the skipper sits out Court 1's match, then plays; nobody stays skipped", () => {
     let players = skipping(roster(8), "p7");
-    const ids = courtSuggestions(courts, players, [], [], {}, NOW)["1"]!.four.map((p) => p.id);
+    // before anything starts Court 2 doesn't offer the skipper either (so it doesn't change when Court 1 starts)
+    const before = courtSuggestions(courts, players, [], [], {}, NOW);
+    expect(before["2"]).toBeNull();
+    const ids = before["1"]!.four.map((p) => p.id);
     players = applyMatchStart(players, [], ids, false, "m1");
     let matches = [match("m1", "1", ids)];
     // Court 2 has only three others: it waits for Court 1 rather than take the skipper

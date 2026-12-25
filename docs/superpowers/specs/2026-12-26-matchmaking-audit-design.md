@@ -8,10 +8,13 @@ true tier); before/after tables are in `docs/qa/scorecard/` (`baseline-36bcc0d.m
 
 **1. Court 2's four never change when Court 1 starts (TC-39).**
 The plan kept everyone's games in a row when two courts start together; a real start kept it only for some, so the recomputed pick
-for Court 2 changed (6 of 10 rounds; 41 to 45 times per 100 nights with 10 to 12 players). Now: (a) `applyMatchStart` keeps the
-games in a row of the four another free court offers (`offeredElsewhere`); (b) the plan looks one match further ahead and finishes
-courts before counting sit-outs; (c) each device holds what a free court was offering when another court started (`holdOthers`, kept
-on this device only, dropped on any change). Result: 0 changes in every case.
+for Court 2 changed (6 of 10 rounds; 41 to 45 times per 100 nights with 10 to 12 players). Now one rule everywhere (the store, the plan
+and the simulator): when another free court starts at the same moment, nobody free has sat a match out in time, so their games in a row
+carry on (`applyMatchStart`'s `keep`, `startsAtSameMoment`). The plan also looks one match further ahead and finishes courts before
+counting sit-outs. Measured with no hold at all: 1 to 3 changes per 100 nights (keeping only the four Court 2 offers left it at 42 to 43,
+no better than before). For those last few, each device also holds what a free court was offering when another court started
+(`holdOthers`): that hold is kept on the umpire's device only (not saved or shared, dropped on any change or reload), so a second umpire
+device or a viewer can still see the rare change. The scorecard's "0" includes the hold.
 
 **2. Skip next sits a player out of one whole match (TC-14, TC-15).**
 It used to end when any court started a match, so with two free courts the skipped player went into Court 2 at once, and the skip
@@ -84,11 +87,32 @@ Partner requests (the Manage order, roster first, is unchanged).
 
 ## Known exceptions and open trade-offs
 
-- `pickFour` rule 4 lets one player play a third match in a row, once a night, when the rested choice would replay an exact foursome
-  (needed to stop 10 players on 2 courts repeating the same five matches). *Organizer: keep, report as an exception.*
-- Scorecard targets not met (see the final report): under 5% uneven for 8, 10 and 11 players on 2 courts and 12 on 3 courts (structural:
-  with everyone playing every round, the second court gets whoever is left); newcomers' uneven share not lower for 8, 10 and 12-on-3;
-  "3 in a row only when too few rested players are free" has remaining cases with 10 players on 2 courts; 12 players on 3 courts
-  play 24.9 matches in 170 minutes against a target of 31 (at 14 to 23 minutes a match, 170 minutes holds about 27 at most).
+Latest scorecard: `docs/qa/scorecard/final2.md` (baseline `baseline-36bcc0d.md`). Finding 1's "0" includes the device-local hold (see above).
+
+- `pickFour` rule 4 lets a player on two in a row play a third, once per player per night, when the rested choice would replay an exact
+  foursome (needed to stop 10 players on 2 courts repeating the same five matches). *Organizer: keep, report as an exception.* On the
+  scorecard 10 players on 2 courts still have 453 third-in-a-row starts per 100 nights with a rested player free (baseline 461), 20 players
+  on 3 courts 2 (baseline 1); 11 players 0, 12 on 3 courts 0 (baseline 128).
+- Scorecard targets not met:
+  - Under 5% uneven (all tiers confirmed): 8 on 2 courts 9.6% (9.7%), 10 on 2 courts 10.5% (11.5%), 11 on 2 courts 9.6% (11.7%) and
+    **12 on 3 courts 9.5% (7.9%, worse)**. Structural: when everyone plays every round, the second court gets whoever is left.
+  - Newcomers (2 overrated, confirmed after one match) lower than before in every case: not for 8 on 2 courts 20.5% (20.2%), 10 on
+    2 courts 16.7% (16.6%) and **12 on 3 courts 16.2% (13.6%, worse)**; their first match in 12 on 3 courts is uneven 37.5% of the
+    time (27.5%).
+  - 12 players on 3 courts play 24.9 matches in 170 minutes against a target of 31 (20.8 before). At 14 to 23 minutes a match,
+    170 minutes holds about 27 at most.
+  - The 12-on-3 worsening is the price of the shorter wait rule (10 / 10): it plays 4 more matches a night and waits 10 minutes
+    at most (22 before), but the three fours are picked one court at a time. Picking all free courts' fours together would help here and
+    for 8, 10 and 11 players; not done.
 - Existing simulator checks changed with the organizer's OK: two "most in a row" limits now read the clock, not the old counter
-  (10 players on 2 courts 5, 16 on 3 courts 3: the real longest runs before were 6 and 5); 15 on 2 courts worst wait 61 to 62.
+  (10 players on 2 courts 5, 16 on 3 courts 3: the real longest runs before were 6 and 5, measured with the same clock rule on the old
+  code); 15 on 2 courts worst wait 61 to 62.
+- One test assertion was weakened and is listed here for honesty: `useSessionStore.upnext.test.tsx` no longer says the queue's "Then"
+  match has none of Court 2's four (only that it is not labelled "Up next"). With 8 players, waiting to mix plans the second match after
+  the first has finished, so "Then" can repeat players who are in "Up next"; their tag still reads "In next match".
+- Reviewer's findings fixed after the independent review: queue reasons were mislabelled "mix" or "fair" when only the new balance cost
+  differed; Skip next with one skipper and a full first court made Court 2's offer change; "Confirm all" toast singular; Undo leave after
+  a Rest could bring someone back resting; a held four read the wrong plan item for its "made by" label; a court's Shuffle counted as
+  "shuffled" on every later pick; the Hard matches note counted checked-out players and said "so no hard matches yet" with the switch off.
+- Finding 8: the no-D relief game is 20 to 50% uneven with 2 to 5 A/B players, but 9% (3 A/B of 16), 8.8% (6 A/B of 12) and 0% (0 A/B of 12)
+  in other rosters; see `finding8-few-upper-players.md`.

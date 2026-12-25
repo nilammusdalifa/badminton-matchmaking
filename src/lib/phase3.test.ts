@@ -130,3 +130,12 @@ describe("finding 13: how each match was made (QA TC-34)", () => {
     expect(pickSummary([by(), by("app"), by("edited")])).toMatchObject({ total: 2, app: 1, edited: 1 });
   });
 });
+
+describe("review fixes (2026-12-26)", () => {
+  it("a Rest-then-Leave leftover can't bring someone back resting or skipping", () => {
+    const base = { ...markReady(makeBlankPlayer("a", "A", "B", "ready"), 1000), skipped: 1 };
+    const left = leavePlayer([base], "a", 2_000_000_000_000).map((p) => ({ ...p, pauseReason: "rest" as const, skipNextRound: true }));
+    const back = backFromLeft(left, [], "a", 2_000_000_100_000)[0];
+    expect(back).toMatchObject({ status: "ready", pauseReason: null, skipNextRound: false });
+  });
+});

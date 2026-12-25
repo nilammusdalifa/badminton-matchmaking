@@ -379,7 +379,7 @@ export const copy = {
     rulesNone: "no scoring",
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     /** Beside the Hard matches setting when it can't make one: it needs four confirmed A or B players. */
-    hardFew: (n: number) => `Needs four players confirmed at A or B (hosts and guessed tiers don't count). There ${n === 1 ? "is" : "are"} ${n}, so no hard matches yet.`,
+    hardFew: (n: number) => `Needs four checked-in players confirmed at A or B (hosts and guessed tiers don't count). There ${n === 1 ? "is" : "are"} ${n} now.`,
     hardHint:
       "A hard match for the A and B players, and a match among the C and D players next to it, every few rounds. Never when it would leave someone waiting too long. A C who has carried a D twice still gets a match with no D.",
     courtCloses: (name: string) => `${name} closes at`,
@@ -638,7 +638,7 @@ export const copy = {
     addedMany: (added: number, skipped: number) => (skipped > 0 ? `${added} added, ${skipped} already on roster` : `${playerCount(added)} added`),
     tierUpdated: "Tier updated",
     tierKept: "Tier kept",
-    tiersKept: (n: number) => `Kept the tier of ${n} players`,
+    tiersKept: (n: number) => (n === 1 ? "Tier kept" : `Kept the tier of ${n} players`),
     /** A guessed tier counts for less in matchmaking, so confirming it can change who the next match pairs up. */
     tierKeptReplanned: "Tier kept. The next match was picked again for it.",
     countsInRankings: "Counts in the rankings",

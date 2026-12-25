@@ -19,7 +19,6 @@ import {
   requestStatus,
   isSkipping,
   holdOthers,
-  offeredElsewhere,
   startsAtSameMoment,
   buildCounterSnapshot,
   cancelMatchPlayers,
@@ -815,10 +814,10 @@ export function useSessionStore() {
   // actually guarantees it — not just a UI convention two callers happen to follow.
   const startMatchWithPlayers = useCallback(
     (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string, madeBy?: MadeBy) => {
-      // the four another free court is offering keep their games in a row, and that court keeps
+      // another free court is offering a match: this one starts at the same moment, so nobody free has sat a
+      // match out in time and their games in a row carry on (the rule the plan uses), and that court keeps
       // the four it shows (see `holdOthers`)
       const sameMoment = startsAtSameMoment(suggestions, courtId);
-      const keep = offeredElsewhere(suggestions, courtId);
       const allFour = [...ids1, ...ids2];
       if (new Set(allFour).size < 4) {
         showToast(copy.toast.pickFour);
@@ -861,13 +860,14 @@ export function useSessionStore() {
           // this match later can put everyone back exactly where they were.
           counterSnapshot: buildCounterSnapshot(before.players, before.matches, four),
         };
-        const players = applyMatchStart(before.players, before.matches, four, keep, newMatch.id);
+        const players = applyMatchStart(before.players, before.matches, four, sameMoment, newMatch.id);
         const { kept: requestedPairs, used: usedRequests } = takeRequests(s.requestedPairs, ids1, ids2);
         if (usedRequests.length > 0) newMatch.requests = usedRequests;
         // Preview shuffles (this device only) were for the plan as it was; once
         // a match starts the positions move up, so every preview goes back to
         // its best pick instead of carrying an old shuffle all night.
-        const suggestSeed = Object.fromEntries(Object.entries(s.suggestSeed).filter(([key]) => !key.startsWith("plan")));
+        // (and this court's own Shuffle: the next pick here starts from the app's best again)
+        const suggestSeed = Object.fromEntries(Object.entries(s.suggestSeed).filter(([key]) => !key.startsWith("plan") && key !== courtId));
         return {
           ...s,
           matches: [...before.matches, newMatch],
@@ -893,15 +893,17 @@ export function useSessionStore() {
       const sug = suggestions[courtId];
       if (!sug) return;
       // as shown, after a Shuffle, or a planned match the umpire edited (a planned match carries its own seed and note)
-      const item = sug.queueIndex !== undefined ? state.queue[sug.queueIndex] : undefined;
+      // a held four came from the pick shown before another court started, not from the plan's queue
+      const fromHeld = !!heldItems?.[courtId];
+      const item = sug.queueIndex !== undefined && !fromHeld ? state.queue[sug.queueIndex] : undefined;
       const shuffled =
-        sug.queueIndex !== undefined
+        sug.queueIndex !== undefined && !fromHeld
           ? (item?.seed ?? 0) !== 0 || (state.suggestSeed["plan" + sug.queueIndex] ?? 0) > 0
           : (state.suggestSeed[courtId] ?? 0) > 0;
       const madeBy: MadeBy = item?.reasons.includes(copy.reason.setByUmpire) ? "edited" : shuffled ? "shuffled" : "app";
       startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id], undefined, madeBy);
     },
-    [suggestions, startMatchWithPlayers, state.queue, state.suggestSeed],
+    [suggestions, startMatchWithPlayers, state.queue, state.suggestSeed, heldItems],
   );
 
   const rerollSuggestion = useCallback(
@@ -2304,7 +2306,7 @@ export function useSessionStore() {
   }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
 
   // Hard matches need four confirmed A or B players (a host or a guessed tier isn't one): the setting says so when there are fewer.
-  const upperConfirmed = state.players.filter((p) => p.status !== "left" && !p.isHost && !p.tierUnconfirmed && (p.level === "A" || p.level === "B")).length;
+  const upperConfirmed = state.players.filter((p) => p.status === "ready" && !p.isHost && !p.tierUnconfirmed && (p.level === "A" || p.level === "B")).length;
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (isSkipping(p, state.matches) && p.status === "ready" && !isPlaying(p.id)));

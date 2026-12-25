@@ -65,3 +65,15 @@ describe("queueReasons", () => {
     expect([r.get("a"), r.get("b")].every((x) => x !== null && x !== undefined)).toBe(true);
   });
 });
+
+describe("queueReasons with the balance cost (review 2026-12-26)", () => {
+  it("a player left out only because the match is better balanced without them reads 'balance', not mix or fair", () => {
+    const P = (id: string, level: "A" | "B" | "C" | "D") => ({ ...makeBlankPlayer(id, id, level, "ready"), idleSince: 1000 });
+    // six ready, nothing played: two As and four Cs. The plan is the four Cs (C+C vs C+C); the As wait.
+    const players = [P("a1", "A"), P("a2", "A"), P("c1", "C"), P("c2", "C"), P("c3", "C"), P("c4", "C")];
+    const plan = [{ team1: ["c1", "c4"] as [string, string], team2: ["c2", "c3"] as [string, string], seed: 0, reasons: [], balanceNote: null }];
+    const reasons = queueReasons({ ordered: players, plan, matches: [], requestedPairs: [], singleCourt: false });
+    expect(reasons.get("a1")).toBe("balance");
+    expect(reasons.get("a2")).toBe("balance");
+  });
+});

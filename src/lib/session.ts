@@ -548,7 +548,8 @@ export function backFromLeft(players: Player[], matches: Match[], id: string, no
   const next = exact
     ? players.map((x) => {
         if (x.id !== id || !x.restUndo) return x;
-        const back: Player = { ...x, status: "ready", skipped: x.restUndo.skipped };
+        const back: Player = { ...x, status: "ready", pauseReason: null, skipNextRound: false, skipped: x.restUndo.skipped };
+        delete back.skipUntil;
         if (x.restUndo.idleSince !== undefined) back.idleSince = x.restUndo.idleSince;
         return back;
       })
@@ -998,7 +999,7 @@ export function groupCost(
   minGames: number,
   waitWeight: number,
   avoidAC?: boolean,
-): { cost: number; familiarity: number; spread: number } {
+): { cost: number; familiarity: number; spread: number; balance: number } {
   let familiarity = 0;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
   const mixesAC = avoidAC && four.some((p) => matchLevel(p) === "A") && four.some((p) => isLower(matchLevel(p)));
@@ -1006,7 +1007,7 @@ export function groupCost(
   // not while `avoidAC` is on: that rule steers away from the even A+C groups on purpose
   const balance = avoidAC ? 0 : BALANCE_WEIGHT * Math.max(0, bestSplitGap(four) - 1);
   const cost = 8 * familiarity - waitWeight * four.reduce((sum, p) => sum + priorityScore(p), 0) + 6 * spread + (mixesAC ? AVOID_AC_PENALTY : 0) + balance;
-  return { cost, familiarity, spread };
+  return { cost, familiarity, spread, balance };
 }
 
 /** Picks who plays next from the ready pool. Rules, in order:
@@ -1246,7 +1247,8 @@ export function buildSuggestion(
   let pool = readyPool(players, matches).filter((p) => !excludeIds.includes(p.id));
   // A skip waits for a match to sit out. With none running there is nothing to wait for, so a
   // court that can't fill without the skippers takes them (nobody stays skipped forever).
-  if (pool.length < 4 && !matches.some((m) => m.status === "in_progress"))
+  // (judged on everyone free, not on what other courts have already taken, so a court's offer doesn't change when another starts)
+  if (pool.length < 4 && readyPool(players, matches).length < 4 && !matches.some((m) => m.status === "in_progress"))
     pool = [...pool, ...players.filter((p) => p.status === "ready" && isSkipping(p, matches) && !excludeIds.includes(p.id))];
   // Hosts are on standby all night: they play only when four others can't fill the court,
   // so a court never sits empty for a host.
@@ -1865,13 +1867,15 @@ export function offeredElsewhere(suggestions: Record<string, Suggestion | null>,
 /** The rotation counters after `four` start a match: they reset their wait
  * and add a game in a row; every other ready player who isn't on a court
  * waits one more. `matches` is the list BEFORE the new match is added.
- * `keep`: who has not sat a match out in time because another open court
- * starts at the same moment: the four that court offers (`offeredElsewhere`), or
- * `true` for everyone free (the plan, which doesn't yet know whom the next slot
- * takes). They still count it as a sit-out (so they stay first in line for that
- * court), but their games in a row carry on: resetting them would make the next
- * round treat them as rested and send the same four out again. Starting Court 1
- * never changes the four Court 2 shows: the store holds them (`holdOthers`).
+ * `keep`: `true` when another open court starts at the same moment (the store,
+ * the plan and the simulator all use it, see `startsAtSameMoment`): nobody free
+ * has sat a match out in time, so they still count it as a sit-out (they stay
+ * first in line) but their games in a row carry on; resetting them would make
+ * the next round treat them as rested and change the four the other court shows.
+ * Measured without any hold: Court 2's four changed 42-43 times per 100 nights
+ * keeping only the four it offered, 1-3 times keeping everyone's. The store also
+ * holds what Court 2 shows (`holdOthers`) for the last few. A list of ids keeps
+ * just those players.
  * `matchId`: the new match's id. Someone skipping (see `isSkipping`) skips this
  * match: their rest resets their games in a row, it isn't counted as a wait,
  * and the skip now lasts until this match finishes. */

@@ -61,7 +61,8 @@ export function queueReasons(args: {
     const waitWeight = singleCourt ? SINGLE_COURT_WAIT_WEIGHT : 1;
     const f = groupCost(four, meet, minGames, waitWeight);
     const g = groupCost(swapped, meet, minGames, waitWeight);
-    if (g.cost <= f.cost) return "balance";
+    // without the balance term, so a swap that only costs more because the teams would be less even reads "balance"
+    if (g.cost - g.balance <= f.cost - f.balance) return "balance";
     return 8 * (g.familiarity - f.familiarity) >= 6 * (g.spread - f.spread) ? "mix" : "fair";
   };
 

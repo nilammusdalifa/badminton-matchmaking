@@ -352,7 +352,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       // an id as the store makes it, "m" + the time it started (+ the count, so two in a minute differ): the
       // typical match length and "waiting to mix" are read from it
       const matchId = "m" + (now.getTime() + matches.length);
-      players = applyMatchStart(players, matches, ids, alongside, matchId);
+      players = applyMatchStart(players, matches, ids, sameMoment, matchId);
       const match: Match = {
         id: matchId,
         round: 0,
