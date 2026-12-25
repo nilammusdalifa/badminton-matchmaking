@@ -103,7 +103,11 @@ export function SessionTab({
           </option>
         ))}
       </select>
-      {yourStatus && <div className={styles.youStatus}>{yourStatus}</div>}
+      {yourStatus && (
+        <div className={styles.youStatus} role="status">
+          {yourStatus}
+        </div>
+      )}
     </div>
   );
 
@@ -137,7 +141,7 @@ export function SessionTab({
             );
           })}
           {onSeeAllMatches && (
-            <button className={styles.linkBtn} onClick={onSeeAllMatches}>
+            <button className={`sm-btn sm-btn-ghost sm-btn-block ${styles.seeAll}`} onClick={onSeeAllMatches}>
               {copy.session.seeAllMatches}
             </button>
           )}
@@ -213,7 +217,7 @@ export function SessionTab({
             </ol>
           )}
           {onSeeRankings && (
-            <button className={styles.linkBtn} onClick={onSeeRankings}>
+            <button className={`sm-btn sm-btn-ghost sm-btn-block ${styles.seeAll}`} onClick={onSeeRankings}>
               {copy.session.seeFullRankings}
             </button>
           )}
@@ -226,14 +230,18 @@ export function SessionTab({
   }
 
   return (
-    <>
+    <div className={styles.layout}>
+      <div className={styles.mainCol}>
       <div className={styles.section}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{copy.session.live}</h1>
           <span className={styles.subtitle}>{copy.session.summary(playersCount, courtsCount)}</span>
         </div>
         <div className={styles.chips}>
-          <span className={`${styles.chip} ${styles.chipPlaying}`}>{copy.session.chipPlaying(playingCount)}</span>
+          <span className={`${styles.chip} ${styles.chipPlaying}`}>
+            <span className={styles.chipDot} aria-hidden="true" />
+            {copy.session.chipPlaying(playingCount)}
+          </span>
           <span className={`${styles.chip} ${styles.chipWaiting}`}>{copy.session.chipQueue(readyWaitingCount)}</span>
           <span className={`${styles.chip} ${styles.chipPaused}`}>{copy.session.chipResting(pausedCount)}</span>
         </div>
@@ -242,7 +250,7 @@ export function SessionTab({
           <div className={styles.checkInBanner}>
             <span className={styles.checkInText}>{copy.session.notCheckedIn(expectedCount)}</span>
             {!readOnly && (
-              <button className={styles.checkInBtn} onClick={onCheckInAll}>
+              <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCheckInAll}>
                 {copy.session.checkInAll}
               </button>
             )}
@@ -279,11 +287,11 @@ export function SessionTab({
             </div>
             <div className={styles.upNextReason}>{q.reason}</div>
             <div className={styles.queueActions}>
-              <button className={styles.upNextShuffleBtn} onClick={q.onShuffle}>
+              <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={q.onShuffle}>
                 {copy.session.shuffle}
               </button>
               {q.onEdit && (
-                <button className={styles.upNextShuffleBtn} onClick={q.onEdit}>
+                <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={q.onEdit}>
                   {copy.session.edit}
                 </button>
               )}
@@ -293,7 +301,9 @@ export function SessionTab({
 
       {!readOnly && <ScoresToAddCard rows={scoresToAdd} />}
       {!readOnly && <TierCheckCard checks={tierChecks} />}
+      </div>
 
+      <div className={styles.sideCol}>
       <div className={styles.panel}>
         <div className={styles.panelTitle}>{copy.session.queueTitle(waitingCount)}</div>
         {readOnly && queueVM.length > 0 && (
@@ -373,7 +383,7 @@ export function SessionTab({
                   {open && (
                     <div className={styles.waitingActions}>
                       <button
-                        className={styles.pillBtn}
+                        className="sm-btn sm-btn-secondary sm-btn-small"
                         onClick={() => {
                           setOpenRowId(null);
                           w.onSkip();
@@ -382,7 +392,7 @@ export function SessionTab({
                         {copy.session.skipNext}
                       </button>
                       <button
-                        className={styles.pillBtn}
+                        className="sm-btn sm-btn-secondary sm-btn-small"
                         onClick={() => {
                           setOpenRowId(null);
                           w.onPause();
@@ -392,7 +402,7 @@ export function SessionTab({
                       </button>
                       {w.onToggleWatch && (
                         <button
-                          className={styles.pillBtn}
+                          className="sm-btn sm-btn-secondary sm-btn-small"
                           onClick={() => {
                             setOpenRowId(null);
                             w.onToggleWatch?.();
@@ -413,7 +423,7 @@ export function SessionTab({
                     {n.name} · {n.tag}
                   </div>
                   {!readOnly && (
-                    <button className={styles.linkBtn} onClick={n.onAction}>
+                    <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={n.onAction}>
                       {n.actionLabel}
                     </button>
                   )}
@@ -425,6 +435,7 @@ export function SessionTab({
 
       {gamesPanel}
       {resultsPanel}
-    </>
+      </div>
+    </div>
   );
 }

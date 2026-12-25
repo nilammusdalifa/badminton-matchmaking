@@ -3,9 +3,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  margin-bottom: 10px;
   background: var(--sm-accent-2-soft);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--sm-accent-2-border);
+  border-radius: var(--sm-radius-card);
 }
 .title { font-weight: 800; font-size: 15px; }
 .row {
@@ -15,21 +15,9 @@
   padding-top: 10px;
   border-top: 1px solid var(--sm-border-soft);
 }
-.match { font-size: 14px; }
+.match { font-size: 15px; font-weight: 700; }
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.btn {
-  min-height: 40px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-accent-border);
-  background: var(--sm-accent-soft);
-  color: var(--sm-accent-hover);
-  font-size: 14px;
-  font-weight: 700;
-  font-family: var(--font-body), sans-serif;
-  cursor: pointer;
 }

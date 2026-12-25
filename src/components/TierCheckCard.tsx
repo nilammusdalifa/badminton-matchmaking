@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { copy } from "../lib/copy";
 import type { SkillLevel } from "../types";
 import type { TierCheckEntry } from "../types.viewmodel";
@@ -16,15 +17,21 @@ function resultText(m: Played): string {
 
 /** The new players whose tier is still a guess, once they've played: what
  * happened, and one tap to keep the tier or pick another. Umpire only. */
+/** How many players show before "Show N more": enough to act on, without pushing the queue off the screen. */
+const FIRST = 2;
+
 export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
+  const [showAll, setShowAll] = useState(false);
   if (checks.length === 0) return null;
+  const visible = showAll ? checks : checks.slice(0, FIRST);
+  const hidden = checks.length - visible.length;
   const allNew = checks.every((c) => c.kind === "new");
   const order: SkillLevel[] = ["D", "C", "B", "A"];
   return (
     <div className={styles.card}>
       <div className={styles.title}>{allNew ? copy.tierCheck.title : copy.tierCheck.titleAll}</div>
       {allNew && <div className={styles.hint}>{copy.tierCheck.hint}</div>}
-      {checks.map((c) => (
+      {visible.map((c) => (
         <div className={styles.row} key={c.id}>
           <div className={styles.name}>
             {c.name} <span className={styles.level}>{copy.manage.tierWord(c.tierText)}</span>
@@ -39,7 +46,7 @@ export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
           ))}
           {c.kind === "new" && (
             <div className={styles.actions}>
-              <button type="button" className={styles.keep} onClick={c.onKeep}>
+              <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={c.onKeep}>
                 {copy.tierCheck.keep(c.level)}
               </button>
               <LevelPicker value={c.level} onChange={c.onSetLevel} size="sm" />
@@ -47,10 +54,10 @@ export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
           )}
           {c.kind === "suggest" && c.suggested && (
             <div className={styles.actions}>
-              <button type="button" className={styles.keep} onClick={() => c.onMoveTo(c.suggested!)}>
+              <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => c.onMoveTo(c.suggested!)}>
                 {copy.tierCheck.moveTo(c.suggested)}
               </button>
-              <button type="button" className={styles.keep} onClick={c.onNotYet}>
+              <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={c.onNotYet}>
                 {copy.tierCheck.notYet}
               </button>
             </div>
@@ -60,17 +67,22 @@ export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
               {[order[order.indexOf(c.level) + 1], order[order.indexOf(c.level) - 1]]
                 .filter((t): t is SkillLevel => Boolean(t))
                 .map((t) => (
-                  <button type="button" key={t} className={styles.keep} onClick={() => c.onMoveTo(t)}>
+                  <button type="button" key={t} className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => c.onMoveTo(t)}>
                     {copy.tierCheck.moveTo(t)}
                   </button>
                 ))}
-              <button type="button" className={styles.keep} onClick={c.onDoneWatching}>
+              <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={c.onDoneWatching}>
                 {copy.tierCheck.doneWatching}
               </button>
             </div>
           )}
         </div>
       ))}
+      {checks.length > FIRST && (
+        <button type="button" className={`sm-btn sm-btn-ghost sm-btn-block ${styles.more}`} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          {hidden > 0 ? copy.tierCheck.showMore(hidden) : copy.tierCheck.showFewer}
+        </button>
+      )}
     </div>
   );
 }

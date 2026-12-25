@@ -16,15 +16,15 @@ export function ScoresToAddCard({ rows }: { rows: ScoreToAddEntry[] }) {
           </div>
           <div className={styles.actions}>
             {r.resultMode === "score" ? (
-              <button type="button" className={styles.btn} onClick={r.onAddScore}>
+              <button type="button" className="sm-btn sm-btn-olive sm-btn-small" onClick={r.onAddScore}>
                 {copy.scoresToAdd.addScore}
               </button>
             ) : (
               <>
-                <button type="button" className={styles.btn} onClick={r.onWinT1}>
+                <button type="button" className="sm-btn sm-btn-olive sm-btn-small" onClick={r.onWinT1}>
                   {copy.scoresToAdd.won(r.t1Names)}
                 </button>
-                <button type="button" className={styles.btn} onClick={r.onWinT2}>
+                <button type="button" className="sm-btn sm-btn-olive sm-btn-small" onClick={r.onWinT2}>
                   {copy.scoresToAdd.won(r.t2Names)}
                 </button>
               </>

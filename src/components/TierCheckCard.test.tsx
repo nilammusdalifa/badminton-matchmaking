@@ -94,4 +94,13 @@ describe("TierCheckCard: suggestions and watched players", () => {
     expect(renderText(<TierCheckCard checks={[entry()]} />)).toContain(copy.tierCheck.title);
     expect(renderText(<TierCheckCard checks={[entry(), entry({ id: "w", kind: "watch", level: "C", tierText: "C" })]} />)).toContain(copy.tierCheck.titleAll);
   });
+
+  it("shows two players, then a button for the rest, so the queue stays near the top", () => {
+    const three = [entry({ id: "a", name: "Ana" }), entry({ id: "b", name: "Budi" }), entry({ id: "c", name: "Citra" })];
+    render(<TierCheckCard checks={three} />);
+    expect(screen.queryByText(/Citra/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more player" }));
+    expect(screen.getByText(/Citra/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+  });
 });
