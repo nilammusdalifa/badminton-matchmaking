@@ -2272,14 +2272,17 @@ describe("form", () => {
 
   it("adding a score later to an earlier match does not pull older matches back into the count", () => {
     // M1 counted, M2 closed with Next match (not counted yet), M3 counted: the tier is set here
-    const pending: Match = { ...completed("m2", ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
-    const early = [completed("m1", ["me", "p"], ["x", "y"], 21, 10), pending, completed("m3", ["me", "p"], ["x", "y"], 21, 10)];
+    // (a match's id carries when it started, and the tier mark is a time since 2026-12-26 rather than a position)
+    const T0 = 1_798_000_000_000;
+    const id = (n: number) => "m" + (T0 + n * 60000);
+    const pending: Match = { ...completed(id(2), ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
+    const early = [completed(id(1), ["me", "p"], ["x", "y"], 21, 10), pending, completed(id(3), ["me", "p"], ["x", "y"], 21, 10)];
     const base = [makeBlankPlayer("me", "me", "B", "ready"), makeBlankPlayer("p", "p", "B", "ready")];
-    const moved = changeTier(base, [], "me", "A", early).players.find((q) => q.id === "me")!;
-    const later = [completed("m4", ["me", "p"], ["x", "y"], 21, 10), completed("m5", ["me", "p"], ["x", "y"], 21, 10)];
-    const scored = { ...completed("m2", ["me", "p"], ["x", "y"], 21, 10) }; // the score is added afterwards
-    expect(formOf("me", moved.tierSince, [early[0], scored, early[2], ...later])).toBeUndefined();
-    expect(matchesSinceTier("me", moved.tierSince, [early[0], scored, early[2], ...later]).map((m) => m.id)).toEqual(["m4", "m5"]);
+    const moved = changeTier(base, [], "me", "A", early, T0 + 3.5 * 60000).players.find((q) => q.id === "me")!;
+    const later = [completed(id(4), ["me", "p"], ["x", "y"], 21, 10), completed(id(5), ["me", "p"], ["x", "y"], 21, 10)];
+    const scored = { ...completed(id(2), ["me", "p"], ["x", "y"], 21, 10) }; // the score is added afterwards
+    expect(formOf("me", moved, [early[0], scored, early[2], ...later])).toBeUndefined();
+    expect(matchesSinceTier("me", moved, [early[0], scored, early[2], ...later]).map((m) => m.id)).toEqual([id(4), id(5)]);
   });
 
   it("recomputePlayerStats gives the form, and no form key to anyone without it", () => {
@@ -2311,12 +2314,14 @@ describe("form", () => {
   it("changeTier restarts the count and clears the watch and a hidden suggestion", () => {
     const base = makeBlankPlayer("me", "me", "C", "ready");
     const players = [{ ...base, watch: true as const, suggestHiddenAt: 2 }, makeBlankPlayer("p", "p", "C", "ready")];
-    const moved = changeTier(players, [], "me", "B", run("WWL")).players.find((q) => q.id === "me")!;
-    expect(moved.tierSince).toBe(3);
+    const moved = changeTier(players, [], "me", "B", run("WWL"), 1_798_000_000_000).players.find((q) => q.id === "me")!;
+    expect(moved.tierSetAt).toBe(1_798_000_000_000);
+    expect("tierSince" in moved).toBe(false);
     expect("watch" in moved).toBe(false);
     expect("suggestHiddenAt" in moved).toBe(false);
     const fresh = changeTier(players, [], "me", "B").players.find((q) => q.id === "me")!;
     expect("tierSince" in fresh).toBe(false);
+    expect("tierSetAt" in fresh).toBe(false);
   });
 
   it("the match note names a player on a streak", () => {

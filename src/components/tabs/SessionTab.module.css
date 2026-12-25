@@ -231,8 +231,9 @@
   font-weight: 700;
   white-space: nowrap;
 }
-/* flex-basis 0 + a small minimum: the reason takes whatever the tag and the numbers leave, and is cut with "…" before they are. */
-.queueDetailText { flex: 1 1 0; min-width: 3em; font-size: 14px; color: var(--sm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The reason is shown in full: it sits beside the tag and the numbers when it fits, and wraps onto its own line when it doesn't
+ * (flex-basis 12em), never cut with "…" (audit 2026-12-25: on a phone the reason was cut off). */
+.queueDetailText { flex: 1 1 12em; min-width: 0; font-size: 14px; color: var(--sm-text-2); overflow-wrap: anywhere; }
 .waitingActions { display: flex; gap: 8px; padding: 0 12px 8px; }
 .notInRotationRow {
   display: flex;

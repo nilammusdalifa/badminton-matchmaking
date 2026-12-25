@@ -523,6 +523,44 @@ export function backFromRest(players: Player[], matches: Match[], id: string, no
   });
 }
 
+/** Leave from the waiting list: gone from the rotation, remembering their place in line the way a Rest
+ * does (`Player.restUndo`), so rejoining straight away (`backFromLeft`) puts them back exactly. Someone who
+ * was resting or not waiting has no place to remember. */
+export function leavePlayer(players: Player[], id: string, now: number): Player[] {
+  return players.map((p) => {
+    if (p.id !== id) return p;
+    const undo = { since: now, skipped: p.skipped, ...(p.idleSince !== undefined ? { idleSince: p.idleSince } : {}) };
+    return { ...p, status: "left" as const, ...(p.status === "ready" ? { restUndo: undo } : {}) };
+  });
+}
+
+/** Whether rejoining would put them back exactly where they were: they left from the waiting list and no match
+ * has started since. */
+export function canUndoLeave(p: Pick<Player, "status" | "restUndo">, matches: Match[]): boolean {
+  const undo = p.restUndo;
+  return p.status === "left" && !!undo && !matches.some((m) => (matchStartedAt(m) ?? 0) >= undo.since);
+}
+
+/** Rejoin after Leave: exactly where they were when `canUndoLeave`, otherwise afresh (`joinRotation`). */
+export function backFromLeft(players: Player[], matches: Match[], id: string, now: number): Player[] {
+  const p = players.find((x) => x.id === id);
+  const exact = !!p && canUndoLeave(p, matches);
+  const next = exact
+    ? players.map((x) => {
+        if (x.id !== id || !x.restUndo) return x;
+        const back: Player = { ...x, status: "ready", skipped: x.restUndo.skipped };
+        if (x.restUndo.idleSince !== undefined) back.idleSince = x.restUndo.idleSince;
+        return back;
+      })
+    : joinRotation(players, matches, [id], now);
+  return next.map((x) => {
+    if (x.id !== id || !x.restUndo) return x;
+    const out = { ...x };
+    delete out.restUndo;
+    return out;
+  });
+}
+
 /** Tier as points, for comparing two teams: A=3, B=2, C=1, D=0. Only the
  * gaps between teams are ever used, so D extends the scale downward without
  * changing anything for players in A–C. */
@@ -558,19 +596,34 @@ export function countedMatchesOf(id: string, matches: Match[]): Match[] {
   return matches.filter((m) => m.status === "completed" && m.counted !== false && (m.t1.includes(id) || m.t2.includes(id)));
 }
 
-/** Their finished matches (counted or not) among those that came after their tier was last
- * set. `tierSince` is how many matches had been started then (`matches.length`, matches only
- * ever being added to the end), so a score added later to an earlier match never moves it. All
- * of them when `tierSince` is 0 or absent. */
-export function matchesSinceTier(id: string, tierSince: number | undefined, matches: Match[]): Match[] {
-  return matches.slice(tierSince ?? 0).filter((m) => m.status === "completed" && (m.t1.includes(id) || m.t2.includes(id)));
+/** When a player's tier was last set: a time (`tierSetAt`, new) or a count of matches started (`tierSince`,
+ * sessions saved before the time existed), or a plain count. */
+export type TierMark = number | Pick<Player, "tierSince" | "tierSetAt"> | undefined;
+
+/** The matches that started after the tier was set. By time when there is one (a match's start is in its
+ * id, so deleting or merging matches never moves it); by position for an older saved count. All of them
+ * when there is neither. */
+function matchesAfterTier(mark: TierMark, matches: Match[]): Match[] {
+  if (mark !== undefined && typeof mark === "object" && mark.tierSetAt !== undefined) {
+    const at = mark.tierSetAt;
+    // a match whose start can't be read (not made by this app) is counted: it can't be placed before the change
+    return matches.filter((m) => (matchStartedAt(m) ?? Infinity) >= at);
+  }
+  const count = typeof mark === "number" ? mark : mark?.tierSince;
+  return matches.slice(count ?? 0);
+}
+
+/** Their finished matches (counted or not) among those that came after their tier was last set
+ * (`TierMark`), so a score added later to an earlier match never moves it. */
+export function matchesSinceTier(id: string, mark: TierMark, matches: Match[]): Match[] {
+  return matchesAfterTier(mark, matches).filter((m) => m.status === "completed" && (m.t1.includes(id) || m.t2.includes(id)));
 }
 
 /** Tonight's form from the counted matches since their tier was set: ties (and matches with
  * no winner) are dropped, then the last four are taken; three wins is a streak, three losses
  * a struggle, fewer than three matches or a mixed record is no form. */
-export function formOf(id: string, tierSince: number | undefined, matches: Match[]): "streak" | "struggling" | undefined {
-  const results = countedMatchesOf(id, matches.slice(tierSince ?? 0))
+export function formOf(id: string, mark: TierMark, matches: Match[]): "streak" | "struggling" | undefined {
+  const results = countedMatchesOf(id, matchesAfterTier(mark, matches))
     .flatMap((m) => {
       if (m.s1 === m.s2) return [];
       const onT1 = m.t1.includes(id);
@@ -599,16 +652,17 @@ export function tierLabel(p: Pick<Player, "level" | "tierUnconfirmed">): string 
 }
 
 /** Sets a player's tier and so confirms it, even when it's the same tier. */
-export function setTier(players: Player[], id: string, level: SkillLevel, matches: Match[] = []): Player[] {
-  const started = matches.length;
+export function setTier(players: Player[], id: string, level: SkillLevel, matches: Match[] = [], now: number = Date.now()): Player[] {
   return players.map((p) => {
     if (p.id !== id) return p;
     const next: Player = { ...p, level };
     delete next.tierUnconfirmed;
     delete next.watch;
     delete next.suggestHiddenAt;
-    if (started > 0) next.tierSince = started;
-    else delete next.tierSince;
+    // the time, not a place in the list: deleting or merging matches can't move it. Nothing to mark before any match.
+    delete next.tierSince;
+    if (matches.length > 0) next.tierSetAt = now;
+    else delete next.tierSetAt;
     return next;
   });
 }
@@ -618,8 +672,8 @@ export function setTier(players: Player[], id: string, level: SkillLevel, matche
  * from the first one the app picked with them, so it's picked again on the new
  * tier rather than started split on the old guess. A match the umpire set by
  * hand stays as set. */
-export function changeTier(players: Player[], queue: QueueItem[], id: string, level: SkillLevel, matches: Match[] = []): { players: Player[]; queue: QueueItem[] } {
-  const next = setTier(players, id, level, matches);
+export function changeTier(players: Player[], queue: QueueItem[], id: string, level: SkillLevel, matches: Match[] = [], now: number = Date.now()): { players: Player[]; queue: QueueItem[] } {
+  const next = setTier(players, id, level, matches, now);
   const before = players.find((p) => p.id === id);
   if (!before || tierLabel(before) === tierLabel(next.find((p) => p.id === id)!)) return { players: next, queue };
   const from = queue.findIndex((item) => !item.reasons.includes(copy.reason.setByUmpire) && [...item.team1, ...item.team2].includes(id));
@@ -1125,6 +1179,9 @@ export interface SuggestionOptions {
   /** A hard game exists outside `matches` (e.g. in the plan), so no other may
    * be picked and this pick avoids an A with a C. */
   hardPlanned?: boolean;
+  /** What has really happened (not the plan's pretend world): the wait and streak the reason line reads,
+   * so a match planned after another doesn't say its players "waited" for a match that hasn't started. */
+  reasonStats?: Map<string, { skipped: number; consecutiveGames: number }>;
   /** A hard game is planned to start after this pick: avoid an A with a C, but
    * (unlike `hardPlanned`) a hard game may still be picked. Only with `hardGames`. */
   avoidAC?: boolean;
@@ -1289,17 +1346,18 @@ export function buildSuggestion(
 
   // What actually drove the pick, not how the teams were split.
   const lead = playerPriority(four)[0];
+  const real = (p: Player) => options.reasonStats?.get(p.id) ?? p;
   const reasons = [
-    lead.skipped === 0
+    real(lead).skipped === 0
       ? copy.reason.firstInLine(lead.name)
-      : copy.reason.hasWaited(lead.name, lead.skipped),
+      : copy.reason.hasWaited(lead.name, real(lead).skipped),
   ];
   let familiarity = 0;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
   // "New group" only means something once everyone has been on court (hosts on standby aside)
   const everyonePlayed = players.filter((p) => p.status === "ready" && !p.isHost).every((p) => matches.some((m) => m.t1.includes(p.id) || m.t2.includes(p.id)));
   if (everyonePlayed && familiarity === 0) reasons.push(copy.reason.newGroup);
-  const streak = four.find((p) => p.consecutiveGames >= 2);
+  const streak = four.find((p) => real(p).consecutiveGames >= 2);
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
   const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
   const formNote = four.flatMap((p) => (p.form ? [copy.reason.form(p.name, p.form)] : []));
@@ -1505,6 +1563,8 @@ export function planQueue(args: {
     // and a lower game: it goes when the switch is off or a tier change put a non-lower player in it
     (!!item.lower && (!hardGames || !isLowerMatch({ t1: item.team1, t2: item.team2 }, (id) => level.get(id))));
 
+  // what has really happened, for the reason lines (the plan's slots pretend earlier ones have started)
+  const reasonStats = new Map(players.map((p) => [p.id, { skipped: p.skipped, consecutiveGames: p.consecutiveGames }] as const));
   // One planning pass; fresh picks before slot `avoidACBefore` avoid an A with a C.
   const pass = (avoidACBefore: number) => {
     let P = players;
@@ -1537,7 +1597,7 @@ export function planQueue(args: {
         keeping = false;
         const extraReady = 4 * Math.max(j, running.length ? 1 : 0);
         const seed = seedAt && seedAt.index === j ? seedAt.seed : (args.seeds?.[j] ?? 0);
-        const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore });
+        const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore, reasonStats });
         if (!sug) return null;
         return {
           team1: [sug.team1[0].id, sug.team1[1].id],
@@ -1755,6 +1815,40 @@ export function holdOthers(suggestions: Record<string, Suggestion | null>, court
   return out;
 }
 
+/** How the matches that recorded it were made: how many the app picked as shown, after a Shuffle, or the umpire
+ * changed, and the share that was changed. Null when none recorded it (sessions saved before). */
+export function pickSummary(matches: Match[]): { total: number; app: number; shuffled: number; edited: number; changedShare: number } | null {
+  const known = matches.filter((m) => m.madeBy);
+  if (known.length === 0) return null;
+  const count = (by: NonNullable<Match["madeBy"]>) => known.filter((m) => m.madeBy === by).length;
+  const app = count("app");
+  const shuffled = count("shuffled");
+  const edited = count("edited");
+  return { total: known.length, app, shuffled, edited, changedShare: (shuffled + edited) / known.length };
+}
+
+/** The number the next match gets: one more than the highest so far, never the count (a deleted match
+ * would then leave two with the same number). */
+export function nextMatchNumber(matches: Match[]): number {
+  return matches.reduce((most, m) => Math.max(most, m.num), 0) + 1;
+}
+
+const onOneTeam = (pair: readonly [string, string], t1: readonly string[], t2: readonly string[]) => [t1, t2].some((t) => t.includes(pair[0]) && t.includes(pair[1]));
+const samePair = (x: readonly [string, string], y: readonly [string, string]) => (x[0] === y[0] && x[1] === y[1]) || (x[0] === y[1] && x[1] === y[0]);
+
+/** The partner requests a match that starts uses up (both on the same team, either order, copies too)
+ * and the ones that stay. */
+export function takeRequests(pairs: [string, string][], t1: readonly string[], t2: readonly string[]): { kept: [string, string][]; used: [string, string][] } {
+  return { kept: pairs.filter((p) => !onOneTeam(p, t1, t2)), used: pairs.filter((p) => onOneTeam(p, t1, t2)) };
+}
+
+/** Puts back the requests a cancelled match had used, once each, skipping any already listed (in either order). */
+export function restoreRequests(pairs: [string, string][], used: [string, string][] | undefined): [string, string][] {
+  const out = [...pairs];
+  for (const pair of used ?? []) if (!out.some((p) => samePair(p, pair))) out.push(pair);
+  return out;
+}
+
 /** Whether a match starting on `courtId` starts at the same moment as another
  * open court's: another free court is offering a match (and isn't waiting to mix). */
 export function startsAtSameMoment(suggestions: Record<string, Suggestion | null>, courtId: string): boolean {
@@ -1867,14 +1961,14 @@ export function buildTierChecks(players: Player[], matches: Match[]): TierCheck[
     ];
     // one card per player: a watched player first, then a guessed tier, then a suggestion
     if (p.watch) {
-      const since = matchesSinceTier(p.id, p.tierSince, matches);
+      const since = matchesSinceTier(p.id, p, matches);
       return since.length ? entry("watch", describe(p, since)) : [];
     }
     if (p.tierUnconfirmed) {
       const played = matches.filter((m) => m.status === "completed" && (m.t1.includes(p.id) || m.t2.includes(p.id)));
       return played.length ? entry("new", describe(p, played)) : [];
     }
-    const since = matchesSinceTier(p.id, p.tierSince, matches);
+    const since = matchesSinceTier(p.id, p, matches);
     const rows = describe(p, since);
     // only scored matches say how far from the prediction a result was; a nominal 1 to 0 would make every win look clear
     const known = rows.filter((r) => r.resultMode === "score" && r.verdict);
@@ -2030,7 +2124,7 @@ export function recomputePlayerStats(players: Player[], matches: Match[]): Playe
       }
     }
 
-    const form = formOf(p.id, p.tierSince, matches);
+    const form = formOf(p.id, p, matches);
     const derived: Player = {
       ...p,
       games: g,

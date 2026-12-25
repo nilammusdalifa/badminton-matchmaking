@@ -315,6 +315,8 @@ export interface MatchLogEntry {
   notCounted: boolean;
   /** Closed "score later": no score yet. */
   scorePending: boolean;
+  /** Still open after the night is over (the umpire ended it, or the schedule passed): it never finished, so it isn't "Live". */
+  notFinished?: boolean;
   /** When it started: "20 min ago", or the clock time once the session is over; null when unknown. */
   startedLabel: string | null;
   onEditScore: () => void;

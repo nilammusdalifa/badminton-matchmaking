@@ -9,6 +9,13 @@ import {
   applyLiveScore,
   applyAfterMatch,
   applyMatchStart,
+  backFromLeft,
+  canUndoLeave,
+  leavePlayer as leavePlayerFn,
+  nextMatchNumber,
+  pickSummary,
+  restoreRequests,
+  takeRequests,
   requestStatus,
   isSkipping,
   holdOthers,
@@ -94,7 +101,7 @@ import { hardEveryOf, type HardEvery } from "../lib/hardGames";
 import { queueReasons } from "../lib/queueReasons";
 import { SHARE_CARD_W } from "../lib/shareCard";
 import { prepareSharePhoto } from "../lib/sharePhoto";
-import type { Court, HandPick, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
+import type { Court, HandPick, MadeBy, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
 import type {
   CourtViewModel,
   EditablePlayerOption,
@@ -807,7 +814,7 @@ export function useSessionStore() {
   // match funnels through this one function, so checking again here is what
   // actually guarantees it — not just a UI convention two callers happen to follow.
   const startMatchWithPlayers = useCallback(
-    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string) => {
+    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string, madeBy?: MadeBy) => {
       // the four another free court is offering keep their games in a row, and that court keeps
       // the four it shows (see `holdOthers`)
       const sameMoment = startsAtSameMoment(suggestions, courtId);
@@ -839,7 +846,8 @@ export function useSessionStore() {
         const newMatch: Match = {
           id: "m" + Date.now(),
           round: 0, // vestigial — the header no longer surfaces a "round" concept
-          num: before.matches.length + 1,
+          num: nextMatchNumber(before.matches),
+          ...(madeBy ? { madeBy } : {}),
           courtId,
           status: "in_progress",
           t1: ids1,
@@ -854,9 +862,8 @@ export function useSessionStore() {
           counterSnapshot: buildCounterSnapshot(before.players, before.matches, four),
         };
         const players = applyMatchStart(before.players, before.matches, four, keep, newMatch.id);
-        const requestedPairs = s.requestedPairs.filter(
-          ([a, b]) => !((ids1.includes(a) && ids1.includes(b)) || (ids2.includes(a) && ids2.includes(b))),
-        );
+        const { kept: requestedPairs, used: usedRequests } = takeRequests(s.requestedPairs, ids1, ids2);
+        if (usedRequests.length > 0) newMatch.requests = usedRequests;
         // Preview shuffles (this device only) were for the plan as it was; once
         // a match starts the positions move up, so every preview goes back to
         // its best pick instead of carrying an old shuffle all night.
@@ -885,9 +892,16 @@ export function useSessionStore() {
       // ignores what earlier courts have already claimed.
       const sug = suggestions[courtId];
       if (!sug) return;
-      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id]);
+      // as shown, after a Shuffle, or a planned match the umpire edited (a planned match carries its own seed and note)
+      const item = sug.queueIndex !== undefined ? state.queue[sug.queueIndex] : undefined;
+      const shuffled =
+        sug.queueIndex !== undefined
+          ? (item?.seed ?? 0) !== 0 || (state.suggestSeed["plan" + sug.queueIndex] ?? 0) > 0
+          : (state.suggestSeed[courtId] ?? 0) > 0;
+      const madeBy: MadeBy = item?.reasons.includes(copy.reason.setByUmpire) ? "edited" : shuffled ? "shuffled" : "app";
+      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id], undefined, madeBy);
     },
-    [suggestions, startMatchWithPlayers],
+    [suggestions, startMatchWithPlayers, state.queue, state.suggestSeed],
   );
 
   const rerollSuggestion = useCallback(
@@ -1149,7 +1163,13 @@ export function useSessionStore() {
       showToast(copy.toast.pickFour);
       return;
     }
-    startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B], state.editEndsMatchId ?? undefined);
+    // the sheet opens with the app's pick: started as it was, that is still the app's; any change is by hand
+    const base = state.editBaseline;
+    const sameTeams = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
+    const chosen = { t1: [editT1A, editT1B], t2: [editT2A, editT2B] };
+    const asPicked = !!base && ((sameTeams(chosen.t1, base.t1) && sameTeams(chosen.t2, base.t2)) || (sameTeams(chosen.t1, base.t2) && sameTeams(chosen.t2, base.t1)));
+    const madeBy: MadeBy = asPicked ? ((state.suggestSeed[editCourtId] ?? 0) > 0 ? "shuffled" : "app") : "edited";
+    startMatchWithPlayers(editCourtId, [editT1A, editT1B], [editT2A, editT2B], state.editEndsMatchId ?? undefined, madeBy);
     setState((s) => ({ ...s, editCourtId: null, editBaseline: null, editEndsMatchId: null }));
   }, [state, pairPlayers, showToast, startMatchWithPlayers, hardEvery]);
 
@@ -1198,7 +1218,8 @@ export function useSessionStore() {
   const leavePlayer = useCallback(
     (id: string) => {
       const p = getPlayer(id);
-      setState((s) => ({ ...s, players: s.players.map((pl) => (pl.id === id ? { ...pl, status: "left" as const } : pl)) }));
+      const now = Date.now();
+      setState((s) => ({ ...s, players: leavePlayerFn(s.players, id, now) }));
       showToast(copy.toast.left(p ? p.name : "Player"));
     },
     [getPlayer, showToast],
@@ -1237,7 +1258,7 @@ export function useSessionStore() {
   const rejoinPlayer = useCallback(
     (id: string) => {
       const now = Date.now();
-      setState((s) => ({ ...s, players: joinRotation(s.players, s.matches, [id], now) }));
+      setState((s) => ({ ...s, players: backFromLeft(s.players, s.matches, id, now) }));
       showToast(copy.toast.welcomeBack);
     },
     [showToast],
@@ -1770,6 +1791,8 @@ export function useSessionStore() {
           // even after being cancelled. A completed match's players really
           // did play, so deleting its *result* never touches rotation state.
           players: target.status === "in_progress" ? cancelMatchPlayers(s.players, target, now) : s.players,
+          // and the partner requests it had used go back on the list
+          requestedPairs: target.status === "in_progress" ? restoreRequests(s.requestedPairs, target.requests) : s.requestedPairs,
           confirmAction: null,
           pendingDeleteMatchId: null,
           // If the deleted match happened to be open in the scorekeeper,
@@ -1902,6 +1925,13 @@ export function useSessionStore() {
   // Derived view models
   // ------------------------------------------------------------------
 
+  // The scheduled end has passed (read in Jakarta time, placed by the latest
+  // match or player activity, since the schedule text has no date).
+  const scheduleOver = scheduleEnded(state.sessionSchedule, lastActivityMs(state.matches, state.players), Date.now());
+
+  // The night is over, by the umpire ending it or the schedule passing: final lists don't say who is "Behind".
+  const nightOver = state.sessionEnded || scheduleOver;
+
   const standings = useMemo(() => buildStandings(livePlayers, state.sessionResultMode), [livePlayers, state.sessionResultMode]);
 
   const rankingsVM = useMemo<RankingEntry[]>(() => {
@@ -1939,7 +1969,7 @@ export function useSessionStore() {
       minMatches: needsGames,
       matchesPlayed: p.games,
       // a player who hasn't checked in and hasn't played isn't behind, they're not here yet
-      behind: (p.status !== "expected" || p.games > 0) && isBehind(p, mostPlayed),
+      behind: !nightOver && (p.status !== "expected" || p.games > 0) && isBehind(p, mostPlayed),
       inRankings: p.inRankings !== false,
       onToggleCounted: isOwner ? () => setPlayerCounted(p.id, p.inRankings === false) : null,
       name: p.name,
@@ -1970,7 +2000,7 @@ export function useSessionStore() {
       toughOppGames: p.toughOppGames,
       onSetLevel: (level) => setPlayerTier(p.id, level),
     }));
-  }, [standings, livePlayers, state.sessionResultMode, isOwner, setPlayerCounted, setPlayerTier]);
+  }, [standings, livePlayers, state.sessionResultMode, nightOver, isOwner, setPlayerCounted, setPlayerTier]);
 
   // The tier-balance note names tiers, which the read-only Player view hides
   // everywhere else — so it's dropped from the reason line there.
@@ -2187,7 +2217,8 @@ export function useSessionStore() {
           }
         } else if (p.status === "left") {
           statusLabel = copy.status.left;
-          actions = [{ label: copy.status.rejoin, onClick: () => rejoinPlayer(p.id) }];
+          // straight after Leave the same button puts them back exactly where they were
+          actions = [{ label: canUndoLeave(p, state.matches) ? copy.status.undoLeave : copy.status.rejoin, onClick: () => rejoinPlayer(p.id) }];
         } else if (p.status === "expected") {
           statusLabel = copy.status.notCheckedIn;
           statusTone = "warning";
@@ -2310,13 +2341,15 @@ export function useSessionStore() {
     });
   }, [state.matches, state.players]);
 
-  // The scheduled end has passed (read in Jakarta time, placed by the latest
-  // match or player activity, since the schedule text has no date).
-  const scheduleOver = scheduleEnded(state.sessionSchedule, lastActivityMs(state.matches, state.players), Date.now());
-
   // A chronological log of every match this session (in-progress and
   // completed) — replaces the Matches tab's old "suggested next match"
   // cards, which just duplicated what's already on the Session tab's courts.
+  // For whoever runs the session: how many of the app's picks were changed (a view-only watcher doesn't need it)
+  const pickSummaryText = useMemo(() => {
+    const s = runsSession ? pickSummary(state.matches) : null;
+    return s ? copy.matches.pickSummary(s.total, s.app, s.shuffled, s.edited, Math.round(s.changedShare * 100)) : null;
+  }, [runsSession, state.matches]);
+
   const matchLogVM = useMemo<MatchLogEntry[]>(() => {
     const now = Date.now();
     return [...state.matches].reverse().map((m) => {
@@ -2342,14 +2375,16 @@ export function useSessionStore() {
         resultMode,
         notCounted: m.counted === false,
         scorePending: !!m.scorePending,
-        startedLabel: startedAt === null ? null : formatAgo(startedAt, now, scheduleOver || state.sessionEnded),
+        // an open match once the night is over was never finished: not "Live"
+        notFinished: m.status === "in_progress" && nightOver,
+        startedLabel: startedAt === null ? null : formatAgo(startedAt, now, nightOver),
         onEditScore: () => openScorekeeper(m.id),
         onDelete: () => openDeleteMatchConfirm(m.id),
       };
     });
     // state.tick keeps "20 min ago" current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.matches, state.courts, state.players, state.tick, scheduleOver, state.sessionEnded, openScorekeeper, openDeleteMatchConfirm]);
+  }, [state.matches, state.courts, state.players, state.tick, nightOver, openScorekeeper, openDeleteMatchConfirm]);
 
   const requestedPairsVM = useMemo<RequestedPairEntry[]>(
     () =>
@@ -2588,6 +2623,7 @@ export function useSessionStore() {
     matches: {
       courtsCount: state.courts.length,
       matchLogVM,
+      pickSummary: pickSummaryText,
     },
 
     rankings: { rankingsVM, resultMode: state.sessionResultMode, early: standings.early, canEdit: isOwner, onShareRankings },

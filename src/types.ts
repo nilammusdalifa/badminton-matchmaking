@@ -26,6 +26,10 @@ export interface Player {
   /** How many matches had been started when their tier was last set or confirmed; form and
    * tier suggestions only look at matches after that. Absent means 0. */
   tierSince?: number;
+  /** When the tier was last set or confirmed (epoch ms), once matches exist: only matches that started after
+   * it count towards the form and a tier suggestion. Replaces `tierSince` (a position in the match list,
+   * which deleting or merging matches could move); sessions saved with `tierSince` are still read. */
+  tierSetAt?: number;
   /** Their counted match count when "Not yet" was tapped on a tier suggestion. Absent means never. */
   suggestHiddenAt?: number;
   /** Tonight's form (see `formOf`), derived from the matches every time and never saved. */
@@ -94,10 +98,10 @@ export interface Player {
    * start level with the fewest-games player and take turns instead of
    * catching up (see `joinRotation`). Left out when 0; missing means 0. */
   creditGames?: number;
-  /** Set when they tap Rest from the waiting list: their place in line just
-   * before. Back to queue before any match has started since restores it, so a
-   * mistaken tap costs nothing; after one has, they rejoin like anyone back
-   * from a rest (see `backFromRest`). */
+  /** Set when they tap Rest or Leave from the waiting list: their place in line just
+   * before. Back to queue (or Undo leave) before any match has started since restores
+   * it, so a mistaken tap costs nothing; after one has, they rejoin like anyone back
+   * (see `backFromRest`, `backFromLeft`). */
   restUndo?: { since: number; skipped: number; idleSince?: number };
 }
 
@@ -116,6 +120,9 @@ export interface CounterSnapshot {
    * (cancelling then stamps them free at that moment). */
   idleSince?: number;
 }
+
+/** How a match's four were chosen (see `Match.madeBy`). */
+export type MadeBy = "app" | "shuffled" | "edited";
 
 export interface Match {
   id: string;
@@ -140,6 +147,11 @@ export interface Match {
   /** The points rule this match is played to (21 or 30, see `pointsToOf`), saved when it
    * starts so later edits use its own rule. Missing (saved before it existed) means 21. */
   pointsTo?: number;
+  /** Who chose the four: the app (as suggested, or the planned match as shown), the app after the umpire
+   * shuffled it, or the umpire by hand. Absent on matches saved before this was recorded. */
+  madeBy?: MadeBy;
+  /** The partner requests this match used up (both on one team), so cancelling it can put them back. Absent when none. */
+  requests?: [string, string][];
   /** Stopped before it finished (injury, time up). The score so far is kept. */
   endedEarly?: boolean;
   /** False when the result is kept for the log but doesn't count towards

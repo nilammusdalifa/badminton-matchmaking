@@ -116,3 +116,20 @@ describe("ManageTab: pair by form", () => {
     expect((screen.getByRole("checkbox", { name: new RegExp(copy.manage.pairByForm) }) as HTMLInputElement).checked).toBe(false);
   });
 });
+
+describe("ManageTab on a phone (audit 2026-12-25, QA TC-37)", () => {
+  afterEach(cleanup);
+  it("a button at the top takes you to Partner requests without scrolling past the roster", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<ManageTab {...props({ isOwner: true })} />);
+    // above the roster
+    const text = renderText(<ManageTab {...props({ isOwner: true })} />);
+    expect(text.indexOf(copy.manage.jumpToRequests)).toBeGreaterThan(-1);
+    expect(text.indexOf(copy.manage.jumpToRequests)).toBeLessThan(text.indexOf(copy.manage.roster(2)));
+    fireEvent.click(screen.getByRole("button", { name: copy.manage.jumpToRequests }));
+    expect(scrollIntoView).toHaveBeenCalled();
+    // and it goes to the panel
+    expect(document.getElementById("partner-requests")?.textContent).toContain(copy.manage.partnerRequests);
+  });
+});

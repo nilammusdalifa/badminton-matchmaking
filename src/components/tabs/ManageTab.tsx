@@ -76,6 +76,15 @@ export function ManageTab({
             {copy.manage.copyLink}
           </button>
         )}
+        {/* Partner requests sit below the roster; on a phone that is two screens down, so one tap goes there. */}
+        {isOwner && (
+          <button
+            className="sm-btn sm-btn-ghost sm-btn-small"
+            onClick={() => document.getElementById("partner-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            {copy.manage.jumpToRequests}
+          </button>
+        )}
       </div>
 
       {/* Phone: one column. From 1024px: the roster on the left, sharing and settings on the right. */}
@@ -237,7 +246,7 @@ export function ManageTab({
         </div>
       )}
 
-      <div className={styles.panel}>
+      <div className={styles.panel} id="partner-requests">
         <div className={styles.panelTitle}>{copy.manage.partnerRequests}</div>
         <div className={styles.panelHint}>{copy.manage.partnerHint}</div>
         <div className={styles.formRow}>

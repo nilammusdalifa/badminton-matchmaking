@@ -3,7 +3,7 @@ import { copy } from "../../lib/copy";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./MatchesTab.module.css";
 
-type MatchesTabProps = SessionStore["matches"] & { readOnly?: boolean };
+type MatchesTabProps = Omit<SessionStore["matches"], "pickSummary"> & { pickSummary?: string | null } & { readOnly?: boolean };
 
 type Entry = MatchesTabProps["matchLogVM"][number];
 
@@ -25,11 +25,12 @@ function action(m: Entry) {
   );
 }
 
-export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProps) {
+export function MatchesTab({ matchLogVM, courtsCount, pickSummary, readOnly }: MatchesTabProps) {
   return (
     <>
       <div className={styles.section}>
         <h1 className={styles.title}>{copy.matches.title}</h1>
+        {pickSummary && !readOnly && <div className={styles.pickSummary}>{pickSummary}</div>}
       </div>
 
       <div className={styles.list}>
@@ -39,14 +40,14 @@ export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProp
           </div>
         )}
         {matchLogVM.map((m) => (
-          <div className={`${styles.row} ${m.status === "in_progress" ? styles.live : ""}`} key={m.id}>
+          <div className={`${styles.row} ${m.status === "in_progress" && !m.notFinished ? styles.live : ""}`} key={m.id}>
             <div className={styles.rowHead}>
               <div className={styles.rowMeta}>
                 <span className={styles.court}>{copy.matches.heading(m.matchNumber, m.courtName)}</span>
                 {m.startedLabel && <span className={styles.startedAt}>{copy.matches.started(m.startedLabel)}</span>}
               </div>
               <div className={styles.headRight}>
-                {m.status === "in_progress" && <span className={`${styles.badge} ${styles.inProgress}`}>{copy.matches.live}</span>}
+                {m.status === "in_progress" && <span className={`${styles.badge} ${styles.inProgress}`}>{m.notFinished ? copy.matches.notFinished : copy.matches.live}</span>}
                 {!readOnly && action(m)}
               </div>
             </div>

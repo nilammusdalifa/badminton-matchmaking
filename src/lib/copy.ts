@@ -215,10 +215,14 @@ export const copy = {
   matches: {
     title: "Matches",
     empty: "No matches yet.",
+    /** For the umpire above the list: how the app's picks fared. */
+    pickSummary: (total: number, app: number, shuffled: number, edited: number, changedPercent: number) =>
+      `${total} ${total === 1 ? "match" : "matches"}: ${app} as the app picked, ${shuffled} shuffled, ${edited} changed by hand. ${changedPercent}% of picks changed.`,
     emptyNoCourts: "No matches yet. Add a court in Manage.",
     emptyStart: "No matches yet. Start one on the Session tab.",
     heading: (num: number, court: string) => `Match ${num} · ${court}`,
     live: "Live",
+    notFinished: "Not finished",
     started: (when: string) => `Started ${when}`,
     endedEarly: "Ended early · not counted",
     editScore: "Edit score",
@@ -343,6 +347,8 @@ export const copy = {
     copyLink: "Copy live link",
     pinHint: "Only share the PIN with umpires.",
     partnerRequests: "Partner requests",
+    /** At the top of Manage: scrolls to Partner requests, which sit below the roster. */
+    jumpToRequests: "Pair two players",
     partnerHint: "Put two players on the same team next match.",
     /** Where a partner request stands in Manage: used in the next match, or why it waits. */
     requestNext: "In the next match.",
@@ -557,6 +563,8 @@ export const copy = {
     leaveAfter: "Leave after match",
     left: "Left session",
     rejoin: "Rejoin",
+    /** Right after Leave, before another match starts: puts them back where they were in line. */
+    undoLeave: "Undo leave",
     notCheckedIn: "Not checked in",
     checkIn: "Check in",
     notHereYet: "Not here yet",

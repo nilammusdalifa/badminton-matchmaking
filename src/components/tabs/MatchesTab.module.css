@@ -141,3 +141,9 @@
   font-weight: 700;
   color: var(--sm-text-3);
 }
+
+.pickSummary {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--sm-text-3);
+}

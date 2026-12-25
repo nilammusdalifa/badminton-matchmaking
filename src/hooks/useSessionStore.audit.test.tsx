@@ -208,4 +208,130 @@ describe("audit findings", () => {
     const second = renderHook(() => useSessionStore());
     expect(second.result.current.manage.hardNote).toBe(copy.manage.hardFew(2));
   });
+
+  it("finding 9: cancelling a match puts back the partner request it used, once (QA TC-17)", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { requestedPairs: [["p0", "p3"]] })));
+    const { result } = renderHook(() => useSessionStore());
+    const first = result.current.manage.requestedPairsVM[0];
+    expect(first.label).toBe("P00 + P03");
+    // the next match has the pair on one team, so the request is used up
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    expect(result.current.manage.requestedPairsVM).toHaveLength(0);
+    // the umpire adds the same pair again, then cancels the match
+    act(() => {
+      result.current.manage.onRequestAChange({ target: { value: "p3" } } as never);
+      result.current.manage.onRequestBChange({ target: { value: "p0" } } as never);
+    });
+    act(() => result.current.manage.onAddPartnerRequest());
+    expect(result.current.manage.requestedPairsVM).toHaveLength(1);
+    const live = result.current.matches.matchLogVM.find((m) => m.status === "in_progress");
+    act(() => live!.onDelete());
+    act(() => result.current.confirm.onConfirm());
+    expect(result.current.manage.requestedPairsVM).toHaveLength(1);
+  });
+
+  it("finding 9: cancelling brings a used request back when it wasn't added again", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { requestedPairs: [["p0", "p3"]] })));
+    const { result } = renderHook(() => useSessionStore());
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    expect(result.current.manage.requestedPairsVM).toHaveLength(0);
+    act(() => result.current.matches.matchLogVM[0].onDelete());
+    act(() => result.current.confirm.onConfirm());
+    expect(result.current.manage.requestedPairsVM.map((r) => r.label)).toEqual(["P00 + P03"]);
+  });
+
+  it("finding 11: after a match is deleted the next one gets a number nobody has (QA TC-32)", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(12)));
+    const { result } = renderHook(() => useSessionStore());
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    tick(15 * 60000);
+    act(() => court(result, "Court 1").match!.onWinT1());
+    act(() => court(result, "Court 2").match!.onWinT1());
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    // delete match 2 (1, 2, 3 -> 1, 3), then start another
+    const log = result.current.matches.matchLogVM;
+    const two = log.find((m) => m.matchNumber === 2)!;
+    act(() => two.onDelete());
+    act(() => result.current.confirm.onConfirm());
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    const nums = result.current.matches.matchLogVM.map((m) => m.matchNumber).sort((a, b) => a - b);
+    expect(new Set(nums).size).toBe(nums.length);
+    expect(nums).toEqual([1, 3, 4]);
+  });
+
+  it("finding 10: Leave then Undo straight away keeps the sat-out count, and the button says Undo (QA TC-05)", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(10)));
+    const { result } = renderHook(() => useSessionStore());
+    const row = (name: string) => result.current.manage.managePlayersVM.find((p) => p.name === name)!;
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    tick(1000);
+    const waiter = result.current.session.waitingVM.find((w) => w.skipped > 0)!;
+    const before = waiter.skipped;
+    expect(before).toBeGreaterThan(0);
+    act(() => row(waiter.name).actions.find((a) => a.label === copy.status.leave)!.onClick());
+    expect(row(waiter.name).actions[0].label).toBe(copy.status.undoLeave);
+    act(() => row(waiter.name).actions[0].onClick());
+    expect(result.current.session.waitingVM.find((w) => w.name === waiter.name)!.skipped).toBe(before);
+    // leave again, and let a match start first: no undo, they rejoin afresh
+    act(() => row(waiter.name).actions.find((a) => a.label === copy.status.leave)!.onClick());
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    expect(row(waiter.name).actions[0].label).toBe(copy.status.rejoin);
+  });
+
+  it("finding 13: each match records whether it started as the app picked, shuffled or changed by hand (QA TC-34)", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(12)));
+    const { result } = renderHook(() => useSessionStore());
+    const savedMatches = () => (JSON.parse(localStorage.getItem(KEY)!).matches as { madeBy?: string; courtId: string }[]).map((m) => m.madeBy);
+    // 1. as suggested
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    // 2. after Shuffle on Court 2
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onRegenerate());
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    expect(savedMatches()).toEqual(["app", "shuffled"]);
+    tick(15 * 60000);
+    act(() => court(result, "Court 1").match!.onWinT1());
+    act(() => court(result, "Court 2").match!.onWinT1());
+    // 3. the edit sheet opened and started untouched is still the app's pick; changed, it is by hand
+    act(() => court(result, "Court 1").onEdit!());
+    act(() => result.current.editMatch.onStart());
+    tick(1000);
+    act(() => court(result, "Court 2").onEdit!());
+    const slot = result.current.editMatch.t1A;
+    act(() => result.current.editMatch.onClearSlot("t1A"));
+    const swapIn = result.current.editMatch.editablePlayers.map((p) => p.id).find((id) => ![result.current.editMatch.t1B, result.current.editMatch.t2A, result.current.editMatch.t2B, slot].includes(id))!;
+    act(() => result.current.editMatch.onPickPlayer(swapIn));
+    act(() => result.current.editMatch.onStart());
+    expect(savedMatches().slice(2)).toEqual(["app", "edited"]);
+    // the umpire sees the share that was changed
+    expect(result.current.matches.pickSummary).toContain("1");
+    expect(result.current.matches.pickSummary).toBeTruthy();
+  });
+
+  it("finding 14: once the night is over an open match says Not finished and nobody is marked Behind (QA TC-31, TC-33)", () => {
+    const T = Date.UTC(2026, 11, 25, 19, 0, 0);
+    const done = (n: number, four: string[]) => ({ id: "m" + (T + n * 60000), round: 0, num: n, courtId: "1", status: "completed", t1: [four[0], four[1]], t2: [four[2], four[3]], s1: 21, s2: 10, elapsedAtTick0: 0 });
+    const matches = [
+      done(1, ["p0", "p1", "p2", "p3"]),
+      done(2, ["p0", "p1", "p2", "p3"]),
+      done(3, ["p0", "p1", "p2", "p3"]),
+      { ...done(4, ["p4", "p5", "p6", "p7"]), courtId: "2", status: "in_progress", s1: 0, s2: 0 },
+    ];
+    const base = saved(8, { matches });
+    // while it is running: Live, and p7 is behind the busiest player
+    localStorage.setItem(KEY, JSON.stringify({ ...base, sessionEnded: false }));
+    const live = renderHook(() => useSessionStore());
+    expect(live.result.current.matches.matchLogVM.find((m) => m.status === "in_progress")!.notFinished).toBeFalsy();
+    expect(live.result.current.rankings.rankingsVM.some((r) => r.behind)).toBe(true);
+    live.unmount();
+    // the night has ended: the open match is Not finished, and the final list has no Behind
+    localStorage.setItem(KEY, JSON.stringify({ ...base, sessionEnded: true }));
+    const over = renderHook(() => useSessionStore());
+    expect(over.result.current.matches.matchLogVM.find((m) => m.status === "in_progress")!.notFinished).toBe(true);
+    expect(over.result.current.rankings.rankingsVM.some((r) => r.behind)).toBe(false);
+  });
 });

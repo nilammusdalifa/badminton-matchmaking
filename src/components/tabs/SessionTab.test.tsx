@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -244,5 +246,14 @@ describe("form tags and keeping an eye on", () => {
     fireEvent.click(screen.getByText("Ana").closest("button")!);
     expect(screen.queryByRole("button", { name: copy.session.keepWatching })).toBeNull();
     expect(screen.getByRole("button", { name: copy.session.rest })).toBeTruthy();
+  });
+});
+
+describe("SessionTab queue reasons on a phone (audit 2026-12-25, QA TC-36)", () => {
+  it("the reason under a player's name wraps instead of being cut off with an ellipsis", () => {
+    const css = readFileSync(join(process.cwd(), "src/components/tabs/SessionTab.module.css"), "utf8");
+    const rule = /\.queueDetailText\s*\{([^}]*)\}/.exec(css)![1];
+    expect(rule).not.toMatch(/white-space:\s*nowrap/);
+    expect(rule).not.toMatch(/text-overflow:\s*ellipsis/);
   });
 });
