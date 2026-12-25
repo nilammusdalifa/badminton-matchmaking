@@ -428,7 +428,7 @@ export const copy = {
     keep: (tier: string) => `Keep ${tier}`,
     verdict: { below: "Below what this tier predicts", about: "About what this tier predicts", above: "Above what this tier predicts" },
     /** The same verdict as a short tag beside the match, so each match stays on one line. */
-    verdictShort: { below: "↓ Below", about: "= As expected", above: "↑ Above" },
+    verdictShort: { below: "Below", about: "As expected", above: "Above" },
     match: (partner: string, o1: string, o2: string, result: string) => `With ${partner} vs ${o1} & ${o2} \u00b7 ${result}`,
     won: "Won",
     lost: "Lost",

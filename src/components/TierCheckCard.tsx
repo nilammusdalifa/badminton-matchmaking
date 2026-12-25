@@ -17,6 +17,9 @@ function resultText(m: Played): string {
 
 /** The new players whose tier is still a guess, once they've played: what
  * happened, and one tap to keep the tier or pick another. Umpire only. */
+/** A shape beside the word, so the verdict doesn't rest on colour alone. */
+const VERDICT_MARK = { below: "↓", about: "=", above: "↑" } as const;
+
 /** How many players show before "Show N more": enough to act on, without pushing the queue off the screen. */
 const FIRST = 2;
 
@@ -43,7 +46,9 @@ export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
               <span className={styles.matchText}>{copy.tierCheck.match(m.partner, m.opponents[0], m.opponents[1], resultText(m))}</span>
               {m.verdict && (
                 <span className={`${styles.verdict} ${styles[m.verdict]}`} title={copy.tierCheck.verdict[m.verdict]}>
-                  <span aria-hidden="true">{copy.tierCheck.verdictShort[m.verdict]}</span>
+                  <span aria-hidden="true">
+                    {VERDICT_MARK[m.verdict]} {copy.tierCheck.verdictShort[m.verdict]}
+                  </span>
                   <span className="srOnly">{copy.tierCheck.verdict[m.verdict]}</span>
                 </span>
               )}
