@@ -40,6 +40,7 @@ export function ManageTab({
   onSetPointsTo,
   rulesText,
   onToggleHardGames,
+  hardNote,
   courtHours,
   onSetCourtClosesAt,
   onOpenSetup,
@@ -264,7 +265,10 @@ export function ManageTab({
           <div className={styles.requestedList}>
             {requestedPairsVM.map((rp, i) => (
               <div className={styles.requestedRow} key={i}>
-                <span>{rp.label}</span>
+                <span>
+                  {rp.label}
+                  <span className={rp.waiting ? styles.requestWaiting : styles.requestNext}>{rp.status}</span>
+                </span>
                 <button className="sm-btn sm-btn-ghost sm-btn-small" onClick={rp.onRemove}>
                   {copy.common.remove}
                 </button>
@@ -315,6 +319,7 @@ export function ManageTab({
             <span>
               <span className={styles.hostToggleTitle}>{copy.manage.hardMatches}</span>
               <span className={styles.hostToggleHint}>{copy.manage.hardHint}</span>
+              {hardNote && <span className={`${styles.hostToggleHint} ${styles.requestWaiting}`}>{hardNote}</span>}
             </span>
           </label>
           {hardGames && (

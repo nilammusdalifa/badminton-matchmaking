@@ -9,6 +9,7 @@ import {
   applyLiveScore,
   applyAfterMatch,
   applyMatchStart,
+  requestStatus,
   isSkipping,
   holdOthers,
   offeredElsewhere,
@@ -1319,6 +1320,22 @@ export function useSessionStore() {
     },
     [isOwner, state.players, state.queue, state.matches, showToast],
   );
+  // Keeps the listed tier of several players at once ("Confirm all"): the same as Keep on each, one toast.
+  const confirmTiers = useCallback(
+    (ids: string[]) => {
+      if (!isOwner || ids.length === 0) return;
+      setState((s) => {
+        let next = { players: s.players, queue: s.queue };
+        for (const id of ids) {
+          const p = next.players.find((x) => x.id === id);
+          if (p && p.tierUnconfirmed) next = changeTier(next.players, next.queue, id, p.level, s.matches);
+        }
+        return { ...s, ...next };
+      });
+      showToast(copy.toast.tiersKept(ids.length));
+    },
+    [isOwner, showToast],
+  );
   // Marking a player to keep an eye on, and "Not yet" on a tier suggestion (organizer only).
   const toggleWatch = useCallback(
     (id: string) => {
@@ -2255,6 +2272,9 @@ export function useSessionStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
 
+  // Hard matches need four confirmed A or B players (a host or a guessed tier isn't one): the setting says so when there are fewer.
+  const upperConfirmed = state.players.filter((p) => p.status !== "left" && !p.isHost && !p.tierUnconfirmed && (p.level === "A" || p.level === "B")).length;
+
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (isSkipping(p, state.matches) && p.status === "ready" && !isPlaying(p.id)));
     return notInRotation.map((p) =>
@@ -2336,9 +2356,21 @@ export function useSessionStore() {
       state.requestedPairs.map((pair, idx) => {
         const a = getPlayer(pair[0]);
         const b = getPlayer(pair[1]);
-        return { label: (a ? a.name : "?") + " + " + (b ? b.name : "?"), onRemove: () => removeRequestedPair(idx) };
+        // a locked planned match starts as shown, so a request that isn't in it waits for the plan
+        const inLocked = state.queue.some((q) => [q.team1, q.team2].some((t) => t.includes(pair[0]) && t.includes(pair[1])));
+        const locked = state.queue.length > 0 && !inLocked;
+        // about the players first (away, resting, on court, skipping, host); then the locked match, which
+        // explains more than "others go first" does (they are in it)
+        const base = requestStatus(pair, livePlayers, state.matches);
+        const wait = locked && (base === null || base === "streak" || base === "dueFirst") ? ("locked" as const) : base;
+        return {
+          label: (a ? a.name : "?") + " + " + (b ? b.name : "?"),
+          status: wait ? copy.manage.requestWait[wait] : copy.manage.requestNext,
+          waiting: wait !== null,
+          onRemove: () => removeRequestedPair(idx),
+        };
       }),
-    [state.requestedPairs, getPlayer, removeRequestedPair],
+    [state.requestedPairs, state.queue, state.matches, livePlayers, getPlayer, removeRequestedPair],
   );
 
   // What the host's picks cost next to the app's pick, as the sheet shows it.
@@ -2527,6 +2559,7 @@ export function useSessionStore() {
 
     session: {
       tierChecks: tierChecksVM,
+      onConfirmAllTiers: confirmTiers,
       scoresToAdd: scoresToAddVM,
       playersCount: state.players.length,
       courtsCount: state.courts.length,
@@ -2591,6 +2624,7 @@ export function useSessionStore() {
       rulesText:
         state.sessionResultMode === "score" ? copy.manage.rulesScore(pointsToOf(state.pointsTo)) : state.sessionResultMode === "winner" ? copy.manage.rulesWinner : copy.manage.rulesNone,
       onToggleHardGames: toggleHardGames,
+      hardNote: upperConfirmed >= 4 ? null : copy.manage.hardFew(upperConfirmed),
       courtHours: state.courts.map((c) => ({ id: c.id, name: c.name, closesAt: c.closesAt ?? "" })),
       onSetCourtClosesAt: setCourtClosesAt,
       onOpenSetup: openSetup,

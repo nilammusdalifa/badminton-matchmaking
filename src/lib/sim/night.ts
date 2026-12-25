@@ -112,6 +112,14 @@ export interface Night {
   lopsided: number;
   /** Matches whose teams are 2+ tier points apart by true tier (`newcomers` play below their listed tier). */
   unevenTrue: number;
+  /** Uneven matches (by true tier) split by kind: hard and lower games (`levelIds`), and the mixed ones. */
+  /** No-D relief games (a C who carried a D) among the mixed ones, and how many of those were uneven. */
+  reliefCount: number;
+  reliefUneven: number;
+  levelCount: number;
+  levelUneven: number;
+  mixedCount: number;
+  mixedUneven: number;
   /** Newcomers' first matches, and how many of them were uneven by true tier. */
   newFirst: number;
   newFirstUneven: number;
@@ -192,6 +200,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
   const endsAt = new Map<string, number>();
   const startAt = new Map<string, number>();
   const levelIds = new Set<string>(); // hard and lower games
+  const reliefIds = new Set<string>(); // no-D games for a C who carried a D
   let maxWait = 0;
   let waitOneCourt = 0;
   let queue: QueueItem[] = [];
@@ -340,9 +349,12 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       if (restedLeft.length > 0) avoidableThird += live.filter((p) => ids.includes(p.id) && p.consecutiveGames >= MAX_CONSECUTIVE).length;
       const sameMoment = startsAtSameMoment(suggestions, courtId);
       held = sameMoment ? { matches: matches.length + 1, completed: completedNow, items: holdOthers(suggestions, courtId) } : null;
-      players = applyMatchStart(players, matches, ids, alongside, "m" + matches.length);
+      // an id as the store makes it, "m" + the time it started (+ the count, so two in a minute differ): the
+      // typical match length and "waiting to mix" are read from it
+      const matchId = "m" + (now.getTime() + matches.length);
+      players = applyMatchStart(players, matches, ids, alongside, matchId);
       const match: Match = {
-        id: "m" + matches.length,
+        id: matchId,
         round: 0,
         num: matches.length + 1,
         courtId,
@@ -355,6 +367,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       };
       matches = [...matches, match];
       if (sug.hard || sug.lower) levelIds.add(match.id);
+      if (sug.noD) reliefIds.add(match.id);
       startAt.set(match.id, t);
       endsAt.set(match.id, t + 14 + Math.floor(random() * 10));
       const waiting = Math.max(...players.filter((p) => p.status === "ready" && !p.isHost).map((p) => p.skipped));
@@ -460,6 +473,12 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       }
       return most;
     })(),
+    reliefCount: matches.filter((m) => reliefIds.has(m.id)).length,
+    reliefUneven: matches.filter((m) => reliefIds.has(m.id) && Math.abs(truePts(m.t1) - truePts(m.t2)) >= 2).length,
+    levelCount: matches.filter((m) => levelIds.has(m.id)).length,
+    levelUneven: matches.filter((m) => levelIds.has(m.id) && Math.abs(truePts(m.t1) - truePts(m.t2)) >= 2).length,
+    mixedCount: matches.filter((m) => !levelIds.has(m.id)).length,
+    mixedUneven: matches.filter((m) => !levelIds.has(m.id) && Math.abs(truePts(m.t1) - truePts(m.t2)) >= 2).length,
     unevenTrue,
     newFirst,
     newFirstUneven,
@@ -503,6 +522,12 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     maxWaitD: worst((n) => n.maxWaitD),
     meanGap: tierGaps.reduce((s, g) => s + g, 0) / Math.max(1, tierGaps.length),
     /** Share of all matches, pooled over the nights, whose teams are 2+ tier points apart by true tier. */
+    reliefShare: results.reduce((s, n) => s + n.reliefCount, 0) / Math.max(1, results.reduce((s, n) => s + n.matches, 0)),
+    reliefUnevenShare: results.reduce((s, n) => s + n.reliefUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.reliefCount, 0)),
+    otherUnevenShare: results.reduce((s, n) => s + n.mixedUneven - n.reliefUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.mixedCount - n.reliefCount, 0)),
+    levelShare: results.reduce((s, n) => s + n.levelCount, 0) / Math.max(1, results.reduce((s, n) => s + n.matches, 0)),
+    levelUnevenShare: results.reduce((s, n) => s + n.levelUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.levelCount, 0)),
+    mixedUnevenShare: results.reduce((s, n) => s + n.mixedUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.mixedCount, 0)),
     unevenShare: results.reduce((s, n) => s + n.unevenTrue, 0) / Math.max(1, results.reduce((s, n) => s + n.matches, 0)),
     /** Share of newcomers' first matches (pooled) that were uneven by true tier. */
     newFirstUnevenShare: results.reduce((s, n) => s + n.newFirstUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.newFirst, 0)),

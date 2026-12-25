@@ -46,6 +46,7 @@ export function SessionTab({
   scheduleEndLabel,
   playerOptions,
   tierChecks,
+  onConfirmAllTiers,
   scoresToAdd,
   hideTier,
   readOnly,
@@ -309,7 +310,7 @@ export function SessionTab({
         ))}
 
       {!readOnly && <ScoresToAddCard rows={scoresToAdd} />}
-      {!readOnly && <TierCheckCard checks={tierChecks} />}
+      {!readOnly && <TierCheckCard checks={tierChecks} onConfirmAll={onConfirmAllTiers} />}
       </div>
 
       <div className={styles.sideCol}>

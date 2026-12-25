@@ -23,17 +23,27 @@ const VERDICT_MARK = { below: "↓", about: "=", above: "↑" } as const;
 /** How many players show before "Show N more": enough to act on, without pushing the queue off the screen. */
 const FIRST = 2;
 
-export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
+/** A new player whose matches all came out as the tier predicted: nothing says the guess was wrong,
+ * so their listed tier can be kept with the rest. No verdict (a score still to add) isn't enough. */
+const looksRight = (c: TierCheckEntry) => c.kind === "new" && c.matches.some((m) => m.verdict) && c.matches.every((m) => !m.verdict || m.verdict === "about");
+
+export function TierCheckCard({ checks, onConfirmAll }: { checks: TierCheckEntry[]; onConfirmAll?: (ids: string[]) => void }) {
   const [showAll, setShowAll] = useState(false);
   if (checks.length === 0) return null;
   const visible = showAll ? checks : checks.slice(0, FIRST);
   const hidden = checks.length - visible.length;
   const allNew = checks.every((c) => c.kind === "new");
+  const fine = checks.filter(looksRight);
   const order: SkillLevel[] = ["D", "C", "B", "A"];
   return (
     <div className={styles.card}>
       <div className={styles.title}>{allNew ? copy.tierCheck.title : copy.tierCheck.titleAll}</div>
       {allNew && <div className={styles.hint}>{copy.tierCheck.hint}</div>}
+      {onConfirmAll && fine.length >= 2 && (
+        <button type="button" className="sm-btn sm-btn-primary sm-btn-block" onClick={() => onConfirmAll(fine.map((c) => c.id))}>
+          {copy.tierCheck.confirmAll(fine.length)}
+        </button>
+      )}
       {visible.map((c) => (
         <div className={styles.row} key={c.id}>
           <div className={styles.name}>

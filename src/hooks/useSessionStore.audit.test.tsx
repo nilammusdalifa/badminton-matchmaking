@@ -135,4 +135,77 @@ describe("audit findings", () => {
     expect(result.current.scorekeeper.isGameOver).toBe(true);
     expect(court(result, "Court 1").state).toBe("scoreNeeded");
   });
+
+  it("finding 5: Confirm all keeps the listed tier of the newcomers who played as expected (QA TC-27)", () => {
+    const names = ["P00", "P01", "P02", "P03", "P04", "P05", "P06", "P07"];
+    const players = names.map((n, i) => ({ ...makeBlankPlayer("p" + i, n, "B", "ready"), ...(i < 4 ? { tierUnconfirmed: true as const } : {}) }));
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players })));
+    const { result } = renderHook(() => useSessionStore());
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    tick(15 * 60000);
+    act(() => court(result, "Court 1").match!.onWinT1());
+    act(() => court(result, "Court 2").match!.onWinT1());
+    const checks = result.current.session.tierChecks;
+    expect(checks.length).toBeGreaterThan(0);
+    const ids = checks.map((c) => c.id);
+    act(() => result.current.session.onConfirmAllTiers(ids));
+    expect(result.current.session.tierChecks).toHaveLength(0);
+    expect(result.current.manage.players.find((p) => p.name === "P00")).toBeDefined();
+  });
+
+  it("finding 7: Manage says where each partner request stands, and why it waits (QA TC-18/19/20)", () => {
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { requestedPairs: [["p0", "p3"], ["p1", "p2"]] })));
+    const { result } = renderHook(() => useSessionStore());
+    const rows = () => result.current.manage.requestedPairsVM;
+    // both courts free and nothing in the way: the first request goes into the next match
+    expect(rows()[0].waiting).toBe(false);
+    expect(rows()[0].status).toBe(copy.manage.requestNext);
+    // a player who is resting: the request is kept and says so
+    act(() => result.current.session.waitingVM.find((w) => w.name === "P03")!.onPause());
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].waiting).toBe(true);
+    expect(rows()[0].status).toBe(copy.manage.requestWait.resting);
+  });
+
+  it("finding 7: a locked planned match goes before a request that isn't in it", () => {
+    const names = Array.from({ length: 16 }, (_, i) => "P" + String(i).padStart(2, "0"));
+    const players = names.map((n, i) => makeBlankPlayer("p" + i, n, LEVELS[i % LEVELS.length], "ready"));
+    localStorage.setItem(KEY, JSON.stringify(saved(16, { players })));
+    const { result } = renderHook(() => useSessionStore());
+    act(() => court(result, "Court 1").suggestion!.onStart());
+    tick(1000);
+    act(() => court(result, "Court 2").suggestion!.onStart());
+    tick(1000);
+    // 8 wait with both courts playing, so the plan is locked: ask for two who are not in the first locked match
+    const locked = result.current.session.queueVM[0];
+    expect(locked.locked).toBe(true);
+    const inFirst = [...locked.team1Label.split(" & "), ...locked.team2Label.split(" & ")];
+    const waiting = result.current.session.waitingVM.map((w) => w.name).filter((n) => !inFirst.includes(n));
+    const [x, y] = waiting.slice(0, 2).map((n) => result.current.manage.players.find((pl) => pl.name === n)!.id);
+    act(() => {
+      result.current.manage.onRequestAChange({ target: { value: x } } as never);
+      result.current.manage.onRequestBChange({ target: { value: y } } as never);
+    });
+    act(() => result.current.manage.onAddPartnerRequest());
+    expect(result.current.manage.requestedPairsVM).toHaveLength(1);
+    expect(result.current.manage.requestedPairsVM[0].status).toBe(copy.manage.requestWait.locked);
+  });
+
+  it("finding 8: Manage says when there are too few confirmed A and B players for hard matches (QA TC-30)", () => {
+    const mk = (levels: SkillLevel[], unconfirmed: number[] = []) =>
+      levels.map((lv, i) => ({ ...makeBlankPlayer("p" + i, "P0" + i, lv, "ready"), ...(unconfirmed.includes(i) ? { tierUnconfirmed: true as const } : {}) }));
+    // 4 confirmed upper players: nothing to say
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: mk(["A", "B", "A", "B", "C", "C", "D", "D"]) })));
+    const first = renderHook(() => useSessionStore());
+    expect(first.result.current.manage.hardNote).toBeNull();
+    first.unmount();
+    // 3 confirmed (a fourth is still a guess, a host doesn't count): the note says how many there are
+    const players = mk(["A", "B", "A", "A", "C", "C", "D", "D"], [3]);
+    players[2] = { ...players[2], isHost: true };
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players })));
+    const second = renderHook(() => useSessionStore());
+    expect(second.result.current.manage.hardNote).toBe(copy.manage.hardFew(2));
+  });
 });

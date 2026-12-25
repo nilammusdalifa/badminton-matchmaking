@@ -260,3 +260,13 @@
   padding-left: 30px;
 }
 .everyTitle { font-size: 14px; color: var(--sm-text-3); width: 100%; }
+
+.requestNext,
+.requestWaiting {
+  display: block;
+  font-size: 14px;
+  color: var(--sm-text-3);
+}
+.requestWaiting {
+  color: var(--sm-warning, var(--sm-text-2));
+}

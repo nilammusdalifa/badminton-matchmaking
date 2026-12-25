@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Court, Match, Player, SkillLevel } from "../types";
-import { applyMatchStart, buildSuggestion, courtSuggestions, makeBlankPlayer, offeredElsewhere, pickFour, startsAtSameMoment } from "./session";
+import { applyMatchStart, buildSuggestion, courtSuggestions, makeBlankPlayer, offeredElsewhere, pickFour, startsAtSameMoment, typicalMatchMinutes } from "./session";
 
 const playedOnce = (four: string[]) => new Set([[...four].sort().join("|")]);
 
 const LEVELS: SkillLevel[] = ["A", "C", "B", "D", "A", "C", "B", "D", "B", "C"];
 const roster = (n: number, levels: SkillLevel[] = LEVELS): Player[] => Array.from({ length: n }, (_, i) => makeBlankPlayer("p" + i, "P" + i, levels[i % levels.length], "ready"));
 const match = (id: string, courtId: string, four: string[], status: Match["status"]): Match => ({
-  id, round: 0, num: Number(id.slice(1)), courtId, status, t1: [four[0], four[1]], t2: [four[2], four[3]], s1: status === "completed" ? 21 : 0, s2: status === "completed" ? 15 : 0, elapsedAtTick0: 0,
+  id, round: 0, num: 1, courtId, status, t1: [four[0], four[1]], t2: [four[2], four[3]], s1: status === "completed" ? 21 : 0, s2: status === "completed" ? 15 : 0, elapsedAtTick0: 0,
 });
 const courts: Court[] = [{ id: "1", name: "Court 1" }, { id: "2", name: "Court 2" }];
 const NOW = new Date(2026, 11, 25, 19, 30);
@@ -42,28 +42,79 @@ describe("the four another free court is offering keep their games in a row", ()
   });
 });
 
-describe("wait to mix", () => {
-  // Court 1's four just finished together; Court 2 is still playing the other four
-  const matches = [match("m1", "1", ["p0", "p1", "p2", "p3"], "completed"), match("m2", "2", ["p4", "p5", "p6", "p7"], "in_progress")];
+/** A match id as the store makes it: "m" + the epoch ms it started at. */
+const at = (minutesBeforeNow: number) => "m" + (NOW.getTime() - Math.round(minutesBeforeNow * 60000));
+const free = (n: number, since: number) => roster(n).map((p) => ({ ...p, idleSince: NOW.getTime() - since * 60000 }));
 
-  it("a free court whose only choice is the four who just played together waits for the court still playing", () => {
-    const sug = courtSuggestions(courts, roster(8), matches, [], {}, NOW)["1"]!;
+describe("wait to mix", () => {
+  // Court 1's four just finished together; Court 2 started `ago` minutes ago with the other four
+  const pair = (ago: number) => [match("m" + (NOW.getTime() - 40 * 60000), "1", ["p0", "p1", "p2", "p3"], "completed"), match(at(ago), "2", ["p4", "p5", "p6", "p7"], "in_progress")];
+
+  it("a free court whose only choice is the four who just played together waits for a court about to finish", () => {
+    const sug = courtSuggestions(courts, free(8, 1), pair(12), [], {}, NOW)["1"]!;
     expect(ids(sug.four)).toEqual(["p0", "p1", "p2", "p3"]);
     expect(sug.waitFor).toBe("2");
   });
 
+  it("not when the other court has a whole match to go: it started 3 seconds ago (QA TC-40)", () => {
+    const sug = courtSuggestions(courts, free(8, 1), pair(0.05), [], {}, NOW)["1"]!;
+    expect(sug.waitFor).toBeUndefined();
+  });
+
+  it("waits only if the other court should finish within 10 minutes of tonight's typical match", () => {
+    // 15 minutes until 3 matches count: started 4 min ago -> 11 to go (no), 6 min ago -> 9 to go (yes)
+    expect(courtSuggestions(courts, free(8, 1), pair(4), [], {}, NOW)["1"]!.waitFor).toBeUndefined();
+    expect(courtSuggestions(courts, free(8, 1), pair(6), [], {}, NOW)["1"]!.waitFor).toBe("2");
+    // a match that has run past its usual length is about to end: still worth a short wait
+    expect(courtSuggestions(courts, free(8, 1), pair(19), [], {}, NOW)["1"]!.waitFor).toBe("2");
+  });
+
+  it("after 10 minutes of waiting the normal Start comes back", () => {
+    expect(courtSuggestions(courts, free(8, 9), pair(12), [], {}, NOW)["1"]!.waitFor).toBe("2");
+    expect(courtSuggestions(courts, free(8, 11), pair(12), [], {}, NOW)["1"]!.waitFor).toBeUndefined();
+  });
+
   it("no wait once nobody else is playing: then the eight mix", () => {
-    const done = matches.map((m) => ({ ...m, status: "completed" as const }));
-    const sugs = courtSuggestions(courts, roster(8), done, [], {}, NOW);
+    const done = pair(12).map((m) => ({ ...m, status: "completed" as const }));
+    const sugs = courtSuggestions(courts, free(8, 1), done, [], {}, NOW);
     expect(sugs["1"]!.waitFor).toBeUndefined();
     expect(sugs["2"]!.waitFor).toBeUndefined();
   });
 
   it("no wait when the four are a new group", () => {
-    const players = roster(9);
-    const sug = courtSuggestions(courts, players, matches, [], {}, NOW)["1"]!;
+    const sug = courtSuggestions(courts, free(9, 1), pair(12), [], {}, NOW)["1"]!;
     if (ids(sug.four).join() === "p0,p1,p2,p3") expect(sug.waitFor).toBe("2");
     else expect(sug.waitFor).toBeUndefined();
+  });
+
+  it("a match whose start isn't known can't be judged, so nobody waits for it", () => {
+    const odd = [match("m1", "1", ["p0", "p1", "p2", "p3"], "completed"), match("m2", "2", ["p4", "p5", "p6", "p7"], "in_progress")];
+    expect(courtSuggestions(courts, free(8, 1), odd, [], {}, NOW)["1"]!.waitFor).toBeUndefined();
+  });
+});
+
+describe("tonight's typical match length", () => {
+  const start = (minAgo: number) => NOW.getTime() - minAgo * 60000;
+  const m = (minAgo: number, courtId = "1") => match("m" + start(minAgo), courtId, ["p0", "p1", "p2", "p3"], "completed");
+
+  it("is 15 minutes until 3 matches count", () => {
+    expect(typicalMatchMinutes([])).toBe(15);
+    expect(typicalMatchMinutes([m(60), m(40), m(25)])).toBe(15); // 2 gaps (20, 15) only
+  });
+
+  it("is the median time between a court's starts once 3 count", () => {
+    expect(typicalMatchMinutes([m(100), m(80), m(55), m(30)])).toBe(25); // gaps 20, 25, 25 -> 25
+  });
+
+  it("ignores gaps under 5 or over 40 minutes (results entered late, or a court that sat idle)", () => {
+    // gaps 40, 40, 20, 20 and 1: the 1 is dropped, the median of the rest is 30; a 41 is dropped too
+    expect(typicalMatchMinutes([m(200), m(160), m(120), m(100), m(80), m(79)])).toBe(30);
+    expect(typicalMatchMinutes([m(200), m(159), m(139), m(119), m(99)])).toBe(20);
+  });
+
+  it("reads each court on its own", () => {
+    const ms = [m(90, "1"), m(70, "1"), m(50, "1"), m(85, "2"), m(66, "2"), m(46, "2")];
+    expect(typicalMatchMinutes(ms)).toBe(20);
   });
 });
 

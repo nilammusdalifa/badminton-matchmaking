@@ -243,6 +243,10 @@ export interface ManagePlayerEntry {
 
 export interface RequestedPairEntry {
   label: string;
+  /** Where the request stands: "In the next match.", or why it waits (resting, others due first, a locked match, a host on standby). */
+  status: string;
+  /** True when it is waiting, so it can read as a note rather than a promise. */
+  waiting: boolean;
   onRemove: () => void;
 }
 

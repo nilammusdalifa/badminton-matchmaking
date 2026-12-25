@@ -103,4 +103,27 @@ describe("TierCheckCard: suggestions and watched players", () => {
     expect(screen.getByText(/Citra/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
   });
+
+  describe("Confirm all (audit 2026-12-25, QA TC-27)", () => {
+    const fine = (id: string, name: string) => entry({ id, name, matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 21, opp: 17, resultMode: "score", scorePending: false, verdict: "about" }] });
+
+    it("one tap keeps the listed tier of every newcomer whose results came out as expected", () => {
+      const onConfirmAll = vi.fn();
+      render(<TierCheckCard checks={[fine("a", "Ana"), fine("b", "Budi"), entry({ id: "c", name: "Citra" })]} onConfirmAll={onConfirmAll} />);
+      fireEvent.click(screen.getByRole("button", { name: copy.tierCheck.confirmAll(2) }));
+      expect(onConfirmAll).toHaveBeenCalledWith(["a", "b"]);
+    });
+
+    it("is not offered for one player, for results below or above, or for a match with no verdict", () => {
+      const noVerdict = entry({ id: "n", name: "Nia", matches: [{ partner: "Ulfa", opponents: ["Setyo", "Mario"], own: 0, opp: 0, resultMode: "score", scorePending: true, verdict: null }] });
+      const text = renderText(<TierCheckCard checks={[fine("a", "Ana"), entry({ id: "c", name: "Citra" }), noVerdict]} onConfirmAll={() => {}} />);
+      expect(text).not.toContain(copy.tierCheck.confirmAll(1));
+      expect(text).not.toContain("Confirm all");
+    });
+
+    it("leaves out watched players and suggestions", () => {
+      const text = renderText(<TierCheckCard checks={[fine("a", "Ana"), fine("b", "Budi"), entry({ id: "w", name: "Wati", kind: "watch" })]} onConfirmAll={() => {}} />);
+      expect(text).toContain(copy.tierCheck.confirmAll(2));
+    });
+  });
 });

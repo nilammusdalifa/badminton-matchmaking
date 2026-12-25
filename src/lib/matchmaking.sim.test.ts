@@ -20,7 +20,9 @@ const BASELINE: Record<string, { minRatio: number; maxWaitMin: number; gap: numb
   // 57, not 56, since equal-cost groups are settled by fewer repeated partners: the 90th percentile
   // is 1 min longer on three seeds (51 -> 52, 52 -> 53, 50 -> 51); means within 0.3 min
   "12x2": { minRatio: 0.8666666666666667, maxWaitMin: 57, gap: 2, inARow: 2 },
-  "15x2": { minRatio: 1, maxWaitMin: 61, gap: 2, inARow: 2 },
+  // 62, not 61, since even teams count for more when choosing who plays (BALANCE_WEIGHT 8, agreed with the
+  // organizer, 2026-12-25): the worst of 60 nights waits one minute longer on one night
+  "15x2": { minRatio: 1, maxWaitMin: 62, gap: 2, inARow: 2 },
   "16x2": { minRatio: 1, maxWaitMin: 62, gap: 2, inARow: 1 },
   "8x1": { minRatio: 0.75, maxWaitMin: 45, gap: 1, inARow: 2 },
 };

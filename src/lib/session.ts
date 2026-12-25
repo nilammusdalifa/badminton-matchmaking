@@ -921,9 +921,21 @@ function mustPlayers(pool: Player[], extraReady: number): Player[] {
     .slice(0, 4);
 }
 
+/** Added to the cost of a foursome for each tier point its best split can't even out beyond 1
+ * (`bestSplitGap` of 2 costs one of these, 3 costs two). Weights 2 to 16 were compared on the
+ * scorecard (100 nights, 7 cases) and the simulator checks (agreed with the organizer): waits,
+ * matches and games gap identical at 8, 12 and 16; uneven matches with 11 players on 2 courts
+ * (5A/3B/3C) 11.7% -> 9.6 / 9.1 / 8.9%, 12 players on 2 courts 4.8% -> 4.4 / 4.3 / 4.3% (gap 3 -> 2).
+ * 8 is the smallest weight that keeps that gain: up to 3 changes almost nothing, from 4 the
+ * worst wait with 15 players on 2 courts is one minute longer on one night in 60 (62 vs 61, the
+ * one limit moved), and from 10 two more checks break. Close to one extra match waited (10) for
+ * one player, so balance decides between fours that waited about the same, while the must-play
+ * rule (applied before costs) still wins. */
+const BALANCE_WEIGHT = 8;
+
 /** What `pickFour` weighs a foursome by (rule 3 there): `cost` =
- * `8 × familiarity − waitWeight × Σ priority + 6 × spread`, plus
- * `AVOID_AC_PENALTY` for an A with a C when `avoidAC`. `familiarity` is how
+ * `8 × familiarity − waitWeight × Σ priority + 6 × spread + BALANCE_WEIGHT × max(0, best split gap − 1)`
+ * (the last term not while `avoidAC`), plus `AVOID_AC_PENALTY` for an A with a C when `avoidAC`. `familiarity` is how
  * often each pair of the four has shared a match tonight (`meet`), `spread` is
  * `Σ (rotationGames − minGames)` (credited games count, see `rotationGames`). Lower is better. */
 export function groupCost(
@@ -937,7 +949,9 @@ export function groupCost(
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) familiarity += meet.get(pairKey(four[i].id, four[j].id)) || 0;
   const mixesAC = avoidAC && four.some((p) => matchLevel(p) === "A") && four.some((p) => isLower(matchLevel(p)));
   const spread = four.reduce((sum, p) => sum + (rotationGames(p) - minGames), 0);
-  const cost = 8 * familiarity - waitWeight * four.reduce((sum, p) => sum + priorityScore(p), 0) + 6 * spread + (mixesAC ? AVOID_AC_PENALTY : 0);
+  // not while `avoidAC` is on: that rule steers away from the even A+C groups on purpose
+  const balance = avoidAC ? 0 : BALANCE_WEIGHT * Math.max(0, bestSplitGap(four) - 1);
+  const cost = 8 * familiarity - waitWeight * four.reduce((sum, p) => sum + priorityScore(p), 0) + 6 * spread + (mixesAC ? AVOID_AC_PENALTY : 0) + balance;
   return { cost, familiarity, spread };
 }
 
@@ -964,9 +978,10 @@ export function groupCost(
  *     played), since early picks pair off who sits out together all night.
  *     `seed` (Shuffle) steps through the next-best few. So four people who
  *     just finished together get split up rather than sent straight back out
- *     as the same group, and neither
- *     balance nor variety ever costs anyone a turn: they only choose between
- *     groups that are otherwise equal.
+ *     as the same group. Balance counts for more than a tie-break (a four no
+ *     split can even out costs `BALANCE_WEIGHT` per extra tier point), but
+ *     never over rule 1: anyone who must play still plays, so the longest
+ *     wait does not grow.
  *  4. No exact repeats (`opts.played`, the foursomes already played): when the
  *     pick is a foursome that has played before and rule 2 held someone back,
  *     one player on two in a row may play a third instead, once a night
@@ -1120,6 +1135,49 @@ export interface SuggestionOptions {
  * the busiest player get 3 ahead; 0.25 holds the gap at 2). */
 const LEVEL_GAME_LEAD = 0.25;
 
+/** Why a partner request can't be used in the next match yet (the request is kept, and the umpire is told):
+ * - notHere: one of them isn't checked in, has left or was removed.
+ * - resting: one of them is resting.
+ * - playing: one of them is on a court.
+ * - skipping: one of them has Skip next on.
+ * - host: one of them is a host on standby (hosts play only when a court is a player short).
+ * - streak: one of them played two in a row and enough rested players are free to fill the match.
+ * - dueFirst: more than two other players are due to play (they have waited longest), so they go first.
+ * A request jumps the normal order otherwise, but never causes a third match in a row while rested players are
+ * free, and never passes someone who must play (audit 2026-12-25). `locked` (a locked planned match goes first)
+ * is for the store to add: it knows the plan. */
+export type RequestWait = "notHere" | "resting" | "playing" | "skipping" | "host" | "streak" | "dueFirst" | "locked";
+
+/** `pool`: the free players the pick is made from (ready, not skipping, hosts left out while others fill a court). */
+function requestBlocker(pair: readonly [string, string], players: Player[], matches: Match[], pool: Player[], extraReady: number): RequestWait | null {
+  const [a, b] = pair.map((id) => players.find((p) => p.id === id));
+  if (!a || !b || a.status === "expected" || b.status === "expected" || a.status === "left" || b.status === "left") return "notHere";
+  if (a.status === "paused" || b.status === "paused") return "resting";
+  if (isPlaying(a.id, matches) || isPlaying(b.id, matches)) return "playing";
+  if (isSkipping(a, matches) || isSkipping(b, matches)) return "skipping";
+  if (!pool.some((p) => p.id === a.id) || !pool.some((p) => p.id === b.id)) return a.isHost || b.isHost ? "host" : "skipping";
+  const others = pool.filter((p) => p.id !== a.id && p.id !== b.id);
+  // "never causes a third match in a row while enough rested players are free": the request must not put
+  // more players on a third in a row than the best match without it would (with only two rested players
+  // free, someone plays a third in a row either way, so the request doesn't cause it)
+  const tired = [a, b].filter((p) => p.consecutiveGames >= MAX_CONSECUTIVE).length;
+  const restedOthers = others.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE).length;
+  const withRequest = tired + Math.max(0, 2 - restedOthers);
+  const without = Math.max(0, 4 - (restedOthers + 2 - tired));
+  if (withRequest > without) return "streak";
+  if (mustPlayers(pool, extraReady).filter((p) => p.id !== a.id && p.id !== b.id).length > 2) return "dueFirst";
+  return null;
+}
+
+/** Why a request waits, or null when it goes in the next match (see `RequestWait`). Computed from who is free now,
+ * the way `buildSuggestion` picks. */
+export function requestStatus(pair: readonly [string, string], players: Player[], matches: Match[]): RequestWait | null {
+  let pool = readyPool(players, matches);
+  const others = pool.filter((p) => !p.isHost);
+  if (others.length >= 4) pool = others;
+  return requestBlocker(pair, players, matches, pool, 0);
+}
+
 export function buildSuggestion(
   players: Player[],
   matches: Match[],
@@ -1151,9 +1209,7 @@ export function buildSuggestion(
   const uneven = tiny ? unevenPlayers(players, matches) : undefined;
   const lookahead = tiny && ready === LOOKAHEAD_PLAYERS;
 
-  const reqPair = requestedPairs.find(
-    ([a, b]) => ordered.some((p) => p.id === a) && ordered.some((p) => p.id === b),
-  );
+  const reqPair = requestedPairs.find((pair) => requestBlocker(pair, players, matches, pool, options.extraReady ?? 0) === null);
   if (reqPair) {
     const a = ordered.find((p) => p.id === reqPair[0])!;
     const b = ordered.find((p) => p.id === reqPair[1])!;
@@ -1501,7 +1557,16 @@ export function planQueue(args: {
       if (!item) break;
       // wait to mix (see `courtSuggestions`): a fresh pick of the four who just played together,
       // with a court still playing, waits for that court and is picked again with its four free
-      if (item !== existing[j] && finished < finishers.length && readyPool(P, M).length === 4 && justPlayedTogether(itemIds(item), M)) {
+      // a real running match is waited for only if it is due within the wait limit; a planned one has no
+      // start to judge, and waiting for it is how the plan mixes the slots that follow
+      const toWaitFor = finishers[finished];
+      if (
+        item !== existing[j] &&
+        finished < finishers.length &&
+        readyPool(P, M).length === 4 &&
+        justPlayedTogether(itemIds(item), M) &&
+        (toWaitFor.courtId === "" || worthWaitingFor(toWaitFor, P.filter((p) => itemIds(item!).includes(p.id)), matches, now))
+      ) {
         finishNext();
         keeping = wasKeeping;
         firstFresh = wasFirstFresh;
@@ -1535,6 +1600,56 @@ export function planQueue(args: {
   if (h <= first.firstFresh) return shown(first.out);
   const second = pass(h).out;
   return shown(second[h]?.hard ? second : first.out);
+}
+
+/** The longest a free court waits for the other to finish so the groups can mix, and how soon that
+ * court must be due to finish for a wait to be offered at all. 10 and 10 (the organizer's choice
+ * after seeing the numbers): 5 / 5 left 8 players on 2 courts with ~11 different foursomes a night
+ * (worst night 2) because two courts that started together finish up to 9 minutes apart; 10 / 10 gives
+ * ~17, and costs 12 players on 3 courts only half a match (24.9 vs 25.4 a night; with no limits 20.8). */
+export const MIX_WAIT_MINUTES = 10;
+const MIX_DUE_MINUTES = 10;
+const DEFAULT_MATCH_MINUTES = 15;
+const MIN_MATCH_MINUTES = 5;
+const MAX_MATCH_MINUTES = 40;
+/** Gaps this many count before the median is trusted. */
+const MIN_MATCH_SAMPLES = 3;
+
+/** How long a match lasts tonight, in minutes: the median time between two starts on the same
+ * court (results are often entered late, so the gap stands in for the match), leaving out gaps
+ * under 5 minutes or over 40. 15 until 3 gaps count. Read from match ids (the time they started),
+ * so it needs nothing saved and survives matches being merged or deleted. */
+export function typicalMatchMinutes(matches: Match[]): number {
+  const gaps: number[] = [];
+  const byCourt = new Map<string, number[]>();
+  for (const m of matches) {
+    const started = matchStartedAt(m);
+    if (started !== null) byCourt.set(m.courtId, [...(byCourt.get(m.courtId) ?? []), started]);
+  }
+  for (const starts of byCourt.values()) {
+    starts.sort((a, b) => a - b);
+    for (let i = 1; i < starts.length; i++) {
+      const minutes = (starts[i] - starts[i - 1]) / 60000;
+      if (minutes >= MIN_MATCH_MINUTES && minutes <= MAX_MATCH_MINUTES) gaps.push(minutes);
+    }
+  }
+  if (gaps.length < MIN_MATCH_SAMPLES) return DEFAULT_MATCH_MINUTES;
+  gaps.sort((a, b) => a - b);
+  const mid = Math.floor(gaps.length / 2);
+  return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+}
+
+/** Whether a free court should wait for `running` to finish so `four` (who just played together) can
+ * mix: it should finish within `MIX_WAIT_MINUTES` (a match past its usual length counts as about to
+ * finish), and the four have not already waited that long. A match whose start isn't known can't be
+ * judged. */
+function worthWaitingFor(running: Match, four: Player[], matches: Match[], now: Date): boolean {
+  const started = matchStartedAt(running);
+  if (started === null) return false;
+  const untilDone = typicalMatchMinutes(matches) - (now.getTime() - started) / 60000;
+  if (untilDone > MIX_DUE_MINUTES) return false;
+  const freeSince = Math.max(...four.map((p) => p.idleSince ?? now.getTime()));
+  return (now.getTime() - freeSince) / 60000 < MIX_WAIT_MINUTES;
 }
 
 /** All four just came off court together: each one's latest match is the same
@@ -1608,7 +1723,8 @@ export function courtSuggestions(
     if (suggestion && running && justPlayedTogether(suggestion.four.map((p) => p.id), matches)) {
       // only when nobody else is free: with anyone waiting, the four already mix with them
       const four = suggestion.four.map((p) => p.id);
-      if (readyPool(players, matches).every((p) => claimed.includes(p.id) || four.includes(p.id))) suggestion = { ...suggestion, waitFor: running.courtId };
+      if (readyPool(players, matches).every((p) => claimed.includes(p.id) || four.includes(p.id)) && worthWaitingFor(running, suggestion.four, matches, now))
+        suggestion = { ...suggestion, waitFor: running.courtId };
     }
     out[court.id] = suggestion;
     if (suggestion) claimed.push(...suggestion.four.map((p) => p.id));
