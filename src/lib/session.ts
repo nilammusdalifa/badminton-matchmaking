@@ -1244,6 +1244,26 @@ export function buildSuggestion(
   seed: number,
   options: SuggestionOptions = {},
 ): Suggestion | null {
+  return suggest(players, matches, requestedPairs, excludeIds, seed, options)?.suggestion ?? null;
+}
+
+/** A pick and what `regroupFours` needs to know about it: whether it is an ordinary mixed match (not from a
+ * partner request, not a hard, lower or D-free game: those are made for particular players) and whether it was
+ * costed avoiding an A with a C. */
+interface SuggestedMatch {
+  suggestion: Suggestion;
+  plain: boolean;
+  avoidAC: boolean;
+}
+
+function suggest(
+  players: Player[],
+  matches: Match[],
+  requestedPairs: [string, string][],
+  excludeIds: string[],
+  seed: number,
+  options: SuggestionOptions = {},
+): SuggestedMatch | null {
   let pool = readyPool(players, matches).filter((p) => !excludeIds.includes(p.id));
   // A skip waits for a match to sit out. With none running there is nothing to wait for, so a
   // court that can't fill without the skippers takes them (nobody stays skipped forever).
@@ -1279,11 +1299,15 @@ export function buildSuggestion(
       const fillers = pickFillers([a, b], rest, mustPlayers(pool, options.extraReady ?? 0), seed);
       const tiers = (team: [Player, Player]) => team.map(tierLabel).join("+");
       return {
-        team1: [a, b],
-        team2: fillers,
-        four: [a, b, ...fillers],
-        reasons: [copy.reason.requestedPartners(a.name, b.name), copy.reason.othersByWait],
-        balanceNote: copy.reason.opponentsClosest(tiers([a, b]), tiers(fillers)),
+        suggestion: {
+          team1: [a, b],
+          team2: fillers,
+          four: [a, b, ...fillers],
+          reasons: [copy.reason.requestedPartners(a.name, b.name), copy.reason.othersByWait],
+          balanceNote: copy.reason.opponentsClosest(tiers([a, b]), tiers(fillers)),
+        },
+        plain: false,
+        avoidAC: false,
       };
     }
   }
@@ -1295,6 +1319,7 @@ export function buildSuggestion(
   let four: Player[] | null = null;
   let hardNote: string | null = null;
   let reliefKind: "upper" | "mid" | "lower" | null = null;
+  let avoidAC = false;
   if (options.hardGames) {
     const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
     const levelOf = (id: string) => level.get(id);
@@ -1339,16 +1364,38 @@ export function buildSuggestion(
             : copy.reason.plain(label);
       }
     }
-    four ??= pickFour(pool, meet, seed, options.singleCourt, extraReady, { avoidAC: hardActive || !!options.avoidAC, partner, matchup, uneven, lookahead, played });
+    avoidAC = hardActive || !!options.avoidAC;
+    four ??= pickFour(pool, meet, seed, options.singleCourt, extraReady, { avoidAC, partner, matchup, uneven, lookahead, played });
   } else {
     four = pickFour(pool, meet, seed, options.singleCourt, extraReady, { partner, matchup, uneven, lookahead, played });
   }
   if (!four) return null;
+  const suggestion = suggestionFor(four, { players, matches, meet, partner, matchup, uneven, reasonStats: options.reasonStats }, hardNote, reliefKind);
+  return { suggestion, plain: reliefKind === null, avoidAC };
+}
+
+/** What `suggestionFor` reads besides the four: the world they are picked in (`players`, `matches`), the counts of
+ * who has met, partnered and faced whom, who has had an uneven match (tiny groups), and the real wait and streak
+ * of each player for the reason line (see `SuggestionOptions.reasonStats`). */
+export interface FourContext {
+  players: Player[];
+  matches: Match[];
+  meet: Map<string, number>;
+  partner: Map<string, number>;
+  matchup?: Map<string, number>;
+  uneven?: Set<string>;
+  reasonStats?: SuggestionOptions["reasonStats"];
+}
+
+/** The match for these four: teams, why them, and how the teams were balanced. `hardNote` / `reliefKind`
+ * are set for a hard, lower or D-free game. */
+function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null, reliefKind: "upper" | "mid" | "lower" | null): Suggestion {
+  const { players, matches, meet, partner, matchup, uneven, reasonStats } = ctx;
   const split = pickBalancedFoursome(four, partner, matchup, uneven);
 
   // What actually drove the pick, not how the teams were split.
   const lead = playerPriority(four)[0];
-  const real = (p: Player) => options.reasonStats?.get(p.id) ?? p;
+  const real = (p: Player) => reasonStats?.get(p.id) ?? p;
   const reasons = [
     real(lead).skipped === 0
       ? copy.reason.firstInLine(lead.name)
@@ -1375,6 +1422,123 @@ export function buildSuggestion(
     ...(reliefKind === "lower" ? { lower: true as const } : {}),
     ...(reliefKind === "mid" ? { noD: true } : {}),
   };
+}
+
+/** The counts a pick reads, for `world`: who has met, partnered and faced whom (`pairCounts`), the last only in small groups. */
+function fourContext(players: Player[], matches: Match[], reasonStats?: SuggestionOptions["reasonStats"]): FourContext {
+  const counts = pairCounts(matches);
+  return { players, matches, meet: counts.meet, partner: counts.partner, matchup: isSmall(readyCount(players)) ? counts.matchup : undefined, reasonStats };
+}
+
+/** Added to a four's cost in `regroupFours` for each tier point its actual teams are apart beyond 1 (`pickBalancedFoursome`'s
+ * split, form counted), on top of `BALANCE_WEIGHT` for fours no split can even out. A four whose best split is even can still be
+ * split unevenly (a partnership or matchup not yet played within a point of the best, form moving someone half a tier), which
+ * the picks one court at a time never see. Swept on the scorecard (100 nights): 8 players on 2 courts uneven 9.4% at 0, 8.3 at 8,
+ * 6.8 at 24, 5.7 at 48, 4.9 at 100 and the same at 300; 12 on 3 courts 8.6, 7.0, 7.1, 6.7, 6.6 and the same. Who plays is not
+ * touched, so waits and games are not affected; only how often the same four meet again (distinct foursomes 17.1 of 17.2 matches
+ * with 8 players, worst night 14 against 16). 100 is where the gain stops. */
+const REGROUP_GAP_WEIGHT = 100;
+
+/** Most players whose partition into fours is tried in full (12 players: 5,775 ways); more are improved by swaps. */
+const PARTITION_EXACT_MAX = 12;
+
+/** Every way of splitting `items` into fours. */
+function* partitionsInto(items: Player[]): Generator<Player[][]> {
+  if (items.length === 0) {
+    yield [];
+    return;
+  }
+  const [first, ...rest] = items;
+  for (const others of combinations(rest, 3)) {
+    const left = rest.filter((p) => !others.includes(p));
+    for (const tail of partitionsInto(left)) yield [[first, ...others], ...tail];
+  }
+}
+
+/** The fours for courts that are free at the same moment, picked together: the players of `fours` (the picks made
+ * one court at a time, each from what the court before left) split again into fours in the way that costs least
+ * overall. Who plays is not touched, so who has waited longest, who must play and who has played two in a row are
+ * decided as before; only who is on which court changes. The first court no longer takes the best four and leaves the
+ * second whoever is left.
+ *
+ * A partition costs what `pickFour` weighs each four by (`groupCost`: how often its pairs have met, plus the
+ * balance cost, or the A-with-C one with `avoidAC`), added up, plus `REGROUP_GAP_WEIGHT` per tier point the teams
+ * `pickBalancedFoursome` would make are apart beyond 1. Ties go, in order, to fewer fours no split can even out, fewer
+ * partnerships repeated and the smaller tier gap in the teams (`pickFour`'s tie-breaks), and then to the partition
+ * already chosen. With more than 12 players the partition is improved by swapping players between fours.
+ * Null when `fours` is already the best partition. Only for ordinary matches: not a partner request, not a hard,
+ * lower or D-free game (those are made for particular players), and not a Shuffle's pick. */
+export function regroupFours(fours: Player[][], ctx: FourContext, avoidAC: boolean): Player[][] | null {
+  if (fours.length < 2) return null;
+  const keyOf = (four: Player[]) => four.map((p) => p.id).sort().join("|");
+  const memo = new Map<string, number[]>();
+  // [cost, fours no split can even out, repeated partnerships, tier gap]: lower is better, compared in this order
+  const score = (four: Player[]): number[] => {
+    const key = keyOf(four);
+    let got = memo.get(key);
+    if (!got) {
+      const split = pickBalancedFoursome(four, ctx.partner, ctx.matchup, ctx.uneven);
+      const repeats = (ctx.partner.get(pairKey(split.team1[0].id, split.team1[1].id)) || 0) + (ctx.partner.get(pairKey(split.team2[0].id, split.team2[1].id)) || 0);
+      const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
+      const realizedGap = Math.abs(points(split.team1) - points(split.team2));
+      got = [
+        groupCost(four, ctx.meet, 0, 0, avoidAC).cost + (avoidAC ? 0 : REGROUP_GAP_WEIGHT * Math.max(0, realizedGap - 1)),
+        !avoidAC && bestSplitGap(four) >= 2 ? 1 : 0,
+        repeats,
+        avoidAC ? 0 : realizedGap,
+      ];
+      memo.set(key, got);
+    }
+    return got;
+  };
+  const total = (partition: Player[][]) => partition.reduce((sum, four) => sum.map((x, i) => x + score(four)[i]), [0, 0, 0, 0]);
+  /** Tier points the teams of these fours are apart beyond 1, added up (what `REGROUP_GAP_WEIGHT` prices). */
+  const excess = (partition: Player[][]) => partition.reduce((sum, four) => sum + (avoidAC ? 0 : Math.max(0, score(four)[3] - 1)), 0);
+  const better = (x: number[], y: number[]) => {
+    for (let i = 0; i < x.length; i++) {
+      if (Math.abs(x[i] - y[i]) > 1e-9) return x[i] < y[i];
+    }
+    return false;
+  };
+  let best = fours;
+  let bestScore = total(fours);
+  const players = fours.flat();
+  if (players.length <= PARTITION_EXACT_MAX) {
+    for (const partition of partitionsInto(players)) {
+      const t = total(partition);
+      if (better(t, bestScore)) {
+        best = partition;
+        bestScore = t;
+      }
+    }
+  } else {
+    // swap two players between two fours while that costs less
+    let improved = true;
+    while (improved) {
+      improved = false;
+      for (let a = 0; a < best.length; a++)
+        for (let b = a + 1; b < best.length; b++)
+          for (let x = 0; x < 4; x++)
+            for (let y = 0; y < 4; y++) {
+              const next = best.map((four) => [...four]);
+              [next[a][x], next[b][y]] = [best[b][y], best[a][x]];
+              const t = total(next);
+              if (better(t, bestScore)) {
+                best = next;
+                bestScore = t;
+                improved = true;
+              }
+            }
+    }
+  }
+  if (best === fours) return null;
+  // only worth changing the courts' fours when it takes at least a tier point out of the teams' gaps: a partition that
+  // is merely different would change who plays with whom all night, and with it the rare nights the rotation rules leave to chance
+  if (excess(fours) - excess(best) < 0.5) return null;
+  // the courts keep the order of the line: the four holding the player first in line comes first
+  const line = playerPriority(best.flat()).map((p) => p.id);
+  const first = (four: Player[]) => Math.min(...four.map((p) => line.indexOf(p.id)));
+  return [...best].sort((x, y) => first(x) - first(y));
 }
 
 /** Everyone on the roster by games played, fewest first. A player two or more
@@ -1573,6 +1737,8 @@ export function planQueue(args: {
     let M = matches;
     let pairs = args.requestedPairs;
     const out: QueueItem[] = [];
+    // ordinary picks made in this pass (not kept, not a hard game or a request), and whether each avoided an A with a C
+    const plainPicks = new Map<QueueItem, boolean>();
     let firstFresh = depth; // slots from here on were picked, not kept
     let keeping = true;
 
@@ -1587,6 +1753,40 @@ export function planQueue(args: {
       P = endSkips(P, done.id).map((p) => (finishing.includes(p.id) ? { ...p, games: p.games + 1 } : p));
     };
 
+    // Slots that start at the same moment (no court finishes between them) and were picked here as ordinary matches
+    // are picked together: when the run ends, its players are split into fours again as one partition
+    // (`regroupFours`), in the world the run began in
+    let run: number[] = [];
+    let runAvoidsAC = false;
+    let runWorld = { P, M };
+    const endRun = () => {
+      const slots = run;
+      run = [];
+      if (slots.length < 2) return;
+      const byId = new Map(runWorld.P.map((p) => [p.id, p] as const));
+      const ctx = fourContext(runWorld.P, runWorld.M, reasonStats);
+      const fours = slots.map((i) => itemIds(out[i]).map((id) => byId.get(id)!));
+      const regrouped = regroupFours(fours, ctx, runAvoidsAC);
+      if (!regrouped) return;
+      slots.forEach((i, n) => {
+        const sug = suggestionFor(regrouped[n], ctx, null, null);
+        const made: QueueItem = {
+          team1: [sug.team1[0].id, sug.team1[1].id],
+          team2: [sug.team2[0].id, sug.team2[1].id],
+          seed: 0,
+          reasons: sug.reasons,
+          balanceNote: sug.balanceNote,
+        };
+        out[i] = made;
+        plainPicks.set(made, runAvoidsAC);
+        // slots before this one are already in the world and among the courts that will finish
+        const id = "queue" + i;
+        M = M.map((m) => (m.id === id ? { ...m, t1: made.team1, t2: made.team2 } : m));
+        const f = finishers.findIndex((m) => m.id === id);
+        if (f >= 0) finishers[f] = M.find((m) => m.id === id)!;
+      });
+    };
+
     for (let j = 0; j < depth; j++) {
       const choose = (): QueueItem | null => {
         const kept = existing[j];
@@ -1599,9 +1799,10 @@ export function planQueue(args: {
         keeping = false;
         const extraReady = 4 * Math.max(j, running.length ? 1 : 0);
         const seed = seedAt && seedAt.index === j ? seedAt.seed : (args.seeds?.[j] ?? 0);
-        const sug = buildSuggestion(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore, reasonStats });
-        if (!sug) return null;
-        return {
+        const pick = suggest(P, M, pairs, [], seed, { ...options, extraReady, hardGames, avoidAC: j < avoidACBefore, reasonStats });
+        if (!pick) return null;
+        const sug = pick.suggestion;
+        const made: QueueItem = {
           team1: [sug.team1[0].id, sug.team1[1].id],
           team2: [sug.team2[0].id, sug.team2[1].id],
           seed,
@@ -1612,6 +1813,9 @@ export function planQueue(args: {
           ...(sug.lower ? { lower: true as const } : {}),
           ...(sug.noD ? { noD: true } : {}),
         };
+        // a Shuffle's pick stays as it is
+        if (pick.plain && seed === 0) plainPicks.set(made, pick.avoidAC);
+        return made;
       };
       const wasKeeping: boolean = keeping;
       const wasFirstFresh: number = firstFresh;
@@ -1629,12 +1833,30 @@ export function planQueue(args: {
         justPlayedTogether(itemIds(item), M) &&
         (toWaitFor.courtId === "" || worthWaitingFor(toWaitFor, P.filter((p) => itemIds(item!).includes(p.id)), matches, now))
       ) {
+        // slots picked so far start before this court finishes: they are a run of their own
+        endRun();
         finishNext();
         keeping = wasKeeping;
         firstFresh = wasFirstFresh;
         item = choose() ?? item;
       }
       out.push(item);
+      // the run of ordinary matches this slot belongs to: it goes on only while they avoid an A with a C alike
+      const plain = plainPicks.get(item);
+      if (plain === undefined || (run.length > 0 && plain !== runAvoidsAC)) endRun();
+      if (plain !== undefined) {
+        if (run.length === 0) {
+          runWorld = { P, M };
+          runAvoidsAC = plain;
+        }
+        run.push(j);
+      }
+      // the next slot starts at the same moment only if a court is still free once this one has taken its match:
+      // the courts free now, plus those that have finished since, less the slots already started
+      if (freeNow + finished - j < 2) {
+        endRun();
+        item = out[j];
+      }
 
       // the courts that finish before item j+1 do so first, so whoever comes off them is free (and counts
       // this match as a sit-out) when it starts. With no court finishing in between, item j+1 starts at the
@@ -1650,6 +1872,7 @@ export function planQueue(args: {
       finishers.push(planned);
       pairs = pairs.filter(([a, b]) => !((item!.team1.includes(a) && item!.team1.includes(b)) || (item!.team2.includes(a) && item!.team2.includes(b))));
     }
+    endRun();
     return { out, firstFresh };
   };
 
@@ -1770,6 +1993,7 @@ export function courtSuggestions(
   let hardPlanned = queue.some((q) => isHardMatch({ t1: q.team1, t2: q.team2 }, (id) => level.get(id)));
   let lowerPlanned = queue.some((q) => isLowerMatch({ t1: q.team1, t2: q.team2 }, (id) => level.get(id)));
   let next = 0; // how far into the queue the free courts have got
+  const made = new Map<string, SuggestedMatch>(); // picked here, not taken from the queue or held
   for (const court of courts) {
     if (court.paused || isCourtClosingSoon(court, matches, now)) continue;
     if (matches.some((m) => m.status === "in_progress" && m.courtId === court.id)) continue;
@@ -1780,18 +2004,39 @@ export function courtSuggestions(
       suggestion = suggestionFromItem(queue[next], players, matches, claimed, next);
       next++;
     }
-    suggestion ??= buildSuggestion(players, matches, requestedPairs, claimed, seeds[court.id] || 0, { ...options, hardPlanned, lowerPlanned });
-    const running = matches.find((m) => m.status === "in_progress"); // playing longest: it started first
-    if (suggestion && running && justPlayedTogether(suggestion.four.map((p) => p.id), matches)) {
-      // only when nobody else is free: with anyone waiting, the four already mix with them
-      const four = suggestion.four.map((p) => p.id);
-      if (readyPool(players, matches).every((p) => claimed.includes(p.id) || four.includes(p.id)) && worthWaitingFor(running, suggestion.four, matches, now))
-        suggestion = { ...suggestion, waitFor: running.courtId };
+    if (!suggestion) {
+      const pick = suggest(players, matches, requestedPairs, claimed, seeds[court.id] || 0, { ...options, hardPlanned, lowerPlanned });
+      suggestion = pick?.suggestion ?? null;
+      if (pick && pick.plain && !seeds[court.id]) made.set(court.id, pick);
     }
     out[court.id] = suggestion;
     if (suggestion) claimed.push(...suggestion.four.map((p) => p.id));
     if (suggestion?.hard) hardPlanned = true;
     if (suggestion?.lower) lowerPlanned = true;
+  }
+  // courts free at the same moment share one partition of the players they were given (a Shuffle's pick stays as it is)
+  for (const avoidAC of [false, true]) {
+    const ids = [...made.keys()].filter((id) => made.get(id)!.avoidAC === avoidAC);
+    const fours = ids.map((id) => out[id]!.four);
+    const regrouped = regroupFours(fours, fourContext(players, matches), avoidAC);
+    if (regrouped) {
+      const ctx = fourContext(players, matches);
+      ids.forEach((id, i) => (out[id] = suggestionFor(regrouped[i], ctx, null, null)));
+    }
+  }
+  // wait to mix: see above
+  const running = matches.find((m) => m.status === "in_progress"); // playing longest: it started first
+  const taken: string[] = [];
+  for (const court of courts) {
+    const suggestion = out[court.id];
+    if (!suggestion) continue;
+    if (running && justPlayedTogether(suggestion.four.map((p) => p.id), matches)) {
+      // only when nobody else is free: with anyone waiting, the four already mix with them
+      const four = suggestion.four.map((p) => p.id);
+      if (readyPool(players, matches).every((p) => taken.includes(p.id) || four.includes(p.id)) && worthWaitingFor(running, suggestion.four, matches, now))
+        out[court.id] = { ...suggestion, waitFor: running.courtId };
+    }
+    taken.push(...suggestion.four.map((p) => p.id));
   }
   return out;
 }

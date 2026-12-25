@@ -102,8 +102,8 @@ Latest scorecard: `docs/qa/scorecard/final2.md` (baseline `baseline-36bcc0d.md`)
   - 12 players on 3 courts play 24.9 matches in 170 minutes against a target of 31 (20.8 before). At 14 to 23 minutes a match,
     170 minutes holds about 27 at most.
   - The 12-on-3 worsening is the price of the shorter wait rule (10 / 10): it plays 4 more matches a night and waits 10 minutes
-    at most (22 before), but the three fours are picked one court at a time. Picking all free courts' fours together would help here and
-    for 8, 10 and 11 players; not done.
+    at most (22 before), but the three fours are picked one court at a time. Picking all free courts' fours together was done afterwards,
+    see "Follow-up: free courts share one partition" below.
 - Existing simulator checks changed with the organizer's OK: two "most in a row" limits now read the clock, not the old counter
   (10 players on 2 courts 5, 16 on 3 courts 3: the real longest runs before were 6 and 5, measured with the same clock rule on the old
   code); 15 on 2 courts worst wait 61 to 62.
@@ -116,3 +116,40 @@ Latest scorecard: `docs/qa/scorecard/final2.md` (baseline `baseline-36bcc0d.md`)
   "shuffled" on every later pick; the Hard matches note counted checked-out players and said "so no hard matches yet" with the switch off.
 - Finding 8: the no-D relief game is 20 to 50% uneven with 2 to 5 A/B players, but 9% (3 A/B of 16), 8.8% (6 A/B of 12) and 0% (0 A/B of 12)
   in other rosters; see `finding8-few-upper-players.md`.
+
+## Follow-up: free courts share one partition (2026-12-26)
+
+`courtSuggestions` and `planQueue` used to pick Court 1's four first and give Court 2 whoever was left. Now the fours of courts that
+start at the same moment are split again as one partition (`regroupFours` in `session.ts`). Scorecard: `docs/qa/scorecard/joint-courts.md`.
+
+- **What it does.** The picks are made as before, one court after another, so who plays (longest waiters, must-play, nobody a third in a row,
+  hard / lower / D-free games, partner requests, a Shuffle's pick) is decided exactly as before. Only the ordinary matches of one
+  same-moment run are then re-split among the same players (up to 12 players tried in full, 5,775 ways; more by swapping). A partition costs the
+  sum of `groupCost` of its fours (how often pairs have met, `BALANCE_WEIGHT` or the A-with-C cost) plus `REGROUP_GAP_WEIGHT` (100) per tier point
+  the teams `pickBalancedFoursome` would make are apart beyond 1. The weight sweep (0, 8, 24, 48, 100, 300) is in the constant's comment: gains stop at 100.
+  Court 2's offer still doesn't change when Court 1 starts (`held`, `startsAtSameMoment`: 0 changes in every case).
+- **Only when it helps.** The new partition is used only if it takes at least half a tier point out of the teams' gaps. Without this every opening round
+  came out different, and the rare nights the rotation rules leave to chance (a wait of 4 matches with 15 players, a 22-minute wait) moved around:
+  one simulator check, `fourth tier (D) > 15 players, 2 courts`, then failed on one night of 60 (limit not changed). With it every worst-of-100 column equals `final2.md`
+  except two single numbers (below).
+- **A run is the courts that start together.** A run of plan slots ends where a court finishes (a wait to mix inside the plan, or the next court freeing up): later
+  slots start after that finish and were not free when the run began. A first version carried a run across such a wait and put the same player in one four twice
+  (found as 3 nights in 1500 with a wait of 15 to 22 minutes with 12 players on 3 courts). Test: "a run of plan slots is only the courts that start together".
+- **Why a second weight.** The split inside a four can be uneven even when the four has an even split: a partnership or matchup not yet played within
+  a point of the best, and form moving a player half a tier (`AB v BC` from A, B, B, C). The one-court-at-a-time picks never see this; the
+  partition does.
+- **Results (100 nights, before to after).** Under 5% uneven: 8 on 2 courts 9.6% to **4.8% (met)**; 12 on 3 courts 9.5% to 6.3%; 11 on 2 courts 9.6% to 9.5%;
+  10 on 2 courts 10.5% to 10.4%; 12 on 2 courts 4.4% to 4.3%. 500 nights: 9.9% to 5.1%, 9.7% to 6.7%, 9.6% to 9.3%, 10.4% to 10.3%. Two newcomers (confirmed after one match):
+  8 on 2 courts 20.5% to 14.6%, 12 on 3 courts 16.2% to 14.6%, others within 0.2 points. A newcomer's own first match is not less uneven (32.0% and 37.5%, unchanged): two ways
+  to keep newcomers apart (at most one per four, on opposite teams) were tried and made it no better. Games gap, longest wait in minutes and in matches: the same
+  except 12 on 2 courts p90 24 to 25 minutes and 10 on 2 courts avoidable third in a row 453 to 454 (the known exception); over 500 nights 10 on 2 courts longest wait 2 to 3 matches and 11 on 2 courts
+  worst single night 30 to 35 minutes.
+- **Why 10 and 11 players stay near 10%.** Two courts are almost never free at the same moment there (a court frees, picks 4 from the 6 or 7 free, then the
+  other court does the same), so there is no joint choice to make. About 70% of their uneven matches are fours no split can even out (A+A+A+C style), which
+  the one-court pick accepts because who waited longest counts more than balance (`BALANCE_WEIGHT` 8 against 10 per match waited). Reaching 5% there needs
+  the pick for the court that frees now to look at the court that frees next (and the plan to be locked so the second pick is kept), or a heavier `BALANCE_WEIGHT`
+  (earlier sweep: from 4 on, 15 on 2 courts waits a minute longer on one night in 60, and a limit moves). Not done; the organizer decides.
+- **Letting an equally due sitting-out player take a place** (so the eight who play could change too) was built and measured: 10 on 2 courts 10.3% to 10.0%, nothing found
+  by a search of 400 mid-night states; dropped.
+- **Observed, not changed.** The plan's item for the third free court can repeat players of the first (`planQueue` waits to mix with a planned match), as it did before;
+  `courtSuggestions` skips such an item and picks fresh for that court.
