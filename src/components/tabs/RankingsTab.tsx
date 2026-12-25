@@ -63,6 +63,7 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
   return (
     <details
       className={`${styles.row} ${topRank ? styles["top" + topRank] : ""} ${isYou ? styles.you : ""}`}
+      data-you-row={isYou || undefined}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className={styles.summary} aria-expanded={open}>
@@ -215,6 +216,15 @@ export function RankingsTab({ rankingsVM, resultMode, early, canEdit, onShareRan
                     </button>
                   ))}
                 </div>
+                {youId && rankingsVM.some((r) => r.id === youId) && (
+                  <button
+                    type="button"
+                    className="sm-btn sm-btn-secondary sm-btn-small"
+                    onClick={() => document.querySelector("[data-you-row]")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                  >
+                    {copy.rankings.findMe}
+                  </button>
+                )}
                 {byMatches && <span className={styles.sortHint}>{copy.rankings.sortMatchesHint}</span>}
               </div>
             )}

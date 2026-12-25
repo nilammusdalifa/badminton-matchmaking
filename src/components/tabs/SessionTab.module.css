@@ -133,11 +133,7 @@
 .upNextVs { color: var(--sm-text-3); font-weight: 500; font-size: 14px; }
 .upNextReason { font-size: 14px; color: var(--sm-text-3); }
 .panel {
-  background: var(--sm-surface);
-  border: 1px solid var(--sm-surface-hairline);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
-  border-radius: var(--sm-radius-card);
-  padding: 14px;
+  composes: sm-panel from global;
 }
 .panelTitle {
   font-size: 15px;
@@ -413,6 +409,14 @@
   font-size: 17px;
   font-weight: 800;
   color: var(--sm-accent-hover);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.findMe {
+  color: var(--sm-text);
 }
 .youTag {
   margin-left: 6px;

@@ -105,7 +105,16 @@ export function SessionTab({
       </select>
       {yourStatus && (
         <div className={styles.youStatus} role="status">
-          {yourStatus}
+          <span>{yourStatus}</span>
+          {you && waitingVM.some((w) => w.id === you.id) && (
+            <button
+              type="button"
+              className={`sm-btn sm-btn-secondary sm-btn-small ${styles.findMe}`}
+              onClick={() => document.querySelector("[data-you-row]")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            >
+              {copy.session.findMe}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -366,7 +375,7 @@ export function SessionTab({
                 </>
               );
               return (
-                <div className={`${styles.queueRow} ${isYou ? styles.youRowHighlight : ""}`} data-queue-row key={w.id}>
+                <div className={`${styles.queueRow} ${isYou ? styles.youRowHighlight : ""}`} data-queue-row data-you-row={isYou || undefined} key={w.id}>
                   {readOnly ? (
                     <div className={styles.queueMain}>{content}</div>
                   ) : (

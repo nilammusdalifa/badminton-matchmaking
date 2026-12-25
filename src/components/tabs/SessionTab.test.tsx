@@ -115,6 +115,15 @@ describe("SessionTab queue rows", () => {
     expect(text).toContain(copy.session.youTag);
   });
 
+  it("offers a jump to the viewer's own queue row, and only when they are in the queue", () => {
+    const people = NAMES.map((name, i) => ({ id: String(i + 1), name }));
+    const inQueue = html(<SessionTab {...props({ playerOptions: people })} readOnly youId="3" onSetYou={() => {}} />);
+    expect(inQueue).toContain(copy.session.findMe);
+    expect(inQueue).toContain("data-you-row");
+    const notPicked = renderText(<SessionTab {...props({ playerOptions: people })} readOnly youId={null} onSetYou={() => {}} />);
+    expect(notPicked).not.toContain(copy.session.findMe);
+  });
+
   it("a host held back shows the note once", () => {
     const base = props();
     const waitingVM = base.waitingVM.map((w, i) => (i === 5 ? { ...w, note: copy.session.hostLater, reason: copy.session.hostLater } : w));

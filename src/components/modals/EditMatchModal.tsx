@@ -92,7 +92,7 @@ export function EditMatchModal({
           <div className={styles.planned}>
             <div className={styles.plannedTitle}>{copy.editMatch.plannedTitle}</div>
             {plannedChoices.map((c) => (
-              <button type="button" key={c.index} className={styles.plannedBtn} disabled={c.disabled} onClick={c.onUse}>
+              <button type="button" key={c.index} className={`sm-btn sm-btn-secondary ${styles.plannedBtn}`} disabled={c.disabled} onClick={c.onUse}>
                 <span className={styles.plannedKind}>{copy.editMatch.plannedKind(c.kind)}</span>
                 <span>{c.names}</span>
                 {c.disabled && <span className={styles.plannedBusy}>{copy.editMatch.plannedBusy}</span>}

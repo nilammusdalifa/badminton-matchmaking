@@ -76,6 +76,9 @@ export function ManageTab({
         )}
       </div>
 
+      {/* Phone: one column. From 1024px: the roster on the left, sharing and settings on the right. */}
+      <div className={styles.layout}>
+      <div className={styles.col}>
       <div className={styles.panel}>
         <div className={styles.rosterHead}>
           <div className={styles.rosterTitle}>{copy.manage.roster(playersCount)}</div>
@@ -213,6 +216,8 @@ export function ManageTab({
         </div>
       </div>
 
+      </div>
+      <div className={styles.col}>
       {shareEnabled && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.manage.liveSharing}</div>
@@ -357,6 +362,8 @@ export function ManageTab({
           </div>
         </div>
       )}
+      </div>
+      </div>
     </>
   );
 }

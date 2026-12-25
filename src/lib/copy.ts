@@ -94,6 +94,7 @@ export const copy = {
     whoAreYou: "Who are you?",
     pickYourName: "Pick your name",
     youTag: "You",
+    findMe: "Show me in the queue",
     youPlaying: (court: string) => `You're playing on ${court}`,
     youNext: "You're next in line",
     youPosition: (ordinal: string) => `You're ${ordinal} in line`,
@@ -180,7 +181,7 @@ export const copy = {
     closes: (at: string) => `closes ${at}`,
     teamA: "Team A",
     teamB: "Team B",
-    nextButOne: "Some players here play again in the match after next",
+    nextButOne: "Some play again in the match after next",
     saveResult: "Save result",
     enterScore: "Enter score",
     teamAWon: "Team A won",
@@ -223,6 +224,7 @@ export const copy = {
 
   // ---- rankings tab -------------------------------------------------------
   rankings: {
+    findMe: "Show me",
     title: "Rankings",
     finalTitle: "Final rankings",
     howItWorks: "How rankings work",

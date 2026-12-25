@@ -91,8 +91,8 @@ function App() {
         </div>
       ))}
 
-      {/* Rankings and Manage are lists and forms: a readable column on a wide screen. */}
-      <div className={`${styles.main} ${store.tabs.active === "rankings" || store.tabs.active === "manage" ? styles.narrow : ""}`}>
+      {/* Rankings is one list: a readable column on a wide screen. */}
+      <div className={`${styles.main} ${store.tabs.active === "rankings" ? styles.narrow : ""}`}>
         {store.tabs.active === "session" && (
           <SessionTab
             {...store.session}

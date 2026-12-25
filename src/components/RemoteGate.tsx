@@ -91,11 +91,11 @@ export function RemoteGate({ role, roleStep, pinError, checking, connected, miss
         {named && schedule && <div className={styles.schedule}>{schedule}</div>}
         <div className={styles.body}>{copy.gate.joinBody}</div>
         <div className={styles.buttons}>
-          <button className={`${styles.choice} ${styles.choicePrimary}`} onClick={() => chooseRole("player")}>
+          <button className={`sm-btn sm-btn-primary ${styles.choice}`} onClick={() => chooseRole("player")}>
             <span className={styles.btnTitle}>{copy.gate.watch}</span>
             <span className={styles.btnSub}>{copy.gate.watchSub}</span>
           </button>
-          <button className={styles.choice} onClick={() => chooseRole("umpire")}>
+          <button className={`sm-btn sm-btn-secondary ${styles.choice}`} onClick={() => chooseRole("umpire")}>
             <span className={styles.btnTitle}>{copy.gate.umpire}</span>
             <span className={styles.btnSub}>{copy.gate.umpireSub}</span>
           </button>
