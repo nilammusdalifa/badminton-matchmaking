@@ -64,7 +64,7 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
           <img className={styles.fallbackImg} src={fallbackImageUrl} alt={copy.share.topAlt(top.length)} />
           <div className={styles.fallbackHint}>{copy.share.saveHint}</div>
           <div className={styles.actions}>
-            <button className={styles.closeBtn} onClick={onCloseImage}>
+            <button className={`sm-btn sm-btn-secondary ${styles.closeBtn}`} onClick={onCloseImage}>
               {copy.share.back}
             </button>
           </div>
@@ -208,24 +208,24 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
               e.target.value = ""; // picking the same photo again should still fire
             }}
           />
-          <button className={styles.photoBtn} onClick={() => fileInput.current?.click()}>
+          <button className={`sm-btn sm-btn-secondary ${styles.photoBtn}`} onClick={() => fileInput.current?.click()}>
             {photo ? copy.share.changePhoto : copy.share.addPhoto}
           </button>
           {photo && (
-            <button className={styles.photoBtn} onClick={onClearPhoto}>
+            <button className={`sm-btn sm-btn-secondary ${styles.photoBtn}`} onClick={onClearPhoto}>
               {copy.share.removePhoto}
             </button>
           )}
         </div>
         <div className={styles.actions}>
-          <button className={styles.closeBtn} onClick={close}>
+          <button className={`sm-btn sm-btn-secondary ${styles.closeBtn}`} onClick={close}>
             {copy.share.close}
           </button>
-          <button className={styles.downloadBtn} onClick={download}>
+          <button className={`sm-btn sm-btn-primary ${styles.downloadBtn}`} onClick={download}>
             {copy.share.saveImage}
           </button>
         </div>
-        <button className={styles.linkBtn} onClick={onOpenImage}>
+        <button className={`sm-btn sm-btn-ghost sm-btn-small ${styles.linkBtn}`} onClick={onOpenImage}>
           {copy.share.notSaving}
         </button>
       </div>

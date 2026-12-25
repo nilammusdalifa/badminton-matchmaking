@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { MatchLogEntry } from "../../types.viewmodel";
 import { renderText } from "../../test/renderText";
 import { MatchesTab } from "./MatchesTab";
@@ -34,5 +36,32 @@ describe("MatchesTab", () => {
     const text = renderText(<MatchesTab courtsCount={1} matchLogVM={[entry({ winner: null, notCounted: true })]} />);
     expect(text).toContain("Ended early");
     expect(text).not.toContain("Score needed");
+  });
+
+  describe("row actions", () => {
+    afterEach(cleanup);
+
+    it("a scored match offers Edit score only; deleting it happens in the score sheet", () => {
+      const onEditScore = vi.fn();
+      render(<MatchesTab courtsCount={1} matchLogVM={[entry({ onEditScore })]} />);
+      expect(screen.queryByRole("button", { name: "Delete match" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Edit score" }));
+      expect(onEditScore).toHaveBeenCalled();
+    });
+
+    it("a winner-only match, which has no score sheet, can still be deleted", () => {
+      const onDelete = vi.fn();
+      render(<MatchesTab courtsCount={1} matchLogVM={[entry({ resultMode: "winner", onDelete })]} />);
+      fireEvent.click(screen.getByRole("button", { name: "Delete match" }));
+      expect(onDelete).toHaveBeenCalled();
+    });
+
+    it("a live match can be cancelled, and a viewer sees no buttons", () => {
+      render(<MatchesTab courtsCount={1} matchLogVM={[entry({ status: "in_progress" })]} />);
+      expect(screen.getByRole("button", { name: "Cancel match" })).toBeTruthy();
+      cleanup();
+      render(<MatchesTab courtsCount={1} readOnly matchLogVM={[entry({ status: "in_progress" })]} />);
+      expect(screen.queryAllByRole("button")).toHaveLength(0);
+    });
   });
 });

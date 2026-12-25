@@ -2,7 +2,8 @@
   position: fixed;
   inset: 0;
   z-index: 46;
-  background: rgba(0, 0, 0, 0.65);
+  /* Dark enough that the list behind never reads through around the card. */
+  background: rgba(24, 22, 18, 0.94);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -376,15 +377,6 @@
 }
 .photoBtn {
   flex: 1;
-  padding: 10px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: var(--sm-surface);
-  color: var(--sm-text-2);
-  font-weight: 700;
-  font-size: 13px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }
 .actions {
   display: flex;
@@ -393,27 +385,9 @@
 }
 .closeBtn {
   flex: 1;
-  padding: 12px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: var(--sm-surface);
-  color: var(--sm-text-2);
-  font-weight: 700;
-  font-size: 13px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }
 .downloadBtn {
   flex: 2;
-  padding: 12px;
-  border-radius: 999px;
-  border: none;
-  background: var(--sm-accent);
-  color: var(--sm-accent-on);
-  font-weight: 800;
-  font-size: 13px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }
 
 .fallbackImg {
@@ -429,13 +403,5 @@
   color: var(--sm-text-2);
 }
 .linkBtn {
-  padding: 8px;
-  border: none;
-  background: none;
-  color: var(--sm-text-2);
-  font-size: 12px;
-  font-weight: 700;
   text-decoration: underline;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }

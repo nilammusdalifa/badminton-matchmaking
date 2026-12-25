@@ -5,6 +5,26 @@ import styles from "./MatchesTab.module.css";
 
 type MatchesTabProps = SessionStore["matches"] & { readOnly?: boolean };
 
+type Entry = MatchesTabProps["matchLogVM"][number];
+
+/** One quiet action per match. A scored match is fixed, or deleted, from the
+ * score sheet ("Delete this match instead"), so the list carries no red
+ * delete button next to every result. */
+function action(m: Entry) {
+  if (m.status === "completed" && m.resultMode === "score") {
+    return (
+      <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={m.onEditScore}>
+        {copy.matches.editScore}
+      </button>
+    );
+  }
+  return (
+    <button className={`sm-btn sm-btn-ghost sm-btn-small ${styles.quietDanger}`} onClick={m.onDelete}>
+      {m.status === "in_progress" ? copy.matches.cancelMatch : copy.matches.deleteMatch}
+    </button>
+  );
+}
+
 export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProps) {
   return (
     <>
@@ -19,13 +39,16 @@ export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProp
           </div>
         )}
         {matchLogVM.map((m) => (
-          <div className={styles.row} key={m.id}>
+          <div className={`${styles.row} ${m.status === "in_progress" ? styles.live : ""}`} key={m.id}>
             <div className={styles.rowHead}>
               <div className={styles.rowMeta}>
                 <span className={styles.court}>{copy.matches.heading(m.matchNumber, m.courtName)}</span>
                 {m.startedLabel && <span className={styles.startedAt}>{copy.matches.started(m.startedLabel)}</span>}
               </div>
-              {m.status === "in_progress" && <span className={`${styles.badge} ${styles.inProgress}`}>{copy.matches.live}</span>}
+              <div className={styles.headRight}>
+                {m.status === "in_progress" && <span className={`${styles.badge} ${styles.inProgress}`}>{copy.matches.live}</span>}
+                {!readOnly && action(m)}
+              </div>
             </div>
             <div className={styles.teams}>
               <span className={`${styles.teamName} ${m.winner === "t1" ? styles.winner : m.winner === "t2" ? styles.loser : ""}`}>
@@ -42,18 +65,6 @@ export function MatchesTab({ matchLogVM, courtsCount, readOnly }: MatchesTabProp
               </span>
             </div>
             {m.scorePending ? <div className={styles.notCounted}>{copy.court.scoreNeeded}</div> : m.notCounted && <div className={styles.notCounted}>{copy.matches.endedEarly}</div>}
-            {!readOnly && (
-              <div className={styles.rowActions}>
-                {m.status === "completed" && m.resultMode === "score" && (
-                  <button className={styles.actionBtn} onClick={m.onEditScore}>
-                    {copy.matches.editScore}
-                  </button>
-                )}
-                <button className={`${styles.actionBtn} ${styles.danger}`} onClick={m.onDelete}>
-                  {m.status === "in_progress" ? copy.matches.cancelMatch : copy.matches.deleteMatch}
-                </button>
-              </div>
-            )}
           </div>
         ))}
       </div>

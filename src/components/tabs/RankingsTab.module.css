@@ -59,10 +59,8 @@
 .title {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 26px;
-  letter-spacing: -0.01em;
+  font-size: 21px;
   color: var(--sm-text);
-  text-shadow: 0 2px 12px rgba(63, 182, 168, 0.25);
   white-space: nowrap;
 }
 .subtitle {
@@ -72,30 +70,22 @@
 }
 .shareBtn {
   flex-shrink: 0;
-  padding: 8px 15px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: var(--sm-fill-soft);
-  color: var(--sm-text-2);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  margin-left: auto;
+}
+.titleBlock {
+  flex: 1;
+  min-width: 0;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .row {
   background: var(--sm-surface);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
   overflow: hidden;
   border: 1px solid transparent;
 }
@@ -116,10 +106,10 @@
 }
 
 .summary {
-  padding: 10px 14px;
+  padding: 8px 10px 8px 8px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
 }
 .summaryTop {
   display: flex;
@@ -127,7 +117,7 @@
   gap: 10px;
 }
 .rank {
-  width: 26px;
+  width: 24px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -138,8 +128,8 @@
   font-size: 14px;
 }
 .avatar {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 1px solid transparent;
   background: var(--sm-fill);
@@ -147,18 +137,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-heading);
+  font-weight: 800;
   font-size: 14px;
+  letter-spacing: -0.02em;
   flex-shrink: 0;
 }
 .avatarTop1 { box-shadow: 0 0 0 2px rgba(232, 164, 48, 0.6); }
 .avatarTop2 { box-shadow: 0 0 0 2px rgba(184, 190, 199, 0.55); }
 .avatarTop3 { box-shadow: 0 0 0 2px rgba(181, 112, 58, 0.55); }
-.name {
+.nameCol {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
-  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.name {
+  min-width: 0;
+  font-weight: 800;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 .level {
@@ -173,19 +170,16 @@
   align-items: flex-end;
   font-family: var(--sm-font-mono);
   font-weight: 800;
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1;
   color: var(--sm-accent-hover);
 }
 
-/* Second row: last-5 form dots and point difference, indented to line up
-   under the name (rank + avatar + their gaps ≈ 70px). */
+/* Under the name: matches played, record, and the last results. */
 .summaryBottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-left: 82px;
+  gap: 4px 10px;
   flex-wrap: wrap;
 }
 .diffPos,
@@ -199,15 +193,15 @@
 .formDots {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 /* W is filled, L is hollow, empty is dashed: the letter and the fill carry the result, colour only backs it up. */
 .formDotWin,
 .formDotLoss,
 .formDotEmpty {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   flex-shrink: 0;
   display: inline-flex;
@@ -224,7 +218,7 @@
 .formDotEmpty { border: 1px dashed var(--sm-text-4); }
 
 .detail {
-  padding: 2px 14px 14px 96px;
+  padding: 4px 14px 14px 76px;
   font-size: 14px;
   color: var(--sm-text-3);
   display: flex;
@@ -254,7 +248,7 @@
 
 .earlyNote {
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   background: var(--sm-accent-soft);
   font-size: 14px;
   font-weight: 700;
@@ -271,7 +265,6 @@
 }
 /* The one stat meant to be scanned down the list: heavier and brighter than the rest of the line. */
 .played {
-  font-family: var(--sm-font-mono);
   font-weight: 800;
   color: var(--sm-text);
   white-space: nowrap;
@@ -286,8 +279,8 @@
   white-space: nowrap;
 }
 .rates {
-  font-family: var(--sm-font-mono);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--sm-text-3);
 }
@@ -383,15 +376,6 @@
 .countBtn {
   align-self: flex-start;
   margin-top: 3px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }
 
 .chevron {
@@ -404,7 +388,7 @@
   transition: transform 0.15s ease;
 }
 .chevronOpen { transform: rotate(90deg); }
-.rowNote { padding-left: 82px; font-size: 14px; color: var(--sm-text-2); }
+.rowNote { padding-left: 76px; font-size: 14px; color: var(--sm-text-2); }
 .you { border-color: var(--sm-accent); }
 .youTag {
   margin-left: 6px;
@@ -420,7 +404,7 @@
 /* "Score" is named once above the list instead of under every number. */
 .columnHead {
   margin-bottom: -2px;
-  padding-right: 46px;
+  padding-right: 40px;
   text-align: right;
   font-size: 14px;
   font-weight: 600;

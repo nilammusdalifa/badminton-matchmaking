@@ -73,15 +73,11 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
           <div className={`${styles.avatar} ${topRank ? styles["avatarTop" + topRank] : ""}`} style={avatarStyle(r.name)}>
             {r.initials}
           </div>
+          <div className={styles.nameCol}>
           <span className={styles.name}>
             {r.name} {!hideTier && <span className={styles.level}>Tier {r.tierText}</span>}
             {isYou && <span className={styles.youTag}>{copy.rankings.you}</span>}
           </span>
-          {showRate && <span className={styles.winBig}>{r.score}</span>}
-          <span className={`${styles.chevron} ${open ? styles.chevronOpen : ""}`} aria-hidden="true">
-            ›
-          </span>
-        </div>
         <div className={styles.summaryBottom}>
           {/* matches played comes first so it can be scanned down the list: "Played 7 · 5–2 · 71% wins" */}
           <span className={styles.stats}>
@@ -101,6 +97,12 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
             )}
           </span>
           <FormDots form={r.recentForm} />
+        </div>
+          </div>
+          {showRate && <span className={styles.winBig}>{r.score}</span>}
+          <span className={`${styles.chevron} ${open ? styles.chevronOpen : ""}`} aria-hidden="true">
+            ›
+          </span>
         </div>
         {r.note && <div className={styles.rowNote}>{r.note}</div>}
       </summary>
@@ -157,7 +159,7 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
           </div>
         )}
         {canEdit && r.onToggleCounted && resultMode !== "none" && (
-          <button className={styles.countBtn} onClick={r.onToggleCounted}>
+          <button className={`sm-btn sm-btn-secondary sm-btn-small ${styles.countBtn}`} onClick={r.onToggleCounted}>
             {r.inRankings ? copy.rankings.detail.exclude : copy.rankings.detail.include}
           </button>
         )}
@@ -181,12 +183,18 @@ export function RankingsTab({ rankingsVM, resultMode, early, canEdit, onShareRan
     <>
       <div className={styles.section}>
         <div className={styles.titleRow}>
-          <div>
+          <div className={styles.titleBlock}>
             <div className={styles.titleLine}>
               <h1 className={styles.title}>{ended ? copy.rankings.finalTitle : copy.rankings.title}</h1>
               {resultMode !== "none" && (
                 <button className={styles.infoBtn} onClick={() => setInfoOpen(true)} aria-label={copy.rankings.howItWorks} aria-haspopup="dialog">
                   i
+                </button>
+              )}
+              {rankingsVM.some((r) => r.rank !== null) && (
+                <button className={`sm-btn sm-btn-secondary sm-btn-small ${styles.shareBtn}`} onClick={onShareRankings}>
+                  <ShareNodesIcon />
+                  {copy.rankings.share}
                 </button>
               )}
             </div>
@@ -211,12 +219,6 @@ export function RankingsTab({ rankingsVM, resultMode, early, canEdit, onShareRan
               </div>
             )}
           </div>
-          {rankingsVM.some((r) => r.rank !== null) && (
-            <button className={styles.shareBtn} onClick={onShareRankings}>
-              <ShareNodesIcon />
-              {copy.rankings.share}
-            </button>
-          )}
         </div>
       </div>
 

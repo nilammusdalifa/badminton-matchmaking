@@ -6,10 +6,8 @@
 .title {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 26px;
-  letter-spacing: -0.01em;
+  font-size: 21px;
   color: var(--sm-text);
-  text-shadow: 0 2px 12px rgba(63, 182, 168, 0.25);
 }
 .subtitle {
   font-size: 14px;
@@ -17,26 +15,40 @@
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 8px;
 }
 
 .row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 4px;
+  padding: 6px 8px 10px 14px;
   background: var(--sm-surface);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-  border-radius: var(--radius-md);
-  font-size: 14px;
+  border: 1px solid var(--sm-surface-hairline);
+  border-left: 4px solid transparent;
+  border-radius: 16px;
+  font-size: 15px;
+}
+.row.live {
+  border-left-color: var(--sm-accent);
+}
+.headRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.quietDanger {
+  color: var(--sm-danger-text);
 }
 .rowHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 44px;
 }
 .rowMeta {
   display: flex;
@@ -48,6 +60,7 @@
 .court {
   font-weight: 700;
   font-size: 14px;
+  color: var(--sm-text-2);
 }
 .matchNum {
   font-family: var(--sm-font-mono);
@@ -81,6 +94,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-right: 6px;
 }
 .teamName {
   flex: 1;
@@ -100,7 +114,7 @@
 }
 .score {
   font-family: var(--sm-font-mono);
-  font-weight: 800;
+  font-weight: 700;
   flex-shrink: 0;
   padding: 0 6px;
   text-align: center;
@@ -115,32 +129,11 @@
 }
 
 .empty {
+  grid-column: 1 / -1;
   text-align: center;
   font-size: 14px;
   color: var(--sm-text-3);
   padding: 24px 0;
-}
-
-.rowActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 2px;
-}
-.actionBtn {
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
-.actionBtn.danger {
-  border-color: var(--sm-danger-border);
-  color: var(--sm-danger-text);
 }
 
 .notCounted {
