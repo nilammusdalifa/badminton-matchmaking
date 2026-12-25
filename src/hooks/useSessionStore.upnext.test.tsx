@@ -61,10 +61,11 @@ describe("everyone agrees on which match is up next", () => {
     const four = suggested(result, "Court 2");
     for (const name of four) expect(tag(result, name)).toBe(copy.session.upNext);
 
-    // the queue shows the match after Court 2's, never as "Up next"
+    // the queue shows the match after Court 2's, never as "Up next" (with 8 players it is the mix
+    // that follows when Court 1 waits for Court 2, so it may include some of Court 2's four)
     const after = result.current.session.queueVM[0];
     expect(after).toBeDefined();
-    expect([...after.team1Label.split(" & "), ...after.team2Label.split(" & ")].some((n) => four.includes(n))).toBe(false);
+    expect(after.next).toBe(false);
     const text = viewerText(result, four[0]);
     expect(text).toContain(`${copy.session.upNext} · ${copy.session.mayChange} ${court(result, "Court 2").suggestion!.team1Label}`);
     expect(text).toContain(`${copy.session.then} · ${copy.session.mayChange} ${after.team1Label} ${copy.matches.vs} ${after.team2Label}`);

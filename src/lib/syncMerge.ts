@@ -191,6 +191,7 @@ export function mergeSessions(baseIn: PersistedState | null, mineIn: PersistedSt
     hardGames: scalar("hardGames"),
     hardEvery: scalar("hardEvery"),
     pairByForm: scalar("pairByForm"),
+    pointsTo: scalar("pointsTo"),
   };
   for (const key of Object.keys(merged) as (keyof PersistedState)[]) if (merged[key] === undefined) delete merged[key];
   return { merged, dropped };

@@ -9,6 +9,10 @@ import {
   applyLiveScore,
   applyAfterMatch,
   applyMatchStart,
+  isSkipping,
+  holdOthers,
+  offeredElsewhere,
+  startsAtSameMoment,
   buildCounterSnapshot,
   cancelMatchPlayers,
   canRemovePlayer,
@@ -32,6 +36,8 @@ import {
   isFirstRun,
   keepCourtOpen,
   isOverTarget,
+  pointsToOf,
+  type PointsTo,
   lockableWaiting,
   lockedCount,
   openCourts,
@@ -152,6 +158,8 @@ interface AppState {
   hardEvery: number;
   /** Pair by form: planners see each player's streak or struggle (half a tier). */
   pairByForm: boolean;
+  /** Games to 21 or 30 (read with `pointsToOf`). Kept when a new session starts, so it starts with the last choice. */
+  pointsTo: number;
   /** Which queue position the manual-assign dialog is editing, instead of a court. */
   editQueueIndex: number | null;
   scorekeeperMatchId: string | null;
@@ -176,6 +184,7 @@ interface AppState {
   setupName: string;
   setupSchedule: string;
   setupResultMode: ResultMode;
+  setupPointsTo: number;
   setupBackup: SetupBackup | null;
   newPlayerName: string;
   newPlayerLevel: SkillLevel;
@@ -222,6 +231,7 @@ function initialState(): AppState {
     hardGames: true,
     hardEvery: 2,
     pairByForm: true,
+    pointsTo: 21,
     editQueueIndex: null,
     scorekeeperMatchId: null,
     scorekeeperT1: 0,
@@ -240,6 +250,7 @@ function initialState(): AppState {
     setupName: "",
     setupSchedule: "",
     setupResultMode: "score",
+    setupPointsTo: 21,
     setupBackup: null,
     newPlayerName: "",
     newPlayerLevel: "B",
@@ -257,6 +268,13 @@ function initialState(): AppState {
 type ScorekeeperStep = { t1: number; t2: number; serve?: ServeState; picked?: true };
 /** A history entry without a `serve` key when the server isn't known. */
 const skStep = (t1: number, t2: number, serve: ServeState | null): ScorekeeperStep => (serve ? { t1, t2, serve } : { t1, t2 });
+
+/** A fresh skip (or none): not waiting on any match yet. */
+const clearSkip = (p: Player): Player => {
+  const next = { ...p };
+  delete next.skipUntil;
+  return next;
+};
 
 export function useSessionStore() {
   const [state, setState] = useState<AppState>(() => {
@@ -405,6 +423,7 @@ export function useSessionStore() {
       hardGames: state.hardGames,
       hardEvery: state.hardEvery,
       pairByForm: state.pairByForm,
+      pointsTo: state.pointsTo,
     };
     if (!isRemoteMode) save(persisted);
     sendLatest(persisted);
@@ -430,6 +449,7 @@ export function useSessionStore() {
     state.hardGames,
     state.hardEvery,
     state.pairByForm,
+    state.pointsTo,
   ]);
 
 
@@ -538,11 +558,17 @@ export function useSessionStore() {
   // One suggestion per open court, computed once per render so the court card,
   // Start Match, the manual-assign modal and auto-fill always agree on who
   // plays where. A free court takes the plan in order.
+  // This device only, like preview shuffles: what the other free courts were offering when a match
+  // started at the same moment. Kept until one of them starts, a match finishes or is deleted, or the
+  // umpire shuffles, so starting Court 1 never changes Court 2's four (see `holdOthers`).
+  const [held, setHeld] = useState<{ matches: number; completed: number; items: Record<string, QueueItem> } | null>(null);
+  const finishedCount = state.matches.filter((m) => m.status === "completed").length;
+  const heldItems = held && held.matches === state.matches.length && held.completed === finishedCount ? held.items : undefined;
   const suggestions = useMemo(
-    () => courtSuggestions(state.courts, pairPlayers, state.matches, state.requestedPairs, state.suggestSeed, new Date(), plan, state.hardGames, hardEvery),
+    () => courtSuggestions(state.courts, pairPlayers, state.matches, state.requestedPairs, state.suggestSeed, new Date(), plan, state.hardGames, hardEvery, heldItems),
     // state.tick moves the closing-soon cut-off along with the clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.courts, pairPlayers, state.matches, state.requestedPairs, state.suggestSeed, plan, state.hardGames, hardEvery, state.tick],
+    [state.courts, pairPlayers, state.matches, state.requestedPairs, state.suggestSeed, plan, state.hardGames, hardEvery, state.tick, heldItems],
   );
 
   // Keeps the locked queue up to date: matches that are still valid stay exactly
@@ -780,7 +806,11 @@ export function useSessionStore() {
   // match funnels through this one function, so checking again here is what
   // actually guarantees it — not just a UI convention two callers happen to follow.
   const startMatchWithPlayers = useCallback(
-    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string, alongside: readonly string[] = []) => {
+    (courtId: string, ids1: [string, string], ids2: [string, string], endsMatchId?: string) => {
+      // the four another free court is offering keep their games in a row, and that court keeps
+      // the four it shows (see `holdOthers`)
+      const sameMoment = startsAtSameMoment(suggestions, courtId);
+      const keep = offeredElsewhere(suggestions, courtId);
       const allFour = [...ids1, ...ids2];
       if (new Set(allFour).size < 4) {
         showToast(copy.toast.pickFour);
@@ -817,11 +847,12 @@ export function useSessionStore() {
           s2: 0,
           elapsedAtTick0: -s.tick,
           resultMode: s.sessionResultMode,
+          pointsTo: pointsToOf(s.pointsTo),
           // Captured before the mutation below touches anyone, so cancelling
           // this match later can put everyone back exactly where they were.
           counterSnapshot: buildCounterSnapshot(before.players, before.matches, four),
         };
-        const players = applyMatchStart(before.players, before.matches, four, alongside);
+        const players = applyMatchStart(before.players, before.matches, four, keep, newMatch.id);
         const requestedPairs = s.requestedPairs.filter(
           ([a, b]) => !((ids1.includes(a) && ids1.includes(b)) || (ids2.includes(a) && ids2.includes(b))),
         );
@@ -841,9 +872,10 @@ export function useSessionStore() {
           scorekeeperMatchId: closed && s.scorekeeperMatchId === closed.closedId ? null : s.scorekeeperMatchId,
         };
       });
+      setHeld(sameMoment ? { matches: state.matches.length + 1, completed: state.matches.filter((m) => m.status === "completed").length, items: holdOthers(suggestions, courtId) } : null);
       showToast(copy.toast.matchStarted(courtId));
     },
-    [state.players, state.matches, getPlayer, showToast],
+    [state.players, state.matches, getPlayer, showToast, suggestions],
   );
 
   const startMatch = useCallback(
@@ -852,16 +884,14 @@ export function useSessionStore() {
       // ignores what earlier courts have already claimed.
       const sug = suggestions[courtId];
       if (!sug) return;
-      // whoever another open court is offering starts there next: their games in a row carry on
-      // (a court waiting to mix isn't starting anyone, so its four are really waiting)
-      const alongside = Object.entries(suggestions).flatMap(([id, other]) => (id !== courtId && other && !other.waitFor ? other.four.map((p) => p.id) : []));
-      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id], undefined, alongside);
+      startMatchWithPlayers(courtId, [sug.team1[0].id, sug.team1[1].id], [sug.team2[0].id, sug.team2[1].id]);
     },
     [suggestions, startMatchWithPlayers],
   );
 
   const rerollSuggestion = useCallback(
     (courtId: string) => {
+      setHeld(null);
       setState((s) => ({ ...s, suggestSeed: { ...s.suggestSeed, [courtId]: (s.suggestSeed[courtId] || 0) + 1 } }));
       showToast(copy.toast.newSuggested);
     },
@@ -874,6 +904,7 @@ export function useSessionStore() {
   // next seed for its position (see `planSeeds`).
   const shuffleQueue = useCallback(
     (index: number) => {
+      setHeld(null);
       if (index >= state.queue.length) {
         setState((s) => ({ ...s, suggestSeed: { ...s.suggestSeed, ["plan" + index]: (s.suggestSeed["plan" + index] || 0) + 1 } }));
         showToast(copy.toast.newSuggested);
@@ -1155,13 +1186,13 @@ export function useSessionStore() {
   );
   const skipNext = useCallback(
     (id: string) => {
-      setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, skipNextRound: true } : p)) }));
+      setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? clearSkip({ ...p, skipNextRound: true }) : p)) }));
       showToast(copy.toast.skipsNext);
     },
     [showToast],
   );
   const cancelSkip = useCallback((id: string) => {
-    setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, skipNextRound: false } : p)) }));
+    setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? clearSkip({ ...p, skipNextRound: false }) : p)) }));
   }, []);
   const leavePlayer = useCallback(
     (id: string) => {
@@ -1196,7 +1227,7 @@ export function useSessionStore() {
   const uncheckIn = useCallback(
     (id: string) => {
       const p = getPlayer(id);
-      setState((s) => ({ ...s, players: s.players.map((pl) => (pl.id === id ? { ...pl, status: "expected" as const, pauseReason: null, skipNextRound: false } : pl)) }));
+      setState((s) => ({ ...s, players: s.players.map((pl) => (pl.id === id ? clearSkip({ ...pl, status: "expected" as const, pauseReason: null, skipNextRound: false }) : pl)) }));
       showToast(copy.toast.notHere(p ? p.name : "Player"));
     },
     [getPlayer, showToast],
@@ -1739,7 +1770,7 @@ export function useSessionStore() {
     if (!isOwner) return;
     setState((s) => {
       if (s.setupOpen) return s;
-      const open = { ...s, setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode };
+      const open = { ...s, setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
       // Nothing set up yet: there is nothing to put away.
       // (Not ended either, so the wizard shows instead of the Session complete screen.)
       if (isFirstRun(s.players.length, s.courts.length)) return { ...open, sessionEnded: false, setupBackup: null };
@@ -1820,6 +1851,9 @@ export function useSessionStore() {
   const onSetupNameChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setState((s) => ({ ...s, setupName: e.target.value })), []);
   const onSetupScheduleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setState((s) => ({ ...s, setupSchedule: e.target.value })), []);
   const setSetupResultMode = useCallback((mode: ResultMode) => setState((s) => ({ ...s, setupResultMode: mode })), []);
+  const setSetupPointsTo = useCallback((to: PointsTo) => setState((s) => ({ ...s, setupPointsTo: to })), []);
+  // for matches started from now on; each match keeps the rule it started with
+  const setPointsTo = useCallback((to: PointsTo) => setState((s) => ({ ...s, pointsTo: to })), []);
   const finishSetup = useCallback(() => {
     // A 4-digit PIN from before is replaced by a 6-digit one when the next
     // session starts. The ownership effect pushes it to Firebase, which the
@@ -1838,6 +1872,7 @@ export function useSessionStore() {
       sessionName: s.setupName.trim() ? s.setupName.trim() : s.sessionName,
       sessionSchedule: s.setupSchedule.trim() ? s.setupSchedule.trim() : s.sessionSchedule,
       sessionResultMode: s.setupResultMode,
+      pointsTo: pointsToOf(s.setupPointsTo),
     }));
     showToast(copy.toast.newSessionStarted);
   }, [showToast, state.sessionId, state.sessionPin]);
@@ -1963,7 +1998,7 @@ export function useSessionStore() {
         // "Score needed" (the target-reached nudge) only makes sense when
         // there's a real running score to reach a target with — winner/none
         // modes complete in one tap, they never sit in that in-between state.
-        const over = resultMode === "score" && isOverTarget(activeMatch.s1, activeMatch.s2);
+        const over = resultMode === "score" && isOverTarget(activeMatch.s1, activeMatch.s2, pointsToOf(activeMatch.pointsTo));
         const t1 = teamNames(activeMatch.t1, livePlayers);
         const t2 = teamNames(activeMatch.t2, livePlayers);
         return {
@@ -2147,7 +2182,7 @@ export function useSessionStore() {
           statusLabel = p.pauseReason === "rest" || !p.pauseReason ? copy.status.resting : copy.status.restingBecause(PAUSE_LABELS[p.pauseReason] || copy.pauseLabels.rest);
           actions = [{ label: copy.session.backToQueue, onClick: () => resumePlayer(p.id) }];
           if (liveGames(p.id) === 0) actions.push({ label: copy.status.notHereYet, onClick: () => uncheckIn(p.id) });
-        } else if (p.skipNextRound) {
+        } else if (isSkipping(p, state.matches)) {
           statusLabel = copy.status.skippingNext;
           statusTone = "warning";
           actions = [{ label: copy.status.cancelSkip, onClick: () => cancelSkip(p.id) }];
@@ -2221,7 +2256,7 @@ export function useSessionStore() {
   }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
-    const notInRotation = state.players.filter((p) => p.status === "paused" || (p.skipNextRound && p.status === "ready" && !isPlaying(p.id)));
+    const notInRotation = state.players.filter((p) => p.status === "paused" || (isSkipping(p, state.matches) && p.status === "ready" && !isPlaying(p.id)));
     return notInRotation.map((p) =>
       p.status === "paused"
         ? {
@@ -2233,7 +2268,7 @@ export function useSessionStore() {
           }
         : { id: p.id, name: p.name, tag: copy.session.skippingNext, actionLabel: copy.session.cancelSkip, onAction: () => cancelSkip(p.id) },
     );
-  }, [state.players, isPlaying, resumePlayer, cancelSkip]);
+  }, [state.players, state.matches, isPlaying, resumePlayer, cancelSkip]);
 
   const recentResultsVM = useMemo<RecentResultEntry[]>(() => {
     const completed = state.matches.filter((m) => m.status === "completed").slice(-3).reverse();
@@ -2353,13 +2388,15 @@ export function useSessionStore() {
   const sk = state.scorekeeperMatchId ? state.matches.find((m) => m.id === state.scorekeeperMatchId) : null;
   const skT1Names = sk ? teamNames(sk.t1, state.players) : ["", ""];
   const skT2Names = sk ? teamNames(sk.t2, state.players) : ["", ""];
-  const skGameOver = sk ? isOverTarget(state.scorekeeperT1, state.scorekeeperT2) : false;
+  // the match's own rule, so a later edit of a game to 21 isn't judged as a game to 30
+  const skPointsTo = pointsToOf(sk?.pointsTo);
+  const skGameOver = sk ? isOverTarget(state.scorekeeperT1, state.scorekeeperT2, skPointsTo) : false;
   // A tie can never be a real badminton result — hard-blocked, no override.
   // A score that just hasn't reached the winning threshold yet might still
   // be a real result (an early forfeit/injury with a genuine winner), so
   // that case only gets a soft second-tap confirmation, not a hard block.
   const skIsTie = sk ? state.scorekeeperT1 === state.scorekeeperT2 : false;
-  const skLikelyIncomplete = sk ? skIsTie || (state.scorekeeperT1 < 21 && state.scorekeeperT2 < 21) : false;
+  const skLikelyIncomplete = sk ? skIsTie || (state.scorekeeperT1 < skPointsTo && state.scorekeeperT2 < skPointsTo) : false;
   const skServer = sk && state.scorekeeperServe ? serverOf(state.scorekeeperServe, { t1: state.scorekeeperT1, t2: state.scorekeeperT2 }) : null;
   const skServe = skServer ? { name: (skServer.team === "t1" ? skT1Names : skT2Names)[skServer.player], side: skServer.side } : null;
   // Server unknown (sheet reopened, page reloaded, score typed): the four
@@ -2549,6 +2586,10 @@ export function useSessionStore() {
       onSetHardEvery: setHardEvery,
       pairByForm: state.pairByForm,
       onTogglePairByForm: togglePairByForm,
+      pointsTo: pointsToOf(state.pointsTo),
+      onSetPointsTo: setPointsTo,
+      rulesText:
+        state.sessionResultMode === "score" ? copy.manage.rulesScore(pointsToOf(state.pointsTo)) : state.sessionResultMode === "winner" ? copy.manage.rulesWinner : copy.manage.rulesNone,
       onToggleHardGames: toggleHardGames,
       courtHours: state.courts.map((c) => ({ id: c.id, name: c.name, closesAt: c.closesAt ?? "" })),
       onSetCourtClosesAt: setCourtClosesAt,
@@ -2695,6 +2736,8 @@ export function useSessionStore() {
       onSetCourtClosesAt: setCourtClosesAt,
       resultMode: state.setupResultMode,
       onSetResultMode: setSetupResultMode,
+      pointsTo: pointsToOf(state.setupPointsTo),
+      onSetPointsTo: setSetupPointsTo,
     },
 
     shareRankings: {

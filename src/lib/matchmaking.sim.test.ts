@@ -56,8 +56,11 @@ describe("whole evenings, 2 courts (A until 22:00, B until 21:00)", () => {
     // was 5: the 2-in-a-row rule left one choice at every start, so the same two sat out
     // together and the same five matches came round all night (measured 16 since pickFour rule 4)
     expect(r.minFoursomes).toBeGreaterThanOrEqual(12);
-    // someone playing three in a row is sometimes unavoidable here; it must stay rare and short
-    expect(r.inARow).toBeLessThanOrEqual(3);
+    // someone playing three in a row is sometimes unavoidable here; it must stay rare and short.
+    // Measured by the clock (`trueRun`) since 2026-12-25 (agreed with the organizer): the rotation counter
+    // (`inARow`, was <= 3) reset a streak whenever a player was free as another court started, even if they
+    // went straight back on, so it read 3 while the real longest run was 6. Now both read honestly: 5.
+    expect(r.trueRun).toBeLessThanOrEqual(5);
   });
 
   it("8 players all play throughout", () => {
@@ -105,7 +108,10 @@ describe("whole evenings, 3 courts (all until 22:00)", () => {
       // the last round of the night is only partly played, so a player can end a game or
       // two behind on three courts (the old fixed cap had the same worst case)
       expect(r.gap).toBeLessThanOrEqual(3);
-      expect(r.inARow).toBeLessThanOrEqual(2);
+      // 16 players is measured by the clock since 2026-12-25 (agreed with the organizer): the rotation
+      // counter (was <= 2) read 2 while the real longest run was 5; now the counter reads 3, and so does the clock
+      if (players === 16) expect(r.trueRun).toBeLessThanOrEqual(3);
+      else expect(r.inARow).toBeLessThanOrEqual(2);
       expect(r.wait).toBeLessThanOrEqual(ceilQuarter(players) + 1);
     });
   }

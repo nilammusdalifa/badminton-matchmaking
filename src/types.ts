@@ -55,7 +55,13 @@ export interface Player {
   status: PlayerStatus;
   skipped: number;
   consecutiveGames: number;
+  /** "Skip next": sits out one whole match (see `isSkipping`). */
   skipNextRound: boolean;
+  /** The match the skip is sitting out: the first one that started while they
+   * were skipping, by id (never a position in the list, which merging can
+   * reorder). The skip ends when that match finishes or is closed, or once it
+   * no longer exists. Absent until such a match starts. */
+  skipUntil?: string;
   pauseReason: PauseReason | null;
   favPartner: string;
   favPartnerWin: number;
@@ -101,6 +107,8 @@ export interface CounterSnapshot {
   skipped: number;
   consecutiveGames: number;
   skipNextRound: boolean;
+  /** See `Player.skipUntil`; absent when there was none. */
+  skipUntil?: string;
   maxConsecutive: number;
   /** For the four who started: when they became free before it (see
    * `Player.idleSince`), so cancelling the match gives them their place in line
@@ -129,6 +137,9 @@ export interface Match {
    * field existed, which is exactly what "score" (the original, only,
    * behavior) means for them. */
   resultMode?: ResultMode;
+  /** The points rule this match is played to (21 or 30, see `pointsToOf`), saved when it
+   * starts so later edits use its own rule. Missing (saved before it existed) means 21. */
+  pointsTo?: number;
   /** Stopped before it finished (injury, time up). The score so far is kept. */
   endedEarly?: boolean;
   /** False when the result is kept for the log but doesn't count towards

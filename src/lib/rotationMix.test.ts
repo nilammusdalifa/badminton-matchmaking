@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Court, Match, Player, SkillLevel } from "../types";
-import { applyMatchStart, buildSuggestion, courtSuggestions, makeBlankPlayer, pickFour } from "./session";
+import { applyMatchStart, buildSuggestion, courtSuggestions, makeBlankPlayer, offeredElsewhere, pickFour, startsAtSameMoment } from "./session";
 
 const playedOnce = (four: string[]) => new Set([[...four].sort().join("|")]);
 
@@ -13,17 +13,32 @@ const courts: Court[] = [{ id: "1", name: "Court 1" }, { id: "2", name: "Court 2
 const NOW = new Date(2026, 11, 25, 19, 30);
 const ids = (ps: Player[]) => ps.map((p) => p.id).sort();
 
-describe("a sit-out doesn't reset games in a row for the next court's four", () => {
-  it("players about to go onto the other open court keep their games in a row", () => {
-    const players = roster(8).map((p) => ({ ...p, consecutiveGames: 2 }));
+describe("the four another free court is offering keep their games in a row", () => {
+  it("the four listed keep them and still count the sit-out; everyone else free starts fresh", () => {
+    const players = roster(9).map((p) => ({ ...p, consecutiveGames: 2 }));
     const out = applyMatchStart(players, [], ["p0", "p1", "p2", "p3"], ["p4", "p5", "p6", "p7"]);
     expect(out.slice(0, 4).map((p) => p.consecutiveGames)).toEqual([3, 3, 3, 3]);
-    expect(out.slice(4).map((p) => [p.skipped, p.consecutiveGames])).toEqual([[1, 2], [1, 2], [1, 2], [1, 2]]);
+    expect(out.slice(4, 8).map((p) => [p.skipped, p.consecutiveGames])).toEqual([[1, 2], [1, 2], [1, 2], [1, 2]]);
+    expect([out[8].skipped, out[8].consecutiveGames]).toEqual([1, 0]);
   });
 
-  it("anyone else who is free waits one more and starts a fresh streak", () => {
-    const out = applyMatchStart(roster(9).map((p) => ({ ...p, consecutiveGames: 2 })), [], ["p0", "p1", "p2", "p3"], ["p4", "p5", "p6", "p7"]);
+  it("the plan, which doesn't know whom the next slot takes, keeps it for everyone free", () => {
+    const out = applyMatchStart(roster(9).map((p) => ({ ...p, consecutiveGames: 2 })), [], ["p0", "p1", "p2", "p3"], true);
+    expect(out.slice(4).map((p) => p.consecutiveGames)).toEqual([2, 2, 2, 2, 2]);
+  });
+
+  it("with no other court free, whoever sits out starts a fresh streak", () => {
+    const out = applyMatchStart(roster(9).map((p) => ({ ...p, consecutiveGames: 2 })), [], ["p0", "p1", "p2", "p3"]);
     expect([out[8].skipped, out[8].consecutiveGames]).toEqual([1, 0]);
+  });
+
+  it("only another free court that offers a match (and isn't waiting to mix) counts", () => {
+    const sug = courtSuggestions(courts, roster(8), [], [], {}, NOW);
+    expect(startsAtSameMoment(sug, "1")).toBe(true);
+    expect(startsAtSameMoment({ ...sug, "2": { ...sug["2"]!, waitFor: "1" } }, "1")).toBe(false);
+    expect(startsAtSameMoment({ ...sug, "2": null }, "1")).toBe(false);
+    expect(offeredElsewhere(sug, "1").sort()).toEqual(sug["2"]!.four.map((p) => p.id).sort());
+    expect(offeredElsewhere({ ...sug, "2": { ...sug["2"]!, waitFor: "1" } }, "1")).toEqual([]);
   });
 });
 

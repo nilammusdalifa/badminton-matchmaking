@@ -339,7 +339,17 @@ export function isFirstRun(playersCount: number, courtsCount: number): boolean {
   return playersCount === 0 && courtsCount === 0;
 }
 
-export function isOverTarget(s1: number, s2: number): boolean {
+/** Games to 21 (win by 2, capped at 30) or to 30 (first to 30 wins). */
+export type PointsTo = 21 | 30;
+
+/** A saved points setting as a `PointsTo`: 30 only when exactly 30; missing (saved before the
+ * setting existed) or anything else means 21. */
+export function pointsToOf(value: number | undefined): PointsTo {
+  return value === 30 ? 30 : 21;
+}
+
+export function isOverTarget(s1: number, s2: number, pointsTo: PointsTo = 21): boolean {
+  if (pointsTo === 30) return s1 >= 30 || s2 >= 30;
   return (s1 >= 21 && s1 - s2 >= 2) || (s2 >= 21 && s2 - s1 >= 2) || s1 >= 30 || s2 >= 30;
 }
 
@@ -374,6 +384,7 @@ export function buildCounterSnapshot(players: Player[], matches: Match[], four: 
   for (const p of players) {
     if (four.includes(p.id) || (p.status === "ready" && !isPlaying(p.id, matches))) {
       snapshot[p.id] = { skipped: p.skipped, consecutiveGames: p.consecutiveGames, skipNextRound: p.skipNextRound, maxConsecutive: p.maxConsecutive };
+      if (p.skipUntil) snapshot[p.id].skipUntil = p.skipUntil;
       // only the four lose their place in line (cancelling stamps them); the key is
       // left out rather than undefined, which Firebase rejects
       if (four.includes(p.id) && p.idleSince !== undefined) snapshot[p.id].idleSince = p.idleSince;
@@ -391,7 +402,11 @@ export function reverseCounterSnapshot(players: Player[], snapshot: Record<strin
   if (!snapshot) return players;
   return players.map((p) => {
     const snap = snapshot[p.id];
-    return snap ? { ...p, ...snap } : p;
+    if (!snap) return p;
+    const next: Player = { ...p, ...snap };
+    // a skip that wasn't waiting on a match before this one started goes back to waiting
+    if (!snap.skipUntil) delete next.skipUntil;
+    return next;
   });
 }
 
@@ -797,7 +812,7 @@ export function handPickWarnings(
 
   const minWait = Math.min(...four.map((id) => byId.get(id)?.skipped ?? 0));
   const waiting = players
-    .filter((p) => p.status === "ready" && !p.isHost && !p.skipNextRound && !four.includes(p.id) && !isPlaying(p.id, matches))
+    .filter((p) => p.status === "ready" && !p.isHost && !isSkipping(p, matches) && !four.includes(p.id) && !isPlaying(p.id, matches))
     .filter((p) => p.skipped > minWait && (!base4 || base4.includes(p.id)))
     .sort((a, b) => b.skipped - a.skipped || a.name.localeCompare(b.name));
   if (waiting.length > 0) out.push({ kind: "waited", people: waiting.slice(0, 2).map((p) => ({ name: p.name, waited: p.skipped })), more: Math.max(0, waiting.length - 2) });
@@ -828,7 +843,25 @@ export function handPickWarnings(
 }
 
 export function readyPool(players: Player[], matches: Match[]): Player[] {
-  return players.filter((p) => p.status === "ready" && !p.skipNextRound && !isPlaying(p.id, matches));
+  return players.filter((p) => p.status === "ready" && !isSkipping(p, matches) && !isPlaying(p.id, matches));
+}
+
+/** "Skip next" is on: until a match starts without them, then until that match
+ * (`skipUntil`) finishes or is closed. A skip whose match is gone (finished on
+ * another device, deleted or merged away) is over, so nobody stays skipped. */
+export function isSkipping(p: Pick<Player, "skipNextRound" | "skipUntil">, matches: Match[]): boolean {
+  if (!p.skipNextRound) return false;
+  return !p.skipUntil || matches.some((m) => m.id === p.skipUntil && m.status === "in_progress");
+}
+
+/** Ends the skips that were sitting out `matchId`. */
+function endSkips(players: Player[], matchId: string): Player[] {
+  return players.map((p) => {
+    if (p.skipUntil !== matchId) return p;
+    const next: Player = { ...p, skipNextRound: false };
+    delete next.skipUntil;
+    return next;
+  });
 }
 
 function combinations<T>(items: T[], k: number): T[][] {
@@ -1096,6 +1129,10 @@ export function buildSuggestion(
   options: SuggestionOptions = {},
 ): Suggestion | null {
   let pool = readyPool(players, matches).filter((p) => !excludeIds.includes(p.id));
+  // A skip waits for a match to sit out. With none running there is nothing to wait for, so a
+  // court that can't fill without the skippers takes them (nobody stays skipped forever).
+  if (pool.length < 4 && !matches.some((m) => m.status === "in_progress"))
+    pool = [...pool, ...players.filter((p) => p.status === "ready" && isSkipping(p, matches) && !excludeIds.includes(p.id))];
   // Hosts are on standby all night: they play only when four others can't fill the court,
   // so a court never sits empty for a host.
   const others = pool.filter((p) => !p.isHost);
@@ -1318,7 +1355,7 @@ export function lockedCount(depth: number, planAhead: boolean, waiting: number):
 const itemIds = (item: Pick<QueueItem, "team1" | "team2">): string[] => [...item.team1, ...item.team2];
 
 /** A locked match as a suggestion, or null if any of its players isn't ready now. */
-function suggestionFromItem(item: QueueItem, players: Player[], matches: Match[], claimed: string[], queueIndex: number): Suggestion | null {
+function suggestionFromItem(item: QueueItem, players: Player[], matches: Match[], claimed: string[], queueIndex?: number): Suggestion | null {
   const ready = new Map(readyPool(players, matches).map((p) => [p.id, p]));
   const ids = itemIds(item);
   if (ids.some((id) => !ready.has(id) || claimed.includes(id))) return null;
@@ -1329,7 +1366,7 @@ function suggestionFromItem(item: QueueItem, players: Player[], matches: Match[]
     four: ids.map(t),
     reasons: item.reasons,
     balanceNote: item.balanceNote,
-    queueIndex,
+    ...(queueIndex !== undefined ? { queueIndex } : {}),
     ...(item.hard ? { hard: true } : {}),
     ...(item.lower ? { lower: true as const } : {}),
     ...(item.noD ? { noD: true } : {}),
@@ -1345,10 +1382,18 @@ export function dropStarted(queue: QueueItem[], four: readonly string[]): QueueI
 /** Plans the matches after the ones already on court: one per open court.
  *
  * Item `j` (0 = "Up next", 1 = "Then") is picked as the world will look when it
- * starts: the `j` longest-playing courts have finished (they started first, so
- * they usually finish first — their four go back into the pool, which is what
- * lets groups mix) and the `j` items before it have started. The must-play cap
- * also counts the players about to join the pool (`extraReady`).
+ * starts. The first items, one per court free now, start now, at the same moment
+ * (nobody's games in a row resets between them, see `applyMatchStart`). Each one
+ * after waits for the next court to finish: the longest-playing courts first
+ * (they started first, so they usually finish first — their four go back into
+ * the pool, which is what lets groups mix), then the planned matches in order.
+ * The must-play cap also counts the players about to join the pool (`extraReady`).
+ *
+ * The plan looks one match further ahead for each court free now, and returns
+ * only the first one per open court. That way the plan made before Court 1
+ * starts and the plan made just after it see the same matches ahead (the hard
+ * game's re-pick below depends on them), so starting Court 1 never changes the
+ * match offered on Court 2.
  *
  * `existing` items are kept while they're still valid for that moment — every
  * player ready — which is what makes them locked: a match shown ahead starts as
@@ -1388,7 +1433,12 @@ export function planQueue(args: {
   const open = openCourts(courts, matches, now);
   if (open.length === 0) return [];
   const running = matches.filter((m) => m.status === "in_progress"); // in the order they started
-  const depth = open.length; // one match per open court; stops early at the first slot that can't find four
+  // courts free now: that many items start now, and the plan looks that many further ahead
+  const freeNow = open.filter((c) => !running.some((m) => m.courtId === c.id)).length;
+  const depth = open.length + freeNow; // stops early at the first slot that can't find four
+  // how many courts have finished by the time item j starts (with no court free, "Up next" still
+  // comes from who is waiting now: the first court to free is theirs)
+  const finishedBy = (j: number) => Math.max(0, j - Math.max(freeNow, 1) + 1);
   const options: SuggestionOptions = { singleCourt: open.length === 1, openCourts: open.length, hardEvery: args.hardEvery };
   const level = new Map(players.map((p) => [p.id, matchLevel(p)] as const));
   // a kept hard game goes when the switch is off, or when a tier change means it is no longer all A/B
@@ -1408,13 +1458,15 @@ export function planQueue(args: {
     let firstFresh = depth; // slots from here on were picked, not kept
     let keeping = true;
 
-    let finished = 0; // running courts the plan has already let finish
+    // the courts that will finish, in order: the ones playing now, then the planned matches
+    const finishers: Match[] = [...running];
+    let finished = 0;
     const finishNext = () => {
-      const done = running[finished++];
+      const done = finishers[finished++];
       if (!done) return;
       const finishing = [...done.t1, ...done.t2];
       M = M.map((m) => (m.id === done.id ? { ...m, status: "completed" as const } : m));
-      P = P.map((p) => (finishing.includes(p.id) ? { ...p, games: p.games + 1 } : p));
+      P = endSkips(P, done.id).map((p) => (finishing.includes(p.id) ? { ...p, games: p.games + 1 } : p));
     };
 
     for (let j = 0; j < depth; j++) {
@@ -1449,7 +1501,7 @@ export function planQueue(args: {
       if (!item) break;
       // wait to mix (see `courtSuggestions`): a fresh pick of the four who just played together,
       // with a court still playing, waits for that court and is picked again with its four free
-      if (item !== existing[j] && finished < running.length && readyPool(P, M).length === 4 && justPlayedTogether(itemIds(item), M)) {
+      if (item !== existing[j] && finished < finishers.length && readyPool(P, M).length === 4 && justPlayedTogether(itemIds(item), M)) {
         finishNext();
         keeping = wasKeeping;
         firstFresh = wasFirstFresh;
@@ -1457,26 +1509,32 @@ export function planQueue(args: {
       }
       out.push(item);
 
-      // the world as item j+1 will see it: the next-longest court finishes (unless this one waited for it), then this match starts
-      const freed = finished <= j && finished < running.length;
-      if (finished <= j) finishNext();
+      // the courts that finish before item j+1 do so first, so whoever comes off them is free (and counts
+      // this match as a sit-out) when it starts. With no court finishing in between, item j+1 starts at the
+      // same moment as this one: nobody free has sat a match out in time, so their games in a row carry on
+      // (see `applyMatchStart`)
+      const finishedBefore = finished;
+      while (finished < finishedBy(j + 1) && finished < finishers.length) finishNext();
+      const sameMoment = finished === finishedBefore;
       const ids = itemIds(item);
-      // with no court finishing in between, item j+1 starts at the same moment as this one: nobody
-      // free has sat a match out in time, so their games in a row carry on (see `applyMatchStart`)
-      P = applyMatchStart(P, M, ids, freed ? [] : P.map((p) => p.id));
-      M = [...M, { id: "queue" + j, round: 0, num: M.length + 1, courtId: "", status: "in_progress", t1: item.team1, t2: item.team2, s1: 0, s2: 0, elapsedAtTick0: 0 }];
+      const planned: Match = { id: "queue" + j, round: 0, num: M.length + 1, courtId: "", status: "in_progress", t1: item.team1, t2: item.team2, s1: 0, s2: 0, elapsedAtTick0: 0 };
+      P = applyMatchStart(P, M, ids, sameMoment, planned.id);
+      M = [...M, planned];
+      finishers.push(planned);
       pairs = pairs.filter(([a, b]) => !((item!.team1.includes(a) && item!.team1.includes(b)) || (item!.team2.includes(a) && item!.team2.includes(b))));
     }
     return { out, firstFresh };
   };
 
   const first = pass(0);
-  if (!hardGames) return first.out;
+  const shown = (out: QueueItem[]) => out.slice(0, open.length); // one per open court
+  if (!hardGames) return shown(first.out);
   // a freshly picked hard game with freshly picked slots before it: pick those again avoiding an A with a C
-  const h = first.out.findIndex((item, j) => j >= first.firstFresh && item.hard);
-  if (h <= first.firstFresh) return first.out;
+  // (only among the matches shown: a hard game seen further ahead doesn't change what is planned now)
+  const h = shown(first.out).findIndex((item, j) => j >= first.firstFresh && item.hard);
+  if (h <= first.firstFresh) return shown(first.out);
   const second = pass(h).out;
-  return second[h]?.hard ? second : first.out;
+  return shown(second[h]?.hard ? second : first.out);
 }
 
 /** All four just came off court together: each one's latest match is the same
@@ -1503,7 +1561,12 @@ function justPlayedTogether(four: readonly string[], matches: Match[]): boolean 
  * together, nobody else is free and another court is still playing, the suggestion says to wait
  * for it (`waitFor`, the court playing longest). Otherwise a roster with no
  * one else free (8 on 2 courts) splits into two groups that never meet. The
- * umpire can still start it anyway. */
+ * umpire can still start it anyway.
+ *
+ * `held`: what free courts were offering when another court started a match at
+ * the same moment (see `holdOthers`). A court keeps its held four while all four
+ * are still free, so starting Court 1 never changes Court 2's match; it takes
+ * that court's place in the plan. */
 export function courtSuggestions(
   courts: Court[],
   players: Player[],
@@ -1514,6 +1577,7 @@ export function courtSuggestions(
   queue: QueueItem[] = [],
   hardGames = false,
   hardEvery: HardEvery = 2,
+  held: Record<string, QueueItem> = {},
 ): Record<string, Suggestion | null> {
   const claimed: string[] = [];
   const out: Record<string, Suggestion | null> = {};
@@ -1532,8 +1596,10 @@ export function courtSuggestions(
   for (const court of courts) {
     if (court.paused || isCourtClosingSoon(court, matches, now)) continue;
     if (matches.some((m) => m.status === "in_progress" && m.courtId === court.id)) continue;
-    let suggestion: Suggestion | null = null;
-    if (next < queue.length) {
+    let suggestion: Suggestion | null = held[court.id] ? suggestionFromItem(held[court.id], players, matches, claimed, next < queue.length ? next : undefined) : null;
+    if (suggestion) {
+      if (next < queue.length) next++;
+    } else if (next < queue.length) {
       suggestion = suggestionFromItem(queue[next], players, matches, claimed, next);
       next++;
     }
@@ -1552,22 +1618,67 @@ export function courtSuggestions(
   return out;
 }
 
+/** The matches other free courts are offering when a match starts on `courtId`
+ * at the same moment, kept so they don't change (`courtSuggestions`' `held`).
+ * A court waiting to mix isn't offering one. */
+export function holdOthers(suggestions: Record<string, Suggestion | null>, courtId: string): Record<string, QueueItem> {
+  const out: Record<string, QueueItem> = {};
+  for (const [id, s] of Object.entries(suggestions)) {
+    if (id === courtId || !s || s.waitFor) continue;
+    out[id] = {
+      team1: [s.team1[0].id, s.team1[1].id],
+      team2: [s.team2[0].id, s.team2[1].id],
+      seed: 0,
+      reasons: s.reasons,
+      balanceNote: s.balanceNote,
+      ...(s.hard ? { hard: true } : {}),
+      ...(s.lower ? { lower: true as const } : {}),
+      ...(s.noD ? { noD: true } : {}),
+    };
+  }
+  return out;
+}
+
+/** Whether a match starting on `courtId` starts at the same moment as another
+ * open court's: another free court is offering a match (and isn't waiting to mix). */
+export function startsAtSameMoment(suggestions: Record<string, Suggestion | null>, courtId: string): boolean {
+  return Object.entries(suggestions).some(([id, s]) => id !== courtId && !!s && !s.waitFor);
+}
+
+/** The players another free court is offering a match when one starts on `courtId`: the
+ * ones `applyMatchStart` keeps games in a row for (its `keep`). The store and the simulator
+ * share this. */
+export function offeredElsewhere(suggestions: Record<string, Suggestion | null>, courtId: string): string[] {
+  return Object.entries(suggestions).flatMap(([id, s]) => (id !== courtId && s && !s.waitFor ? s.four.map((p) => p.id) : []));
+}
+
 /** The rotation counters after `four` start a match: they reset their wait
  * and add a game in a row; every other ready player who isn't on a court
  * waits one more. `matches` is the list BEFORE the new match is added.
- * `alongside`: players picked for another open court at the same moment. They
- * still count this as a sit-out (so they stay first in line for that court),
- * but their games in a row carry on: resetting them would make the next round
- * treat them as rested and send the same four out again. */
-export function applyMatchStart(players: Player[], matches: Match[], four: readonly string[], alongside: readonly string[] = []): Player[] {
+ * `keep`: who has not sat a match out in time because another open court
+ * starts at the same moment: the four that court offers (`offeredElsewhere`), or
+ * `true` for everyone free (the plan, which doesn't yet know whom the next slot
+ * takes). They still count it as a sit-out (so they stay first in line for that
+ * court), but their games in a row carry on: resetting them would make the next
+ * round treat them as rested and send the same four out again. Starting Court 1
+ * never changes the four Court 2 shows: the store holds them (`holdOthers`).
+ * `matchId`: the new match's id. Someone skipping (see `isSkipping`) skips this
+ * match: their rest resets their games in a row, it isn't counted as a wait,
+ * and the skip now lasts until this match finishes. */
+export function applyMatchStart(players: Player[], matches: Match[], four: readonly string[], keep: readonly string[] | boolean = false, matchId?: string): Player[] {
   return players.map((p) => {
     if (four.includes(p.id)) {
       const consecutiveGames = (p.consecutiveGames || 0) + 1;
-      return { ...p, skipped: 0, consecutiveGames, skipNextRound: false, maxConsecutive: Math.max(p.maxConsecutive || 0, consecutiveGames) };
+      const next: Player = { ...p, skipped: 0, consecutiveGames, skipNextRound: false, maxConsecutive: Math.max(p.maxConsecutive || 0, consecutiveGames) };
+      delete next.skipUntil;
+      return next;
     }
-    if (p.status === "ready" && !isPlaying(p.id, matches))
-      return { ...p, skipped: p.skipped + 1, consecutiveGames: alongside.includes(p.id) ? p.consecutiveGames : 0, skipNextRound: false };
-    return p;
+    if (p.status !== "ready" || isPlaying(p.id, matches)) return p;
+    if (isSkipping(p, matches)) return { ...p, consecutiveGames: 0, ...(matchId && !p.skipUntil ? { skipUntil: matchId } : {}) };
+    const keeps = keep === true || (Array.isArray(keep) && keep.includes(p.id));
+    const next: Player = { ...p, skipped: p.skipped + 1, consecutiveGames: keeps ? p.consecutiveGames : 0, skipNextRound: false };
+    delete next.skipUntil; // a skip whose match is gone
+    return next;
   });
 }
 
@@ -2092,6 +2203,8 @@ export function resetPlayersForNewSession(players: Player[]): Player[] {
     delete next.idleSince;
     // so does any credit for arriving late
     delete next.creditGames;
+    // and a skip waiting on one of its matches
+    delete next.skipUntil;
     return next;
   });
 }
@@ -2230,9 +2343,11 @@ export function pickIntoSlots(slots: readonly [string, string, string, string], 
 /** Stamps the match's four as free to play again at `now`, then applies each
  * player's "after this match" choice now that their match is saved or
  * cancelled: rest (back from the rotation until they return) or leave. */
-export function applyAfterMatch(players: Player[], match: Pick<Match, "t1" | "t2">, now: number): Player[] {
+export function applyAfterMatch(players: Player[], match: Pick<Match, "t1" | "t2"> & { id?: string }, now: number): Player[] {
   const ids = [...match.t1, ...match.t2];
-  return players.map((stamped) => {
+  // whoever was skipping this match is back in the line (see `isSkipping`)
+  const after = match.id ? endSkips(players, match.id) : players;
+  return after.map((stamped) => {
     if (!ids.includes(stamped.id)) return stamped;
     const p: Player = { ...stamped, idleSince: now };
     if (!p.afterMatch) return p;

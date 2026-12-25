@@ -34,7 +34,7 @@ export function ScorekeeperSheet({
   close,
   onCancelMatch,
 }: ScorekeeperProps) {
-  // A tie or a score that never reached 21 probably wasn't actually finished
+  // A tie or a score that never reached the match's points (21 or 30) probably wasn't actually finished
   // (an injury, time up), so saving asks first instead of silently recording
   // it as a full win and loss. "Don't count result" keeps the score in the log
   // but changes nobody's record; "Count as final" is there for a game that

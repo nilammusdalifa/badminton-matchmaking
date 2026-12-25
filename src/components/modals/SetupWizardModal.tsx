@@ -41,6 +41,8 @@ export function SetupWizardModal({
   onSetCourtClosesAt,
   resultMode,
   onSetResultMode,
+  pointsTo,
+  onSetPointsTo,
 }: SetupProps) {
   const { ref, titleId } = useDialog(open, close);
   if (!open) return null;
@@ -170,7 +172,19 @@ export function SetupWizardModal({
                 </button>
               </div>
             </div>
-            {resultMode === "score" && <div className={styles.rulesNote}>{copy.setup.ruleScore}</div>}
+            {resultMode === "score" && (
+              <div className={styles.field}>
+                <span className={styles.fieldLabel}>{copy.setup.pointsTitle}</span>
+                <div className={styles.modeGroup}>
+                  {([21, 30] as const).map((to) => (
+                    <button key={to} type="button" className={`sm-choice ${styles.modeOption}`} aria-pressed={pointsTo === to} onClick={() => onSetPointsTo(to)}>
+                      {copy.setup.points(to)}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.rulesNote}>{copy.setup.ruleScore(pointsTo)}</div>
+              </div>
+            )}
             {resultMode === "winner" && <div className={styles.rulesNote}>{copy.setup.ruleWinner}</div>}
             {resultMode === "none" && <div className={styles.rulesNote}>{copy.setup.ruleNone}</div>}
           </div>
@@ -185,7 +199,7 @@ export function SetupWizardModal({
               {courtHours.some((c) => c.closesAt) && (
                 <div>{courtHours.map((c) => (c.closesAt ? copy.setup.reviewUntil(c.name, c.closesAt) : copy.setup.reviewNoClosing(c.name))).join(" · ")}</div>
               )}
-              <div>{resultMode === "score" ? copy.setup.reviewScore : resultMode === "winner" ? copy.setup.reviewWinner : copy.setup.reviewNone}</div>
+              <div>{resultMode === "score" ? copy.setup.reviewScore(pointsTo) : resultMode === "winner" ? copy.setup.reviewWinner : copy.setup.reviewNone}</div>
             </div>
             {courtsCount === 0 && <div className={styles.warnNote}>{copy.setup.addCourtWarning}</div>}
             {reviewHasHistory && <div className={styles.consequence}>{reviewConsequence}</div>}

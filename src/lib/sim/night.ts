@@ -1,7 +1,7 @@
 import type { Court, Match, Player, QueueItem, SkillLevel } from "../../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower, isLowerMatch } from "../hardGames";
 import { queueReasons } from "../queueReasons";
-import { MAX_CONSECUTIVE, applyAfterMatch, applyMatchStart, courtSuggestions, setTier, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf, withoutForm } from "../session";
+import { MAX_CONSECUTIVE, applyAfterMatch, applyMatchStart, courtSuggestions, holdOthers, offeredElsewhere, setTier, startsAtSameMoment, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf, withoutForm } from "../session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -119,6 +119,10 @@ export interface Night {
   court2Changes: number;
   /** Players who started a third (or later) match in a row while a rested free player wasn't playing. */
   avoidableThird: number;
+  /** Longest run of matches anyone played in a row by the clock: a run breaks only when the player
+   * was free in a minute when matches started and was in none of them (so starting on Court 2 a
+   * moment after Court 1 doesn't break it, unlike the rotation counter before 2026-12-25). */
+  trueRun: number;
   /** Late check-ins only: over matches started once they arrived, the most any late player played
    * minus what the typical (median) regular played. Above 1 means they caught up instead of taking turns. */
   lateExtra: number;
@@ -220,6 +224,8 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
   // share one arrival time and roster order breaks the tie; later check-ins and match ends stamp their own
   players = players.map((p) => (p.status === "ready" ? markReady(p, clock(start).getTime()) : p));
 
+  // as the store keeps it: what other free courts offered when a match started at the same moment
+  let held: { matches: number; completed: number; items: Record<string, QueueItem> } | null = null;
   for (let t = start; t <= latest; t++) {
     const now = clock(t);
     // late arrivals check in
@@ -267,7 +273,9 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       // (the full plan goes to courtSuggestions either way)
       const full = planQueue({ players: live, matches, courts: open, requestedPairs: [], existing: queue, now, enabled: true, hardGames: scenario.hardGames, hardEvery: scenario.hardEvery });
       queue = full.slice(0, lockedCount(full.length, Boolean(scenario.planAhead), lockableWaiting(live, matches, open, now, queue.length > 0)));
-      const suggestions = courtSuggestions(open, live, matches, [], {}, now, full, scenario.hardGames, scenario.hardEvery);
+      const completedNow = matches.filter((m) => m.status === "completed").length;
+      const heldItems = held && held.matches === matches.length && held.completed === completedNow ? held.items : undefined;
+      const suggestions = courtSuggestions(open, live, matches, [], {}, now, full, scenario.hardGames, scenario.hardEvery, heldItems);
       if (pending) {
         for (const [cid, key] of pending) {
           const s = suggestions[cid];
@@ -319,8 +327,8 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       if (sug.noD) reliefStarts++;
       if (dropStarted(queue, ids).length < queue.length) fromLocked++;
       queue = dropStarted(queue, ids);
-      // as the store does: whoever another open court is offering isn't waiting
-      const alongside = Object.entries(suggestions).flatMap(([id, other]) => (id !== courtId && other && !other.waitFor ? other.four.map((p) => p.id) : []));
+      // whoever another open court is offering keeps their games in a row (and isn't "rested" for the avoidable-third measure)
+      const alongside = offeredElsewhere(suggestions, courtId);
       pending = new Map(Object.entries(suggestions).flatMap(([id, other]) => (id !== courtId && other && !other.waitFor ? [[id, fourKey(other)] as [string, string]] : [])));
       if (Math.abs(truePts([sug.team1[0].id, sug.team1[1].id]) - truePts([sug.team2[0].id, sug.team2[1].id])) >= 2) {
         unevenTrue++;
@@ -330,7 +338,9 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       // a third in a row while a rested free player (not taken by another court) sat out
       const restedLeft = readyPool(live, matches).filter((p) => !p.isHost && !ids.includes(p.id) && !alongside.includes(p.id) && p.consecutiveGames < MAX_CONSECUTIVE);
       if (restedLeft.length > 0) avoidableThird += live.filter((p) => ids.includes(p.id) && p.consecutiveGames >= MAX_CONSECUTIVE).length;
-      players = applyMatchStart(players, matches, ids, alongside);
+      const sameMoment = startsAtSameMoment(suggestions, courtId);
+      held = sameMoment ? { matches: matches.length + 1, completed: completedNow, items: holdOthers(suggestions, courtId) } : null;
+      players = applyMatchStart(players, matches, ids, alongside, "m" + matches.length);
       const match: Match = {
         id: "m" + matches.length,
         round: 0,
@@ -433,6 +443,23 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
     maxDCarries,
     maxWaitD,
     tierGaps,
+    trueRun: (() => {
+      const byMinute = new Map<number, Match[]>();
+      for (const m of matches) byMinute.set(startAt.get(m.id)!, [...(byMinute.get(startAt.get(m.id)!) ?? []), m]);
+      const run = new Map<string, number>();
+      let most = 0;
+      for (const t of [...byMinute.keys()].sort((a, b) => a - b)) {
+        const playing = new Set(byMinute.get(t)!.flatMap((m) => [...m.t1, ...m.t2]));
+        const onCourt = new Set(matches.filter((m) => startAt.get(m.id)! < t && endsAt.get(m.id)! > t).flatMap((m) => [...m.t1, ...m.t2]));
+        for (const p of finished) {
+          if (playing.has(p.id)) {
+            run.set(p.id, (run.get(p.id) ?? 0) + 1);
+            most = Math.max(most, run.get(p.id)!);
+          } else if (!onCourt.has(p.id) && (Number(p.id.slice(1)) < lateFrom || t >= arriveAt)) run.set(p.id, 0);
+        }
+      }
+      return most;
+    })(),
     unevenTrue,
     newFirst,
     newFirstUneven,
@@ -481,6 +508,7 @@ export function summarize(scenario: Scenario, nights: number, shuffleRoster: boo
     newFirstUnevenShare: results.reduce((s, n) => s + n.newFirstUneven, 0) / Math.max(1, results.reduce((s, n) => s + n.newFirst, 0)),
     court2Changes: results.reduce((s, n) => s + n.court2Changes, 0),
     avoidableThird: results.reduce((s, n) => s + n.avoidableThird, 0),
+    trueRun: worst((n) => n.trueRun),
     /** Share of matches whose teams are 2 or more tier points apart (e.g. A+C vs C+C). */
     gap2Share: tierGaps.filter((g) => g >= 2).length / Math.max(1, tierGaps.length),
     /** Share of matches whose favourite by true skill had more than a 70% chance (with `skill` only). */

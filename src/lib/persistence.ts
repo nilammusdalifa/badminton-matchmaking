@@ -25,6 +25,8 @@ export interface PersistedState {
   hardEvery?: number;
   /** "Pair by form": a streak or a struggle moves a player's team-balance points half a tier. Missing (saved before it existed) means on. */
   pairByForm?: boolean;
+  /** Games to 21 (win by 2, cap 30) or 30 (first to 30). Missing (saved before it existed) means 21. */
+  pointsTo?: number;
 }
 
 /** Identity for this device's own session — stable across refreshes so the

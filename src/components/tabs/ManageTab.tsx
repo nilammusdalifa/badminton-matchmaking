@@ -36,6 +36,9 @@ export function ManageTab({
   onSetHardEvery,
   pairByForm,
   onTogglePairByForm,
+  pointsTo,
+  onSetPointsTo,
+  rulesText,
   onToggleHardGames,
   courtHours,
   onSetCourtClosesAt,
@@ -49,8 +52,6 @@ export function ManageTab({
   sessionPin,
   onCopyShareLink,
 }: ManageTabProps) {
-  const rulesLabel =
-    resultMode === "score" ? copy.manage.rulesScore : resultMode === "winner" ? copy.manage.rulesWinner : copy.manage.rulesNone;
 
   // One roster row is open for editing at a time; its draft lives here so
   // typing doesn't touch the session until Save.
@@ -279,7 +280,7 @@ export function ManageTab({
             <div>
               <div className={styles.panelTitle}>{copy.manage.courts}</div>
               <div className={styles.courtsSub}>
-                {copy.manage.courtsSub(courtsCount, rulesLabel)}
+                {copy.manage.courtsSub(courtsCount, rulesText)}
               </div>
             </div>
             <div className={styles.courtsBtns}>
@@ -291,6 +292,17 @@ export function ManageTab({
               </button>
             </div>
           </div>
+          {resultMode === "score" && (
+            <div className={styles.everyRow} role="group" aria-label={copy.manage.pointsTitle}>
+              <span className={styles.everyTitle}>{copy.manage.pointsTitle}</span>
+              {([21, 30] as const).map((to) => (
+                <button key={to} type="button" className="sm-choice" aria-pressed={pointsTo === to} onClick={() => onSetPointsTo(to)}>
+                  {copy.manage.points(to)}
+                </button>
+              ))}
+              <span className={styles.everyTitle}>{copy.manage.pointsHint}</span>
+            </div>
+          )}
           <label className={styles.hostToggle}>
             <input type="checkbox" checked={planAhead} onChange={onTogglePlanAhead} />
             <span>
