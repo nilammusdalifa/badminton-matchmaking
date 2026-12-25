@@ -1928,13 +1928,30 @@ export function useSessionStore() {
     [hideTiers],
   );
 
+  // Who plays in the next match and who in a match after it, one answer for
+  // the queue tags, the queue's preview and a viewer's own line. Every open
+  // court's suggestion can start now, so each is "Up next", as its card says;
+  // the plan items no court took come after. With no court free, the first of
+  // those is next: it takes the first court to free. A court waiting to mix
+  // (`waitFor`) isn't offering its four a match: the plan says who plays once
+  // the court it waits for is done. `groups[0]` is everyone in a next match,
+  // then one entry per later match.
+  const upcoming = useMemo(() => {
+    const onCourts = Object.values(suggestions).flatMap((sg) => (sg && !sg.waitFor ? [sg] : []));
+    const used = new Set(onCourts.flatMap((sg) => (sg.queueIndex !== undefined ? [sg.queueIndex] : [])));
+    const left = plan.flatMap((item, index) => (used.has(index) ? [] : [{ index, ids: [...item.team1, ...item.team2] }]));
+    const groups = onCourts.length > 0 ? [onCourts.flatMap((sg) => sg.four.map((p) => p.id)), ...left.map((l) => l.ids)] : left.map((l) => l.ids);
+    const nextIndex = onCourts.length > 0 ? null : (left[0]?.index ?? null);
+    return { used, groups, nextIndex };
+  }, [suggestions, plan]);
+
   // The court that has been playing longest (it started first): its four are
-  // the ones planned into "Then", so the umpire can tell them early.
+  // the ones planned into "Then", so the umpire can tell them early. While a
+  // free court waits for it to mix, some of them are in the next match instead.
   const longestRunning = state.matches.find((m) => m.status === "in_progress") ?? null;
-  const nextButOneCourtId =
-    longestRunning && plan[1] && [...longestRunning.t1, ...longestRunning.t2].some((id) => [...plan[1].team1, ...plan[1].team2].includes(id))
-      ? longestRunning.courtId
-      : null;
+  const longestFour = longestRunning ? [...longestRunning.t1, ...longestRunning.t2] : [];
+  const playsAgainAt = longestRunning ? upcoming.groups.findIndex((ids) => ids.some((id) => longestFour.includes(id))) : -1;
+  const playsAgain: CourtViewModel["playsAgain"] = playsAgainAt === 0 ? "next" : playsAgainAt > 0 ? "afterNext" : undefined;
 
   const courtsVM = useMemo<CourtViewModel[]>(() => {
     const claimed: string[] = [];
@@ -1954,7 +1971,7 @@ export function useSessionStore() {
           name: court.name,
           closesAt: court.closesAt,
           state: over ? "scoreNeeded" : "playing",
-          inNextButOne: court.id === nextButOneCourtId,
+          ...(court.id === longestRunning?.courtId && playsAgain ? { playsAgain } : {}),
           match: {
             matchNumber: activeMatch.num,
             elapsed: formatElapsed(activeMatch, Date.now(), state.tick),
@@ -2043,7 +2060,8 @@ export function useSessionStore() {
     startMatch,
     rerollSuggestion,
     shuffleQueue,
-    nextButOneCourtId,
+    longestRunning?.courtId,
+    playsAgain,
     openEdit,
     openNextMatch,
     state.sessionEnded,
@@ -2052,23 +2070,6 @@ export function useSessionStore() {
     quickFinish,
     suggestionReason,
   ]);
-
-  // Who plays in the next match and who in a match after it, one answer for
-  // the queue tags, the queue's preview and a viewer's own line. Every open
-  // court's suggestion can start now, so each is "Up next", as its card says;
-  // the plan items no court took come after. With no court free, the first of
-  // those is next: it takes the first court to free. A court waiting to mix
-  // (`waitFor`) isn't offering its four a match: the plan says who plays once
-  // the court it waits for is done. `groups[0]` is everyone in a next match,
-  // then one entry per later match.
-  const upcoming = useMemo(() => {
-    const onCourts = Object.values(suggestions).flatMap((sg) => (sg && !sg.waitFor ? [sg] : []));
-    const used = new Set(onCourts.flatMap((sg) => (sg.queueIndex !== undefined ? [sg.queueIndex] : [])));
-    const left = plan.flatMap((item, index) => (used.has(index) ? [] : [{ index, ids: [...item.team1, ...item.team2] }]));
-    const groups = onCourts.length > 0 ? [onCourts.flatMap((sg) => sg.four.map((p) => p.id)), ...left.map((l) => l.ids)] : left.map((l) => l.ids);
-    const nextIndex = onCourts.length > 0 ? null : (left[0]?.index ?? null);
-    return { used, groups, nextIndex };
-  }, [suggestions, plan]);
 
   // The plan under the courts, minus the matches a free court has already
   // taken. "Then" says where its players come from when some of them are on

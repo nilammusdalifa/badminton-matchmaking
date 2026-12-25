@@ -182,6 +182,7 @@ export const copy = {
     teamA: "Team A",
     teamB: "Team B",
     nextButOne: "Some play again in the match after next",
+    playsNext: "Some play again in the next match",
     saveResult: "Save result",
     enterScore: "Enter score",
     teamAWon: "Team A won",

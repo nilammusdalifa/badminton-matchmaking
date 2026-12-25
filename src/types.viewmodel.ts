@@ -113,8 +113,10 @@ export interface CourtViewModel {
   pastClosing?: { closesAt: string; onKeepOpen: () => void };
   /** Open past its closing window on the organizer's say-so, with one more match to start. */
   keptOpen?: boolean;
-  /** This court has been playing longest, and some of its players are already in "Then". */
-  inNextButOne?: boolean;
+  /** This court has been playing longest, and some of its players are already
+   * planned: in the next match (a free court is waiting for this one so the
+   * groups can mix) or in the match after it ("Then"). */
+  playsAgain?: "next" | "afterNext";
   state: "playing" | "scoreNeeded" | "available" | "paused";
   /** Set while a match is running (and the session hasn't ended): start the next one now and keep this one as "score later". */
   onNextMatch?: () => void;

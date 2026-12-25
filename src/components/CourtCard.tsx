@@ -69,7 +69,7 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                 <div className={styles.teamP1}>{match.t2p2}</div>
               </div>
             </div>
-            {court.inNextButOne && <div className={styles.nextButOne}>{copy.court.nextButOne}</div>}
+            {court.playsAgain && <div className={styles.nextButOne}>{court.playsAgain === "next" ? copy.court.playsNext : copy.court.nextButOne}</div>}
             {!readOnly && (
               <div className={styles.actionsRow}>
                 {match.resultMode === "score" && (

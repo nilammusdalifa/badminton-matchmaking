@@ -89,6 +89,9 @@ describe("eight players on two courts keep mixing", () => {
     expect(card.suggestion!.waitFor).toBe("Court 2");
     expect(renderText(<CourtCard court={card} />)).toContain(copy.court.waitToMix("Court 2"));
     expect(renderText(<CourtCard court={card} readOnly />)).toContain(copy.court.waitToMix("Court 2"));
+    // some of Court 2's four are in the mixed next match, and its card says so
+    expect(court(result, "Court 2").playsAgain).toBe("next");
+    expect(renderText(<CourtCard court={court(result, "Court 2")} />)).toContain(copy.court.playsNext);
 
     // the next match takes players from both groups, and the queue tags agree
     const next = result.current.session.queueVM[0];
