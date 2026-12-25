@@ -70,10 +70,16 @@ export type MergedPushResult = { ok: true; committed: FirebasePayload; dropped: 
  */
 export async function pushSessionMerged(sessionId: string, base: PersistedState | null, baseRev: number, mine: PersistedState): Promise<MergedPushResult> {
   if (!firebaseConfigured || !database || !auth?.currentUser) return { ok: false, code: "UNAVAILABLE" };
+  return pushSessionMergedTo(database, sessionId, base, baseRev, mine);
+}
+
+/** `pushSessionMerged` on a given database: the same transaction, so a test can run two devices against the
+ * Firebase emulator, each with its own connection. */
+export async function pushSessionMergedTo(db: Database, sessionId: string, base: PersistedState | null, baseRev: number, mine: PersistedState): Promise<MergedPushResult> {
   let dropped: Match[] = [];
   try {
     const result = await runTransaction(
-      ref(database, `sessions/${sessionId}/data`),
+      ref(db, `sessions/${sessionId}/data`),
       (current: FirebasePayload | null) => {
         dropped = [];
         if (!current) return clean({ ...mine, rev: baseRev + 1 });
