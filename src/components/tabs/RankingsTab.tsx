@@ -207,7 +207,7 @@ export function RankingsTab({ rankingsVM, resultMode, early, canEdit, onShareRan
                       key={option}
                       type="button"
                       aria-pressed={sort === option}
-                      className={`${styles.segment} ${sort === option ? styles.segmentOn : ""}`}
+                      className={`sm-choice ${styles.segment}`}
                       onClick={() => setSort(option)}
                     >
                       {sort === option && <span aria-hidden="true">✓ </span>}

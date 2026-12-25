@@ -25,11 +25,14 @@ export function RankingsInfoSheet({ resultMode, hideTier, onClose }: RankingsInf
   }, []);
 
   return (
-    <div className={styles.sheetBackdrop} onClick={onClose}>
-      <div className={styles.sheet} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.howItWorks} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.sheetTitle}>{copy.rankings.howItWorks}</div>
+    <div className={`sm-backdrop ${styles.sheetBackdrop}`} onClick={onClose}>
+      <div className="sm-sheet" ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.howItWorks} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        <div className="sm-sheet-head">
+          <div className="sm-sheet-title">{copy.rankings.howItWorks}</div>
+        </div>
+        <div className="sm-sheet-body">
         <p className={styles.sheetSummary}>{copy.rankings.sheet.summary}</p>
-        <button type="button" className={styles.sheetMore} aria-expanded={more} aria-controls={detailsId} onClick={() => setMore((m) => !m)}>
+        <button type="button" className={`sm-link ${styles.sheetMore}`} aria-expanded={more} aria-controls={detailsId} onClick={() => setMore((m) => !m)}>
           {more ? copy.rankings.sheet.less : copy.rankings.sheet.more}
         </button>
         {more && (
@@ -58,9 +61,12 @@ export function RankingsInfoSheet({ resultMode, hideTier, onClose }: RankingsInf
             <div className={styles.sheetNote}>{copy.rankings.sheet.note}</div>
           </div>
         )}
-        <button className={styles.sheetClose} ref={closeRef} onClick={onClose}>
-          {copy.rankings.sheet.gotIt}
-        </button>
+        </div>
+        <div className="sm-sheet-foot">
+          <button className="sm-btn sm-btn-primary sm-btn-block" ref={closeRef} onClick={onClose}>
+            {copy.rankings.sheet.gotIt}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -34,7 +34,7 @@ export function EditMatchModal({
     <button
       type="button"
       key={p.id}
-      className={`${styles.name} ${placed.includes(p.id) ? styles.nameOn : ""}`}
+      className="sm-choice"
       aria-pressed={placed.includes(p.id)}
       onClick={() => onPickPlayer(p.id)}>
       {p.name}

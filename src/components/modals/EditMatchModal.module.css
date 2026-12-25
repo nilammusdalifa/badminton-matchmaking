@@ -59,23 +59,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.name {
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text);
-  font-size: 14px;
-  font-weight: 600;
-  font-family: var(--font-body), sans-serif;
-  cursor: pointer;
-}
-.nameOn {
-  border-color: var(--sm-accent-border);
-  background: var(--sm-accent-soft);
-  color: var(--sm-accent-hover);
-}
 .startBtn {
   flex: 2 1 0;
   min-width: 0;

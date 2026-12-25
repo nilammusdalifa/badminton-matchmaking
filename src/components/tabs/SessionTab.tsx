@@ -320,7 +320,7 @@ export function SessionTab({
         {sessionHealth.hasWarning && sessionHealth.longestWaitName && (
           <div className={`${styles.healthStrip} ${styles.healthWarning}`}>
             <span>{copy.session.longestWait(sessionHealth.longestWaitName, sessionHealth.longestWaitMatches)}</span>
-            <button className={styles.healthLink} onClick={showGames}>
+            <button className="sm-link" onClick={showGames}>
               {copy.session.matchesPlayedLink(sessionHealth.minPlayed, sessionHealth.maxPlayed)}
             </button>
           </div>

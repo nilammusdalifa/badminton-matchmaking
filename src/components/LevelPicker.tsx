@@ -7,6 +7,7 @@ const LEVELS: SkillLevel[] = ["A", "B", "C", "D"];
 interface LevelPickerProps {
   value: SkillLevel;
   onChange: (level: SkillLevel) => void;
+  /** Kept for callers; both sizes are 44px, the minimum for a thumb. */
   size?: "sm" | "md";
 }
 
@@ -18,7 +19,8 @@ export function LevelPicker({ value, onChange, size = "md" }: LevelPickerProps) 
           key={level}
           type="button"
           onClick={() => onChange(level)}
-          className={`${styles.option} ${size === "sm" ? styles.sm : ""} ${value === level ? styles.active : ""}`}
+          className="sm-choice sm-choice-round"
+          data-size={size}
           aria-pressed={value === level}
         >
           {level}

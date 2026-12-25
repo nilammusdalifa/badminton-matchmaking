@@ -1,27 +1,4 @@
 .group {
   display: flex;
-  gap: 4px;
-}
-
-.option {
-  border-radius: 50%;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-weight: 700;
-  font-family: var(--font-body), sans-serif;
-  cursor: pointer;
-  width: 44px;
-  height: 44px;
-  font-size: 14px;
-}
-.option.sm {
-  width: 44px;
-  height: 44px;
-  font-size: 14px;
-}
-
-.option.active {
-  border-color: var(--sm-accent);
-  color: var(--sm-accent);
+  gap: 6px;
 }

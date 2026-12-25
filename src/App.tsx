@@ -12,7 +12,9 @@ import { ManageTab } from "./components/tabs/ManageTab";
 import { MatchesTab } from "./components/tabs/MatchesTab";
 import { RankingsTab } from "./components/tabs/RankingsTab";
 import { SessionTab } from "./components/tabs/SessionTab";
+import { useEffect } from "react";
 import { copy } from "./lib/copy";
+import { trackKeyboardInset } from "./lib/keyboardInset";
 import { useMyPlayer } from "./hooks/useMyPlayer";
 import { useSessionStore } from "./hooks/useSessionStore";
 import styles from "./App.module.css";
@@ -21,6 +23,8 @@ function App() {
   const store = useSessionStore();
   const { remote } = store;
   const [youId, setYouId] = useMyPlayer();
+  // Keeps bottom sheets above the on-screen keyboard (see .sm-backdrop).
+  useEffect(() => trackKeyboardInset(), []);
 
   // A shared `?view=` link: gate on picking a role, entering the Umpire PIN,
   // and the session actually being reachable, before showing anything else.
@@ -87,7 +91,8 @@ function App() {
         </div>
       ))}
 
-      <div className={styles.main}>
+      {/* Rankings and Manage are lists and forms: a readable column on a wide screen. */}
+      <div className={`${styles.main} ${store.tabs.active === "rankings" || store.tabs.active === "manage" ? styles.narrow : ""}`}>
         {store.tabs.active === "session" && (
           <SessionTab
             {...store.session}

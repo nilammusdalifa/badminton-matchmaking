@@ -120,10 +120,10 @@ export function SetupWizardModal({
             <div className={styles.courtsRow}>
               <span>{copy.setup.courtsLabel(courtsCount)}</span>
               <div className={styles.formRow}>
-                <button className={styles.roundBtn} onClick={onRemoveCourt} aria-label={copy.manage.removeCourt}>
+                <button className="sm-round" onClick={onRemoveCourt} aria-label={copy.manage.removeCourt}>
                   –
                 </button>
-                <button className={styles.roundBtn} onClick={onAddCourt} aria-label={copy.manage.addCourt}>
+                <button className="sm-round" onClick={onAddCourt} aria-label={copy.manage.addCourt}>
                   +
                 </button>
               </div>
@@ -146,21 +146,24 @@ export function SetupWizardModal({
               <div className={styles.modeGroup}>
                 <button
                   type="button"
-                  className={`${styles.modeOption} ${resultMode === "score" ? styles.modeActive : ""}`}
+                  className={`sm-choice ${styles.modeOption}`}
+                  aria-pressed={resultMode === "score"}
                   onClick={() => onSetResultMode("score")}
                 >
                   {copy.setup.modeScore}
                 </button>
                 <button
                   type="button"
-                  className={`${styles.modeOption} ${resultMode === "winner" ? styles.modeActive : ""}`}
+                  className={`sm-choice ${styles.modeOption}`}
+                  aria-pressed={resultMode === "winner"}
                   onClick={() => onSetResultMode("winner")}
                 >
                   {copy.setup.modeWinner}
                 </button>
                 <button
                   type="button"
-                  className={`${styles.modeOption} ${resultMode === "none" ? styles.modeActive : ""}`}
+                  className={`sm-choice ${styles.modeOption}`}
+                  aria-pressed={resultMode === "none"}
                   onClick={() => onSetResultMode("none")}
                 >
                   {copy.setup.modeNone}

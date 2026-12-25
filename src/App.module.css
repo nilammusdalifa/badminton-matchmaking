@@ -67,6 +67,10 @@
   box-sizing: border-box;
 }
 
+.narrow {
+  max-width: 760px;
+}
+
 .photoBanner {
   position: relative;
   z-index: 1;

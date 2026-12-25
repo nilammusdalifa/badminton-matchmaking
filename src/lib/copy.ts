@@ -180,7 +180,7 @@ export const copy = {
     closes: (at: string) => `closes ${at}`,
     teamA: "Team A",
     teamB: "Team B",
-    nextButOne: "Some players here are in the match after next",
+    nextButOne: "Some players here play again in the match after next",
     saveResult: "Save result",
     enterScore: "Enter score",
     teamAWon: "Team A won",
@@ -427,6 +427,8 @@ export const copy = {
     doneWatching: "Done watching",
     keep: (tier: string) => `Keep ${tier}`,
     verdict: { below: "Below what this tier predicts", about: "About what this tier predicts", above: "Above what this tier predicts" },
+    /** The same verdict as a short tag beside the match, so each match stays on one line. */
+    verdictShort: { below: "↓ Below", about: "= As expected", above: "↑ Above" },
     match: (partner: string, o1: string, o2: string, result: string) => `With ${partner} vs ${o1} & ${o2} \u00b7 ${result}`,
     won: "Won",
     lost: "Lost",
@@ -465,8 +467,9 @@ export const copy = {
   scorekeeper: {
     close: "Close scorekeeper",
     fixHint: "Fix the score, then save.",
-    tapHint: "Tap +1 or type a score.",
+    tapHint: "Tap a team to add a point, or type a score.",
     plusOne: "+1",
+    addPointFor: (team: string, p1: string, p2: string) => `+1 for ${team}, ${p1} and ${p2}`,
     scoreFor: (team: string) => `Score for ${team}`,
     serving: (name: string, side: string) => `${name} serves from the ${side}`,
     whoServes: "Who serves?",
@@ -522,9 +525,9 @@ export const copy = {
     onCourt: "On court",
     onCourtLeavingMatch: "On court · leaving after this match",
     onCourtRestingMatch: "On court · resting after this match",
-    /** Beside "On court", so "after this match" is implied: short enough for one row on a phone. */
-    restAfter: "Rest after",
-    leaveAfter: "Leave after",
+    /** Beside "On court": "this" is implied, and it stays short enough for a phone row. */
+    restAfter: "Rest after match",
+    leaveAfter: "Leave after match",
     left: "Left session",
     rejoin: "Rejoin",
     notCheckedIn: "Not checked in",

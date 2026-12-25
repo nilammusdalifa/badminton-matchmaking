@@ -80,18 +80,7 @@
   font-size: 16px;
   font-weight: 700;
 }
-.roundBtn {
-  width: 44px;
-  height: 44px;
-  font-size: 20px;
-  border-radius: 50%;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-weight: 800;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
+
 .rulesNote {
   font-size: 14px;
   color: var(--sm-text-3);
@@ -104,21 +93,7 @@
 }
 .modeOption {
   flex: 1;
-  min-height: 44px;
-  padding: 9px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
-.modeOption.modeActive {
-  background: var(--sm-accent);
-  color: var(--sm-accent-on);
-  border-color: var(--sm-accent);
+  padding: 6px;
 }
 
 .review {

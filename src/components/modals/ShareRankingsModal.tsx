@@ -11,8 +11,8 @@ type ShareRankingsProps = SessionStore["shareRankings"];
 
 /** The widest the preview gets on screen; the picture itself is always SHARE_CARD_W wide. */
 const PREVIEW_MAX_W = 360;
-/** The backdrop's 16px gutter, both sides. */
-const PREVIEW_GUTTER = 32;
+/** The sheet's side padding, both sides, plus a little air. */
+const PREVIEW_GUTTER = 40;
 
 /** The card carries the group's name, not the app's: a session called
  * "SmashMatch GoBadmin" shows as "GoBadmin". */
@@ -59,12 +59,14 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
   // the picture itself is shown: press and hold it to save.
   if (fallbackImageUrl) {
     return (
-      <div className={styles.backdrop}>
-        <div className={styles.wrap} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
-          <img className={styles.fallbackImg} src={fallbackImageUrl} alt={copy.share.topAlt(top.length)} />
-          <div className={styles.fallbackHint}>{copy.share.saveHint}</div>
-          <div className={styles.actions}>
-            <button className={`sm-btn sm-btn-secondary ${styles.closeBtn}`} onClick={onCloseImage}>
+      <div className={`sm-backdrop ${styles.backdrop}`}>
+        <div className={`sm-sheet ${styles.sheet}`} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
+          <div className={`sm-sheet-body ${styles.body}`}>
+            <img className={styles.fallbackImg} src={fallbackImageUrl} alt={copy.share.topAlt(top.length)} />
+            <div className={styles.fallbackHint}>{copy.share.saveHint}</div>
+          </div>
+          <div className="sm-sheet-foot">
+            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onCloseImage}>
               {copy.share.back}
             </button>
           </div>
@@ -74,8 +76,9 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
   }
 
   return (
-    <div className={styles.backdrop}>
-      <div className={styles.wrap} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
+    <div className={`sm-backdrop ${styles.backdrop}`}>
+      <div className={`sm-sheet ${styles.sheet}`} ref={ref} role="dialog" aria-modal="true" aria-label={copy.rankings.share} tabIndex={-1}>
+        <div className={`sm-sheet-body ${styles.body}`}>
         {/* The card is laid out at its real 1179 x 1440 and scaled down by a
            transform just for this preview. renderRankingsImage undoes the
            transform on the copy it draws from (data-share-frame/-card), so the
@@ -217,17 +220,18 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
             </button>
           )}
         </div>
-        <div className={styles.actions}>
-          <button className={`sm-btn sm-btn-secondary ${styles.closeBtn}`} onClick={close}>
+        <button className="sm-link" onClick={onOpenImage}>
+          {copy.share.notSaving}
+        </button>
+        </div>
+        <div className="sm-sheet-foot">
+          <button className="sm-btn sm-btn-secondary sm-btn-grow" onClick={close}>
             {copy.share.close}
           </button>
           <button className={`sm-btn sm-btn-primary ${styles.downloadBtn}`} onClick={download}>
             {copy.share.saveImage}
           </button>
         </div>
-        <button className={`sm-btn sm-btn-ghost sm-btn-small ${styles.linkBtn}`} onClick={onOpenImage}>
-          {copy.share.notSaving}
-        </button>
       </div>
     </div>
   );

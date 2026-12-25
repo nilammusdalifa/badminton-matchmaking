@@ -40,8 +40,13 @@ export function TierCheckCard({ checks }: { checks: TierCheckEntry[] }) {
           {c.kind === "watch" && <div className={styles.hint}>{copy.tierCheck.watching(c.name)}</div>}
           {c.matches.map((m, i) => (
             <div className={styles.match} key={i}>
-              <span>{copy.tierCheck.match(m.partner, m.opponents[0], m.opponents[1], resultText(m))}</span>
-              {m.verdict && <span className={styles.verdict}>{copy.tierCheck.verdict[m.verdict]}</span>}
+              <span className={styles.matchText}>{copy.tierCheck.match(m.partner, m.opponents[0], m.opponents[1], resultText(m))}</span>
+              {m.verdict && (
+                <span className={`${styles.verdict} ${styles[m.verdict]}`} title={copy.tierCheck.verdict[m.verdict]}>
+                  <span aria-hidden="true">{copy.tierCheck.verdictShort[m.verdict]}</span>
+                  <span className="srOnly">{copy.tierCheck.verdict[m.verdict]}</span>
+                </span>
+              )}
             </div>
           ))}
           {c.kind === "new" && (

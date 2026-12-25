@@ -61,13 +61,10 @@ export function ScorekeeperSheet({
   // Unknown (sheet reopened, page reloaded, score typed in): ask instead of guessing.
   const showServe = resultMode === "score" && !isEditingCompleted && !isGameOver && !askEndedEarly;
 
+  // The score sits on top (tap it to type); everything under it, team name and
+  // players included, is one big +1 button, so a point can be added without aiming.
   const team = (side: "a" | "b", label: string, p1: string, p2: string, value: number, onSet: typeof setT1, onAdd: () => void) => (
     <div className={`${styles.teamCol} ${styles[side]}`}>
-      <div className={`${styles.teamLabel} ${styles[side]}`}>{label}</div>
-      <div className={styles.teamNames}>
-        <span>{p1}</span>
-        <span>{p2}</span>
-      </div>
       <input
         type="number"
         min={0}
@@ -78,8 +75,18 @@ export function ScorekeeperSheet({
         onChange={onSet}
         onFocus={focusSelect}
       />
-      <button className={`${styles.plusBtn} ${styles[side]}`} onClick={onAdd} disabled={isGameOver || askEndedEarly}>
-        {copy.scorekeeper.plusOne}
+      <button
+        className={`${styles.plusBtn} ${styles[side]}`}
+        onClick={onAdd}
+        disabled={isGameOver || askEndedEarly}
+        aria-label={copy.scorekeeper.addPointFor(label, p1, p2)}
+      >
+        <span className={styles.plusTeam}>{label}</span>
+        <span className={styles.plusNames}>
+          <span>{p1}</span>
+          <span>{p2}</span>
+        </span>
+        <span className={styles.plusOne}>{copy.scorekeeper.plusOne}</span>
       </button>
     </div>
   );

@@ -1,25 +1,14 @@
 .backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 46;
   /* Dark enough that the list behind never reads through around the card. */
-  background: rgba(24, 22, 18, 0.94);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  overflow-y: auto;
+  background: rgba(24, 22, 18, 0.9);
 }
-.wrap {
-  width: 100%;
-  max-width: 360px;
-  max-height: 92vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+.sheet {
+  max-width: 440px;
+}
+.body {
   align-items: center;
   gap: 12px;
-  margin: auto;
 }
 
 /* ---- the picture ----------------------------------------------------------
@@ -378,16 +367,9 @@
 .photoBtn {
   flex: 1;
 }
-.actions {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-.closeBtn {
-  flex: 1;
-}
 .downloadBtn {
-  flex: 2;
+  flex: 2 1 0;
+  min-width: 0;
 }
 
 .fallbackImg {
@@ -399,9 +381,7 @@
 }
 .fallbackHint {
   text-align: center;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--sm-text-2);
 }
-.linkBtn {
-  text-decoration: underline;
-}
+

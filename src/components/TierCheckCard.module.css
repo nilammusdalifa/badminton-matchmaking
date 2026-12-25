@@ -20,13 +20,21 @@
 .level { font-weight: 600; font-size: 14px; color: var(--sm-text-3); }
 .match {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 8px;
   font-size: 14px;
   line-height: 1.4;
 }
-.verdict { color: var(--color-accent-2-300); }
+.matchText { min-width: 0; }
+.verdict {
+  flex-shrink: 0;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--sm-text-2);
+}
+.verdict.below { color: var(--sm-danger-text); }
+.verdict.above { color: var(--sm-accent-hover); }
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -115,15 +115,17 @@ export function ManageTab({
                     </div>
                     <div className={`${styles.rosterStatus} ${styles[p.statusTone]}`}>{p.statusLabel} · {p.gamesLabel}</div>
                   </div>
-                  <div className={styles.rosterActions}>
+                  {/* Two "after this match" choices get their own full row under the name on a phone; Edit stays up top. */}
+                  <div className={`${styles.rosterActions} ${p.actions.length > 1 ? styles.rosterActionsWide : ""}`}>
                     {p.actions.map((a) => (
                       <button key={a.label} className="sm-btn sm-btn-secondary sm-btn-small" onClick={a.onClick}>
                         {a.label}
                       </button>
                     ))}
+                  </div>
                     {isOwner && (
                       <button
-                        className="sm-btn sm-btn-secondary sm-btn-small"
+                        className={`sm-btn sm-btn-secondary sm-btn-small ${styles.rosterEditBtn}`}
                         aria-expanded={editing}
                         onClick={() => {
                           if (editing) {
@@ -140,7 +142,6 @@ export function ManageTab({
                         {copy.manage.edit}
                       </button>
                     )}
-                  </div>
                 </div>
                 {editing && isOwner && (
                   <form
@@ -277,10 +278,10 @@ export function ManageTab({
               </div>
             </div>
             <div className={styles.courtsBtns}>
-              <button className={styles.roundBtn} onClick={onRemoveCourt} aria-label={copy.manage.removeCourt}>
+              <button className="sm-round" onClick={onRemoveCourt} aria-label={copy.manage.removeCourt}>
                 –
               </button>
-              <button className={styles.roundBtn} onClick={onAddCourt} aria-label={copy.manage.addCourt}>
+              <button className="sm-round" onClick={onAddCourt} aria-label={copy.manage.addCourt}>
                 +
               </button>
             </div>
@@ -303,7 +304,7 @@ export function ManageTab({
             <div className={styles.everyRow} role="group" aria-label={copy.manage.hardEveryTitle}>
               <span className={styles.everyTitle}>{copy.manage.hardEveryTitle}</span>
               {([1, 2, 3] as const).map((n) => (
-                <button key={n} type="button" className={`${styles.everyBtn} ${hardEvery === n ? styles.everyBtnOn : ""}`} aria-pressed={hardEvery === n} onClick={() => onSetHardEvery(n)}>
+                <button key={n} type="button" className="sm-choice" aria-pressed={hardEvery === n} onClick={() => onSetHardEvery(n)}>
                   {copy.manage.hardEvery(n)}
                 </button>
               ))}

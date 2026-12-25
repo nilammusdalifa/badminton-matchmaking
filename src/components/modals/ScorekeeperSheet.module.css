@@ -17,28 +17,7 @@
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--sm-border-soft);
   border-radius: 18px;
-  padding: 12px 10px 10px;
-}
-.teamCol.a { border-top: 3px solid var(--sm-accent-border); }
-.teamCol.b { border-top: 3px solid var(--sm-accent-2-border); }
-.teamLabel {
-  font-size: 14px;
-  font-weight: 800;
-}
-.teamLabel.a { color: var(--sm-accent); }
-.teamLabel.b { color: var(--sm-accent-2); }
-.teamNames {
-  display: flex;
-  flex-direction: column;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--sm-text);
-  line-height: 1.3;
-}
-.teamNames span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 8px;
 }
 .scoreInput {
   width: 100%;
@@ -59,23 +38,52 @@
 .scoreInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .scoreInput:focus-visible { background: var(--sm-fill); outline-offset: 0; }
 
-/* The button the umpire hits all match long, often without looking: as big as the column allows. */
+/* The button the umpire hits all match long, often without looking: the team's
+   whole lower card, names included. */
 .plusBtn {
   width: 100%;
-  min-height: 76px;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 8px;
   border-radius: 14px;
   border: none;
   font-family: var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: 26px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.08s ease;
+  transition: transform 0.08s ease, filter 0.08s ease;
 }
-.plusBtn:active:not(:disabled) { transform: scale(0.97); }
+.plusBtn:active:not(:disabled) { transform: scale(0.97); filter: brightness(1.08); }
 .plusBtn.a { background: var(--sm-accent); color: var(--sm-accent-on); }
 .plusBtn.b { background: var(--sm-accent-2); color: var(--sm-accent-2-on); }
 .plusBtn:disabled { opacity: 0.35; cursor: not-allowed; }
+.plusTeam {
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+.plusNames {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.plusNames span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plusOne {
+  margin-top: 2px;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
 
 /* Keeps the same height whether it asks who serves or says who does, so the
    buttons below don't jump the moment a server is picked. */
@@ -99,7 +107,11 @@
   gap: 8px;
   width: 100%;
 }
+/* Block, not flex, so a long name ends in "…" instead of being cut at both ends. */
 .serveBtn {
+  display: block;
+  min-width: 0;
+  line-height: 30px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

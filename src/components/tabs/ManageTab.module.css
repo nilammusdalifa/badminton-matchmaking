@@ -98,6 +98,14 @@
 .rosterStatus.warning { color: var(--sm-accent-hover); }
 .rosterStatus.accent { color: var(--sm-accent); }
 .rosterActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.rosterEditBtn { order: 1; }
+/* Rest after match + Leave after match: a row of their own, sharing it equally, when they don't fit beside the name. */
+.rosterActionsWide { order: 2; flex: 1 1 260px; }
+.rosterActionsWide > * { flex: 1 1 0; padding-left: 8px; padding-right: 8px; }
+@media (min-width: 640px) {
+  .rosterActionsWide { order: 0; flex: 0 1 auto; }
+  .rosterActionsWide > * { flex: 0 0 auto; }
+}
 
 .select {
   flex: 1;
@@ -197,18 +205,7 @@
   margin-top: 2px;
 }
 .courtsBtns { display: flex; gap: 8px; }
-.roundBtn {
-  width: 44px;
-  height: 44px;
-  font-size: 20px;
-  border-radius: 50%;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-weight: 800;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
+
 
 .dangerZone {
   display: flex;
@@ -253,20 +250,3 @@
   padding-left: 30px;
 }
 .everyTitle { font-size: 14px; color: var(--sm-text-3); width: 100%; }
-.everyBtn {
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text);
-  font-size: 14px;
-  font-weight: 600;
-  font-family: var(--font-body), sans-serif;
-  cursor: pointer;
-}
-.everyBtnOn {
-  border-color: var(--sm-accent-border);
-  background: var(--sm-accent-soft);
-  color: var(--sm-accent-hover);
-}

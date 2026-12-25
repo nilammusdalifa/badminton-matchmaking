@@ -298,17 +298,7 @@
   color: var(--sm-text-2);
 }
 
-.healthLink {
-  padding: 4px 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
+
 .gamesHead {
   width: 100%;
   min-height: 44px;

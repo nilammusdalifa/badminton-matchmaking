@@ -288,33 +288,7 @@
 .fewNote { color: var(--sm-text-2); }
 
 .sheetBackdrop {
-  position: fixed;
-  inset: 0;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.sheet {
-  width: 100%;
-  max-width: 520px;
-  max-height: 88vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-sizing: border-box;
-  padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  background: var(--sm-surface);
-  border: 1px solid var(--sm-border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sheetTitle {
-  font-family: var(--font-heading);
-  font-size: 20px;
-  color: var(--sm-text);
 }
 .sheetSummary {
   margin: 0;
@@ -324,16 +298,7 @@
 }
 .sheetMore {
   align-self: flex-start;
-  min-height: 44px;
-  padding: 0 4px;
-  border: none;
-  background: none;
   color: var(--sm-text);
-  font-weight: 700;
-  font-size: 14px;
-  text-decoration: underline;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
 }
 .sheetDetails {
   display: flex;
@@ -352,19 +317,7 @@
 }
 .sheetList strong { color: var(--sm-text); }
 .sheetNote { font-size: 14px; color: var(--sm-text-3); }
-.sheetClose {
-  align-self: stretch;
-  min-height: 44px;
-  padding: 12px;
-  border-radius: 999px;
-  border: none;
-  background: var(--sm-accent);
-  color: var(--sm-accent-on);
-  font-weight: 800;
-  font-size: 14px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
+
 
 .groupLabel {
   margin-top: 6px;
@@ -426,20 +379,8 @@
   overflow: hidden;
 }
 .segment {
-  min-height: 44px;
-  padding: 0 16px;
   border: none;
-  background: transparent;
-  color: var(--sm-text-2);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
+  border-radius: 0;
 }
 .segment + .segment { border-left: 1px solid var(--sm-border); }
-.segmentOn {
-  background: var(--sm-accent-soft);
-  color: var(--sm-accent-hover);
-  font-weight: 800;
-}
 .sortHint { font-size: 14px; color: var(--sm-text-3); }
