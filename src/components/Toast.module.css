@@ -1,8 +1,10 @@
+/* Sits just above the bottom nav, near the thumb and clear of the header and court names. */
 .toast {
   position: fixed;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 12px);
-  max-width: calc(100% - 32px);
+  bottom: calc(var(--sm-nav-h) + 14px + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(420px, calc(100% - 32px));
   text-align: center;
   transform: translateX(-50%);
   z-index: 50;
@@ -10,9 +12,11 @@
   color: var(--color-neutral-900);
   font-weight: 700;
   font-size: 14px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  white-space: normal;
+  line-height: 1.35;
+  padding: 11px 18px;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   font-family: var(--font-body), sans-serif;
+  animation: sm-sheet-in 0.18s ease-out;
+  pointer-events: none;
 }

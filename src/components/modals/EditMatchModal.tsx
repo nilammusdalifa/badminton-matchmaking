@@ -51,20 +51,21 @@ export function EditMatchModal({
     </button>
   );
   return (
-    <div className={styles.backdrop}>
-      <div className={styles.dialog} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <div className={styles.head}>
-          <div className={styles.headTitle} id={titleId}>
+    <div className={`sm-backdrop ${styles.backdrop}`}>
+      <div className="sm-sheet" ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+        <div className="sm-sheet-head">
+          <div className="sm-sheet-title" id={titleId}>
             {title}
           </div>
-          <button className={styles.closeBtn} onClick={close} aria-label={copy.editMatch.close}>
+          <button className="sm-close" onClick={close} aria-label={copy.editMatch.close}>
             ×
           </button>
         </div>
+        <div className="sm-sheet-body">
         <div className={styles.hintRow}>
           <div className={styles.hint}>{copy.editMatch.hint}</div>
           {showAutoFill && (
-            <button className={styles.autoFillBtn} onClick={onAutoFill}>
+            <button className={`sm-btn sm-btn-secondary sm-btn-small ${styles.autoFillBtn}`} onClick={onAutoFill}>
               {copy.editMatch.autoFill}
             </button>
           )}
@@ -109,11 +110,12 @@ export function EditMatchModal({
             </ul>
           </div>
         )}
-        <div className={styles.footer}>
-          <button className={styles.cancelBtn} onClick={close}>
+        </div>
+        <div className="sm-sheet-foot">
+          <button className="sm-btn sm-btn-secondary sm-btn-grow" onClick={close}>
             {copy.editMatch.cancel}
           </button>
-          <button className={styles.startBtn} onClick={onStart}>
+          <button className={`sm-btn sm-btn-primary ${styles.startBtn}`} onClick={onStart}>
             {confirmLabel}
           </button>
         </div>

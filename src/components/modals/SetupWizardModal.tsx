@@ -45,19 +45,20 @@ export function SetupWizardModal({
   const { ref, titleId } = useDialog(open, close);
   if (!open) return null;
   return (
-    <div className={styles.backdrop}>
-      <div className={styles.dialog} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <div className={styles.head}>
-          <div className={styles.headTitle} id={titleId}>
+    <div className={`sm-backdrop ${styles.backdrop}`}>
+      <div className={`sm-sheet ${styles.sheet}`} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+        <div className="sm-sheet-head">
+          <div className="sm-sheet-title" id={titleId}>
             {copy.setup.title(stepLabel)}
           </div>
-          <button className={styles.closeBtn} onClick={close} aria-label={copy.setup.close}>
+          <button className="sm-close" onClick={close} aria-label={copy.setup.close}>
             ×
           </button>
         </div>
         <div className={styles.progressTrack}>
           <div className={styles.progressFill} style={{ width: progressWidth }} />
         </div>
+        <div className="sm-sheet-body">
 
         {step === 0 && (
           <div className={styles.step}>
@@ -104,7 +105,7 @@ export function SetupWizardModal({
               <div className={styles.rosterChips} aria-label={copy.setup.playersAdded}>
                 {rosterNames.map((p, i) => (
                   <span className={styles.rosterChip} key={i}>
-                    {p.name} · {p.level}
+                    {p.name} <span className={styles.rosterChipTier}>{p.level}</span>
                   </span>
                 ))}
               </div>
@@ -188,18 +189,19 @@ export function SetupWizardModal({
           </div>
         )}
 
-        <div className={styles.footer}>
+        </div>
+        <div className="sm-sheet-foot">
           {canBack && (
-            <button className={styles.backBtn} onClick={back}>
+            <button className="sm-btn sm-btn-secondary sm-btn-grow" onClick={back}>
               {copy.setup.back}
             </button>
           )}
           {isLast ? (
-            <button className={styles.nextBtn} onClick={finish}>
+            <button className={`sm-btn sm-btn-primary ${styles.nextBtn}`} onClick={finish}>
               {copy.setup.start}
             </button>
           ) : (
-            <button className={styles.nextBtn} onClick={next}>
+            <button className={`sm-btn sm-btn-primary ${styles.nextBtn}`} onClick={next}>
               {copy.setup.next}
             </button>
           )}

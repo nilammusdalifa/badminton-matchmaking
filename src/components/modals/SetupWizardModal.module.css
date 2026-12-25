@@ -1,45 +1,12 @@
 .backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 45;
-  background: rgba(0, 0, 0, 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-.dialog {
-  width: 100%;
-  max-width: 440px;
-  background: var(--sm-surface);
-  border: 1px solid var(--sm-border-soft);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.headTitle { font-weight: 800; font-size: 15px; }
-.closeBtn {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  cursor: pointer;
-  font-size: 16px;
-  font-family: var(--font-body), sans-serif;
+.sheet {
+  max-width: 480px;
 }
 .progressTrack {
+  flex-shrink: 0;
+  margin: 0 18px 14px;
   height: 4px;
   border-radius: 999px;
   background: var(--sm-fill);
@@ -48,6 +15,7 @@
 .progressFill {
   height: 100%;
   background: var(--sm-accent);
+  transition: width 0.2s ease;
 }
 
 .step {
@@ -55,22 +23,24 @@
   flex-direction: column;
   gap: 16px;
 }
-.stepTitle { font-size: 14px; font-weight: 700; }
+.stepTitle { font-size: 17px; font-weight: 800; }
 .stepHint { font-size: 14px; color: var(--sm-text-3); margin-top: -12px; }
 .rosterChips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 120px;
-  overflow-y: auto;
 }
 .rosterChip {
-  padding: 5px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: var(--sm-fill);
   color: var(--sm-text-2);
   font-size: 14px;
   overflow-wrap: anywhere;
+}
+.rosterChipTier {
+  color: var(--sm-text-4);
+  font-weight: 700;
 }
 .fieldHint { font-size: 14px; color: var(--sm-text-3); }
 .warnNote { font-size: 14px; color: var(--sm-danger-text); padding: 0 2px; }
@@ -86,8 +56,9 @@
   color: var(--sm-text-2);
 }
 .input {
-  padding: 11px 14px;
-  border-radius: 999px;
+  min-height: 48px;
+  padding: 11px 16px;
+  border-radius: 14px;
   border: 1px solid var(--sm-border);
   background: rgba(0, 0, 0, 0.18);
   color: var(--sm-text);
@@ -103,13 +74,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 8px 8px 8px 16px;
   background: rgba(0, 0, 0, 0.18);
-  border-radius: 999px;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 700;
 }
 .roundBtn {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
   border-radius: 50%;
   border: 1px solid var(--sm-border);
   background: transparent;
@@ -130,6 +104,7 @@
 }
 .modeOption {
   flex: 1;
+  min-height: 44px;
   padding: 9px 6px;
   border-radius: 999px;
   border: 1px solid var(--sm-border);
@@ -161,33 +136,9 @@
   color: var(--sm-accent-hover);
 }
 
-.footer {
-  display: flex;
-  gap: 8px;
-}
-.backBtn {
-  flex: 1;
-  padding: 11px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
 .nextBtn {
-  flex: 2;
-  padding: 11px;
-  border-radius: 999px;
-  border: none;
-  background: var(--sm-accent);
-  color: var(--sm-accent-on);
-  font-weight: 800;
-  font-size: 14px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
+  flex: 2 1 0;
+  min-width: 0;
 }
 
 .hoursRow {
@@ -197,12 +148,12 @@
   gap: 10px;
   padding: 6px 6px 6px 14px;
   background: rgba(0, 0, 0, 0.18);
-  border-radius: 999px;
+  border-radius: 16px;
   font-size: 14px;
   font-weight: 700;
 }
 .timeInput {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--sm-border);

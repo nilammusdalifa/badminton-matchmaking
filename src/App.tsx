@@ -1,5 +1,5 @@
 import { BottomNav } from "./components/BottomNav";
-import { Header } from "./components/Header";
+import { Header, type HeaderMode } from "./components/Header";
 import { RemoteGate } from "./components/RemoteGate";
 import { ReviewScreen } from "./components/ReviewScreen";
 import { Toast } from "./components/Toast";
@@ -32,6 +32,13 @@ function App() {
   }
 
   const isReadOnlyPlayer = remote.isRemoteMode && remote.role === "player";
+  const headerMode: HeaderMode = remote.isRemoteMode
+    ? remote.role === "umpire"
+      ? "umpire"
+      : "watching"
+    : store.manage.shareEnabled
+      ? "hostLive"
+      : "host";
 
   if (store.isReviewMode) {
     return (
@@ -53,7 +60,7 @@ function App() {
       <div className={styles.blobCenter} />
       <div className={styles.dotGrid} />
 
-      <Header {...store.header} readOnly={isReadOnlyPlayer} />
+      <Header {...store.header} readOnly={isReadOnlyPlayer} mode={headerMode} />
 
       {store.photoReminder && (
         <div className={styles.photoBanner}>
@@ -79,8 +86,6 @@ function App() {
           </span>
         </div>
       ))}
-
-      {isReadOnlyPlayer && <div className={styles.readOnlyBanner}>{copy.banner.viewOnly}</div>}
 
       <div className={styles.main}>
         {store.tabs.active === "session" && (
@@ -108,7 +113,15 @@ function App() {
         <>
           <ScorekeeperSheet {...store.scorekeeper} />
           <EditMatchModal {...store.editMatch} />
-          <SetupWizardModal {...store.setup} />
+          <SetupWizardModal
+            {...store.setup}
+            finish={() => {
+              store.setup.finish();
+              // Straight to the courts: that's where the night starts.
+              store.tabs.setActiveTab("session");
+              window.scrollTo(0, 0);
+            }}
+          />
           <ConfirmModal {...store.confirm} />
         </>
       )}

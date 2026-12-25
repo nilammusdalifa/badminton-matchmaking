@@ -1,48 +1,11 @@
 .backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 44;
-  background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-}
-.dialog {
-  width: 100%;
-  max-width: 460px;
-  background: var(--sm-surface);
-  border: 1px solid var(--sm-border-soft);
-  border-radius: var(--radius-lg);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-sizing: border-box;
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.headTitle { font-weight: 800; font-size: 15px; }
-.closeBtn {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  cursor: pointer;
-  font-size: 16px;
-  font-family: var(--font-body), sans-serif;
 }
 .hintRow {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  margin-top: -6px;
 }
 .hint {
   font-size: 14px;
@@ -51,16 +14,7 @@
 }
 .autoFillBtn {
   flex-shrink: 0;
-  padding: 7px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-accent-border);
-  background: var(--sm-accent-soft);
-  color: var(--sm-accent-hover);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
   white-space: nowrap;
-  font-family: var(--font-body), sans-serif;
 }
 .grid {
   display: grid;
@@ -85,7 +39,7 @@
 .slot {
   min-height: 44px;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   border: 1px dashed var(--sm-border);
   background: transparent;
   color: var(--sm-text-3);
@@ -104,11 +58,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  max-height: 220px;
-  overflow-y: auto;
 }
 .name {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--sm-border);
@@ -124,33 +76,9 @@
   background: var(--sm-accent-soft);
   color: var(--sm-accent-hover);
 }
-.footer {
-  display: flex;
-  gap: 10px;
-}
-.cancelBtn {
-  flex: 1;
-  padding: 11px;
-  border-radius: 999px;
-  border: 1px solid var(--sm-border);
-  background: transparent;
-  color: var(--sm-text-2);
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
-}
 .startBtn {
-  flex: 2;
-  padding: 11px;
-  border-radius: 999px;
-  border: none;
-  background: var(--sm-accent);
-  color: var(--sm-accent-on);
-  font-weight: 800;
-  font-size: 14px;
-  cursor: pointer;
-  font-family: var(--font-body), sans-serif;
+  flex: 2 1 0;
+  min-width: 0;
 }
 
 /* What a hand-picked match costs next to the app's pick: a note, never a block. */
@@ -174,7 +102,6 @@
 .endsNote {
   font-size: 14px;
   color: var(--color-accent-2-300);
-  margin-top: -6px;
 }
 .finishingLabel {
   flex-basis: 100%;

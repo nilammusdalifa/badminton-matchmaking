@@ -59,6 +59,12 @@ export const copy = {
     /** "Go Badmin · Wed 19:00–22:00 · 12 matches" */
     line: (parts: string[]) => parts.filter(Boolean).join(" · "),
     matches: (done: number, total: number | null) => (total !== null ? `${done}/${total} matches` : matchCount(done)),
+    /** Who this screen belongs to, beside the session name. */
+    modeLive: "Live",
+    modeLiveHint: "Shared live. Anyone with the link can watch.",
+    modeUmpire: "Umpire",
+    modeUmpireHint: "You can enter scores and start matches.",
+    modeWatching: "Watching",
   },
   banner: {
     viewOnly: "View only · Only the umpire can edit",
@@ -399,7 +405,10 @@ export const copy = {
     reviewNone: "No score",
     start: "Start session",
     next: "Continue",
-    consequence: (archived: number) => `Starts fresh: ${matchCount(archived)} from the last session archived. Players and courts were cleared.`,
+    consequence: (archived: number) =>
+      archived > 0
+        ? `Starts fresh. The last session (${matchCount(archived)}) is saved to history. Close this to go back to it instead.`
+        : "Starts fresh. Close this to go back to the last session instead.",
   },
   scoresToAdd: {
     title: "Scores to add",
@@ -466,7 +475,7 @@ export const copy = {
     dontCount: "Don't count result",
     countFinal: "Count as final",
     keepScoring: "Keep scoring",
-    matchOver: "Match over – save the result",
+    matchOver: "Match over. Save the result.",
     undo: "Undo point",
     update: "Update result",
     saveFinal: "Save final result",

@@ -57,105 +57,119 @@ export function ScorekeeperSheet({
     saveFinal("final");
   };
 
+  // Who serves only means something while a scored match is being played.
+  // Unknown (sheet reopened, page reloaded, score typed in): ask instead of guessing.
+  const showServe = resultMode === "score" && !isEditingCompleted && !isGameOver && !askEndedEarly;
+
+  const team = (side: "a" | "b", label: string, p1: string, p2: string, value: number, onSet: typeof setT1, onAdd: () => void) => (
+    <div className={`${styles.teamCol} ${styles[side]}`}>
+      <div className={`${styles.teamLabel} ${styles[side]}`}>{label}</div>
+      <div className={styles.teamNames}>
+        <span>{p1}</span>
+        <span>{p2}</span>
+      </div>
+      <input
+        type="number"
+        min={0}
+        max={99}
+        className={styles.scoreInput}
+        aria-label={copy.scorekeeper.scoreFor(label)}
+        value={value}
+        onChange={onSet}
+        onFocus={focusSelect}
+      />
+      <button className={`${styles.plusBtn} ${styles[side]}`} onClick={onAdd} disabled={isGameOver || askEndedEarly}>
+        {copy.scorekeeper.plusOne}
+      </button>
+    </div>
+  );
+
   return (
-    <div className={styles.backdrop}>
-      <div className={styles.sheet} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <div className={styles.head}>
+    <div className="sm-backdrop">
+      <div className={`sm-sheet ${styles.sheet}`} ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+        <div className="sm-sheet-head">
           <div>
-            <div className={styles.headTitle} id={titleId}>
+            <div className="sm-sheet-title" id={titleId}>
               {courtLabel}
             </div>
-            <div className={styles.headHint}>
-              {isEditingCompleted ? copy.scorekeeper.fixHint : copy.scorekeeper.tapHint}
-            </div>
+            <div className="sm-hint">{isEditingCompleted ? copy.scorekeeper.fixHint : copy.scorekeeper.tapHint}</div>
           </div>
-          <button className={styles.closeBtn} onClick={close} aria-label={copy.scorekeeper.close}>
+          <button className="sm-close" onClick={close} aria-label={copy.scorekeeper.close}>
             <CloseIcon />
           </button>
         </div>
-        <div className={styles.grid}>
-          <div className={styles.teamCol}>
-            <div className={`${styles.teamLabel} ${styles.a}`}>{copy.court.teamA}</div>
-            <div className={styles.teamNames}>
-              {t1p1} &amp; {t1p2}
-            </div>
-            <input type="number" min={0} max={99} className={styles.scoreInput} aria-label={copy.scorekeeper.scoreFor(copy.court.teamA)} value={t1} onChange={setT1} onFocus={focusSelect} />
-            <button className={`${styles.plusBtn} ${styles.a}`} onClick={addT1} disabled={isGameOver}>
-              {copy.scorekeeper.plusOne}
-            </button>
+        <div className="sm-sheet-body">
+          <div className={styles.grid}>
+            {team("a", copy.court.teamA, t1p1, t1p2, t1, setT1, addT1)}
+            {team("b", copy.court.teamB, t2p1, t2p2, t2, setT2, addT2)}
           </div>
-          <div className={styles.teamCol}>
-            <div className={`${styles.teamLabel} ${styles.b}`}>{copy.court.teamB}</div>
-            <div className={styles.teamNames}>
-              {t2p1} &amp; {t2p2}
+          {askEndedEarly ? (
+            <div className={styles.endedEarly}>
+              <div className={styles.endedEarlyTitle}>{copy.scorekeeper.endedEarlyTitle}</div>
+              <div className={styles.endedEarlyBody}>
+                {isTie ? copy.scorekeeper.cantTie : copy.scorekeeper.unfinished}
+                {copy.scorekeeper.notCountingBody}
+              </div>
             </div>
-            <input type="number" min={0} max={99} className={styles.scoreInput} aria-label={copy.scorekeeper.scoreFor(copy.court.teamB)} value={t2} onChange={setT2} onFocus={focusSelect} />
-            <button className={`${styles.plusBtn} ${styles.b}`} onClick={addT2} disabled={isGameOver}>
-              {copy.scorekeeper.plusOne}
-            </button>
-          </div>
-        </div>
-        {/* Who serves only means something while a scored match is being
-            played. Unknown (sheet reopened, page reloaded, score typed in):
-            ask instead of guessing. */}
-        {resultMode === "score" && !isEditingCompleted && !isGameOver && !askEndedEarly && (
-          <div className={styles.serve}>
-            {serve ? (
-              <>
-                <div className={styles.serveLine}>{copy.scorekeeper.serving(serve.name, serve.side)}</div>
-                <button className={styles.serveBtn} onClick={onSwapReceivers}>
-                  {copy.scorekeeper.swapReceivers}
-                </button>
-              </>
-            ) : (
-              <>
-                <div className={styles.serveLine}>{copy.scorekeeper.whoServes}</div>
-                <div className={styles.serveChoices}>
-                  {serverChoices.map((c) => (
-                    <button key={c.label} className={styles.serveBtn} onClick={c.onPick}>
-                      {c.label}
+          ) : isGameOver ? (
+            <div className={styles.gameOverNote} role="status">
+              {copy.scorekeeper.matchOver}
+            </div>
+          ) : (
+            showServe && (
+              <div className={styles.serve}>
+                {serve ? (
+                  <>
+                    <div className={styles.serveLine}>{copy.scorekeeper.serving(serve.name, serve.side)}</div>
+                    <button className="sm-btn sm-btn-ghost sm-btn-small" onClick={onSwapReceivers}>
+                      {copy.scorekeeper.swapReceivers}
                     </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.serveLine}>{copy.scorekeeper.whoServes}</div>
+                    <div className={styles.serveChoices}>
+                      {serverChoices.map((c) => (
+                        <button key={c.label} className={`sm-btn sm-btn-secondary sm-btn-small ${styles.serveBtn}`} onClick={c.onPick}>
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )
+          )}
+          <button className={`sm-btn sm-btn-ghost sm-btn-small ${styles.cancelMatchBtn}`} onClick={onCancelMatch}>
+            {isEditingCompleted ? copy.scorekeeper.deleteInstead : copy.scorekeeper.cancelInstead}
+          </button>
+        </div>
         {askEndedEarly ? (
-          <div className={styles.endedEarly}>
-            <div className={styles.endedEarlyTitle}>{copy.scorekeeper.endedEarlyTitle}</div>
-            <div className={styles.gameOverNote}>
-              {isTie ? copy.scorekeeper.cantTie : copy.scorekeeper.unfinished}
-              {copy.scorekeeper.notCountingBody}
-            </div>
-            <button className={styles.saveBtn} onClick={() => saveFinal("early")}>
+          <div className={`sm-sheet-foot ${styles.footStack}`}>
+            <button className="sm-btn sm-btn-primary sm-btn-block" onClick={() => saveFinal("early")}>
               {copy.scorekeeper.dontCount}
             </button>
-            {!isTie && (
-              <button className={styles.undoBtn} onClick={() => saveFinal("final")}>
-                {copy.scorekeeper.countFinal}
-              </button>
-            )}
-            <button className={styles.cancelMatchBtn} onClick={() => setAskEndedEarly(false)}>
-              {copy.scorekeeper.keepScoring}
-            </button>
-          </div>
-        ) : (
-          <>
-            {isGameOver && <div className={styles.gameOverNote}>{copy.scorekeeper.matchOver}</div>}
-            <div className={styles.footer}>
-              <button className={styles.undoBtn} onClick={undo}>
-                {copy.scorekeeper.undo}
-              </button>
-              <button className={styles.saveBtn} onClick={handleSave}>
-                {isEditingCompleted ? copy.scorekeeper.update : copy.scorekeeper.saveFinal}
+            <div className={styles.footRow}>
+              {!isTie && (
+                <button className="sm-btn sm-btn-secondary sm-btn-grow" onClick={() => saveFinal("final")}>
+                  {copy.scorekeeper.countFinal}
+                </button>
+              )}
+              <button className="sm-btn sm-btn-ghost sm-btn-grow" onClick={() => setAskEndedEarly(false)}>
+                {copy.scorekeeper.keepScoring}
               </button>
             </div>
-          </>
+          </div>
+        ) : (
+          <div className="sm-sheet-foot">
+            <button className="sm-btn sm-btn-secondary sm-btn-grow" onClick={undo}>
+              {copy.scorekeeper.undo}
+            </button>
+            <button className={`sm-btn sm-btn-primary ${styles.saveBtn}`} onClick={handleSave}>
+              {isEditingCompleted ? copy.scorekeeper.update : copy.scorekeeper.saveFinal}
+            </button>
+          </div>
         )}
-        <button className={styles.cancelMatchBtn} onClick={onCancelMatch}>
-          {isEditingCompleted ? copy.scorekeeper.deleteInstead : copy.scorekeeper.cancelInstead}
-        </button>
       </div>
     </div>
   );
