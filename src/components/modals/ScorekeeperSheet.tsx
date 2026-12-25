@@ -112,7 +112,7 @@ export function ScorekeeperSheet({
               </div>
             </div>
           ) : isGameOver ? (
-            <div className={styles.gameOverNote} role="status">
+            <div className={`${styles.gameOverNote} ${isEditingCompleted ? styles.compact : ""}`} role="status">
               {copy.scorekeeper.matchOver}
             </div>
           ) : (

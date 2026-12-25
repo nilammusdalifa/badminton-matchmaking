@@ -90,7 +90,44 @@
   font-family: var(--font-body), sans-serif;
 }
 .editActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.editActions .shareRow {
+.editActions .removeBtn { margin-left: auto; overflow-wrap: anywhere; }
+.rosterName { font-weight: 800; font-size: 15px; overflow-wrap: anywhere; }
+.rosterLevel { font-weight: 500; font-size: 14px; color: var(--sm-text-3); }
+.rosterStatus { font-size: 14px; }
+.rosterStatus.default { color: var(--sm-text-2); }
+.rosterStatus.warning { color: var(--sm-accent-hover); }
+.rosterStatus.accent { color: var(--sm-accent); }
+.rosterActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.select {
+  flex: 1;
+  min-width: 110px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--sm-border);
+  background: var(--sm-bg);
+  color: var(--sm-text);
+  font-family: var(--font-body), sans-serif;
+}
+
+.requestedList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.requestedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 4px 4px 12px;
+  background: var(--sm-scrim);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.shareRow {
   display: flex;
   align-items: center;
   gap: 10px;

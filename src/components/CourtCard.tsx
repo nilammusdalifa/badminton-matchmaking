@@ -93,7 +93,7 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                   </button>
                 )}
                 {court.onNextMatch && match.resultMode !== "winner" && (
-                  <button className="sm-btn sm-btn-secondary" onClick={court.onNextMatch}>
+                  <button className="sm-btn sm-btn-secondary sm-btn-nowrap" onClick={court.onNextMatch}>
                     {copy.court.nextMatch}
                   </button>
                 )}
@@ -139,10 +139,10 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                   <button className={`sm-btn sm-btn-primary ${styles.mainBtn}`} onClick={suggestion.onStart}>
                     {copy.court.startMatch}
                   </button>
-                  <button className="sm-btn sm-btn-secondary" onClick={suggestion.onRegenerate}>
+                  <button className="sm-btn sm-btn-secondary sm-btn-nowrap" onClick={suggestion.onRegenerate}>
                     {copy.session.shuffle}
                   </button>
-                  <button className="sm-btn sm-btn-secondary" onClick={court.onEdit}>
+                  <button className="sm-btn sm-btn-secondary sm-btn-nowrap" onClick={court.onEdit}>
                     {copy.session.edit}
                   </button>
                 </div>

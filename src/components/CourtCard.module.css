@@ -1,8 +1,7 @@
 /* One court. A coloured edge on the left says its state at a glance from across
    the hall: teal playing, olive waiting for a score, plain open, dashed paused. */
 .card {
-  flex: 1 1 320px;
-  min-width: 280px;
+  min-width: 0;
   background: var(--sm-surface);
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
   border: 1px solid var(--sm-surface-hairline);

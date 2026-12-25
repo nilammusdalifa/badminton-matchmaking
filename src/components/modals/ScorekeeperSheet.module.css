@@ -117,6 +117,9 @@
   color: var(--sm-accent);
 }
 
+/* Fixing a finished match: nothing below changes height, so no space is held. */
+.gameOverNote.compact { min-height: 0; padding: 4px 0; }
+
 .saveBtn {
   flex: 2 1 0;
   min-width: 0;

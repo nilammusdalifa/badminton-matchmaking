@@ -5,6 +5,8 @@
 /* SmashMatch dark theme — built on top of the Organic design tokens
    (radii, fonts, spacing) with this app's own dark palette layered in. */
 :root {
+  /* Native controls (selects, time pickers, scrollbars) draw dark to match. */
+  color-scheme: dark;
   --sm-bg: var(--color-neutral-900);
   --sm-surface: #3a362c;
   --sm-surface-gradient-1: #423c30;
@@ -83,7 +85,7 @@ button { font-family: inherit; }
   justify-content: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -93,7 +95,6 @@ button { font-family: inherit; }
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
-  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
@@ -130,7 +131,9 @@ button { font-family: inherit; }
 }
 .sm-btn-block { width: 100%; }
 .sm-btn-grow { flex: 1 1 0; min-width: 0; }
-.sm-btn-small { padding: 0 14px; font-size: 14px; }
+.sm-btn-small { padding: 6px 14px; font-size: 14px; }
+/* For short labels in tight rows that must stay on one line ("Next match"). */
+.sm-btn-nowrap { white-space: nowrap; flex-shrink: 0; }
 
 .sm-panel {
   position: relative;

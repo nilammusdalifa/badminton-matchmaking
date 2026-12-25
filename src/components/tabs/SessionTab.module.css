@@ -107,8 +107,8 @@
 .healthWarning strong { color: var(--color-accent-2-300); }
 
 .courtsGrid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 12px;
 }
 
