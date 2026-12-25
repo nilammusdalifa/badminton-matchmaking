@@ -10,7 +10,8 @@ export const ordinal = (n: number): string => {
 export interface YouStatusInput {
   /** The queue order shown to everyone. */
   waitingIds: string[];
-  /** The four ids of each plan item; 0 is "Up next". */
+  /** 0 is everyone in a next match (one per open court, or the first court to
+   * free when none is open), then the four ids of each match after it. */
   plannedIds: string[][];
   /** The court they are playing on, or null. */
   playingCourt: string | null;

@@ -314,9 +314,12 @@ export interface MatchLogEntry {
 
 /** A planned match, one per open court: shown as "Up next" or "Then". */
 export interface QueueEntry {
-  /** Position in the plan: 0 = Up next (the first court to free), 1+ = Then. */
+  /** Position in the plan. */
   index: number;
   label: string;
+  /** The next match: no court is free, so it takes the first court to free.
+   * Otherwise an open court's suggestion is next and this one comes after it. */
+  next: boolean;
   /** Where the players come from, e.g. "includes Court 1 players (playing longest, 18 min)". */
   detail: string | null;
   team1Label: string;

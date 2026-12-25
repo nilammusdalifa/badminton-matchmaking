@@ -2049,12 +2049,27 @@ export function useSessionStore() {
     suggestionReason,
   ]);
 
+  // Who plays in the next match and who in a match after it, one answer for
+  // the queue tags, the queue's preview and a viewer's own line. Every open
+  // court's suggestion can start now, so each is "Up next", as its card says;
+  // the plan items no court took come after. With no court free, the first of
+  // those is next: it takes the first court to free. `groups[0]` is everyone
+  // in a next match, then one entry per later match.
+  const upcoming = useMemo(() => {
+    const onCourts = Object.values(suggestions).flatMap((sg) => (sg ? [sg] : []));
+    const used = new Set(onCourts.flatMap((sg) => (sg.queueIndex !== undefined ? [sg.queueIndex] : [])));
+    const left = plan.flatMap((item, index) => (used.has(index) ? [] : [{ index, ids: [...item.team1, ...item.team2] }]));
+    const groups = onCourts.length > 0 ? [onCourts.flatMap((sg) => sg.four.map((p) => p.id)), ...left.map((l) => l.ids)] : left.map((l) => l.ids);
+    const nextIndex = onCourts.length > 0 ? null : (left[0]?.index ?? null);
+    return { used, groups, nextIndex };
+  }, [suggestions, plan]);
+
   // The plan under the courts, minus the matches a free court has already
   // taken. "Then" says where its players come from when some of them are on
   // the court that will have finished by then (the (index)-th longest running).
   // The first `state.queue.length` are locked; the rest are previews.
   const queueVM = useMemo<QueueEntry[]>(() => {
-    const used = new Set(Object.values(suggestions).flatMap((sg) => (sg && sg.queueIndex !== undefined ? [sg.queueIndex] : [])));
+    const { used, nextIndex } = upcoming;
     const names = (ids: readonly string[]) => ids.map((id) => livePlayers.find((p) => p.id === id)?.name ?? "?").join(" & ");
     const running = state.matches.filter((m) => m.status === "in_progress"); // in the order they started
     return plan.flatMap((item, index) => {
@@ -2066,7 +2081,8 @@ export function useSessionStore() {
       return [
         {
           index,
-          label: index === 0 ? copy.session.upNextFirstCourt : copy.session.thenNextCourt,
+          label: index === nextIndex ? copy.session.upNextFirstCourt : copy.session.thenNextCourt,
+          next: index === nextIndex,
           detail: fromCourt ? copy.session.includesCourt(fromCourt.name, index === 1, playedMin) : null,
           team1Label: names(item.team1),
           team2Label: names(item.team2),
@@ -2077,7 +2093,7 @@ export function useSessionStore() {
         },
       ];
     });
-  }, [suggestions, plan, state.queue.length, state.matches, state.courts, state.tick, livePlayers, hideTiers, shuffleQueue, openEditQueue]);
+  }, [upcoming, plan, state.queue.length, state.matches, state.courts, state.tick, livePlayers, hideTiers, shuffleQueue, openEditQueue]);
 
   const managePlayersVM = useMemo<ManagePlayerEntry[]>(() => {
     const liveGames = (id: string) => livePlayers.find((x) => x.id === id)?.games ?? 0;
@@ -2159,7 +2175,7 @@ export function useSessionStore() {
   const waitingVM = useMemo<WaitingEntry[]>(() => {
     const now = Date.now();
     const queueTagFor = (id: string) => {
-      const index = plan.findIndex((item) => [...item.team1, ...item.team2].includes(id));
+      const index = upcoming.groups.findIndex((ids) => ids.includes(id));
       return index === -1 ? undefined : index === 0 ? copy.session.upNext : copy.session.then;
     };
     const reasons = queueReasons({
@@ -2195,7 +2211,7 @@ export function useSessionStore() {
       }));
     // state.tick keeps the minutes waited current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedReady, plan, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
+  }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
 
   const notInRotationVM = useMemo<NotInRotationEntry[]>(() => {
     const notInRotation = state.players.filter((p) => p.status === "paused" || (p.skipNextRound && p.status === "ready" && !isPlaying(p.id)));
@@ -2478,7 +2494,7 @@ export function useSessionStore() {
       onCheckInAll: checkInAll,
       courtsVM,
       queueVM,
-      plannedIds: plan.map((item) => [...item.team1, ...item.team2]),
+      plannedIds: upcoming.groups,
       waitingVM,
       waitingCount: waitingVM.length,
       hasNotInRotation: notInRotationVM.length > 0,

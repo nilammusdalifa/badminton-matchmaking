@@ -318,7 +318,7 @@ export function SessionTab({
         {readOnly && queueVM.length > 0 && (
           <div className={styles.previewCard}>
             <div className={styles.previewLabel}>
-              {copy.session.upNext}
+              {queueVM[0].next ? copy.session.upNext : copy.session.then}
               {!queueVM[0].locked && ` · ${copy.session.mayChange}`}
             </div>
             <div className={styles.previewTeams}>
