@@ -8,6 +8,8 @@ import { onIdTokenChanged } from "firebase/auth";
 import { onValue, ref } from "firebase/database";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearAccountMeta, loadAccountMeta, saveAccountMeta, type AccountMeta } from "../lib/accountMeta";
+import { clearCohostMeta, loadCohostMeta, type CohostMeta } from "../lib/cohostMeta";
+import { changeGroupPin, removeCohost, subscribeGroupControl, type GroupControl } from "../lib/groupAccess";
 import { deleteAccount, ensureGroup, finishGoogleRedirect, isGoogleUser, signInToExisting, signOutAccount, startGoogleSignIn, subscribeAccount, writeAccountItems } from "../lib/accountFirebase";
 import { parseRemoteLibrary, reconcile } from "../lib/accountSync";
 import { auth, database, firebaseConfigured } from "../lib/firebase";
@@ -30,6 +32,8 @@ export interface AccountOptions {
   hasLiveNight: () => boolean;
   /** The phone is now a different Firebase user: the live link it had can no longer be written to. */
   onIdentityChanged: () => void;
+  /** The owner took this phone's cohost seat away: it can no longer run the night. */
+  onSeatLost?: () => void;
 }
 
 export function useAccount(opts: AccountOptions) {
@@ -41,6 +45,8 @@ export function useAccount(opts: AccountOptions) {
   // linking Google changes the user in place (same object), so a change of sign-in is announced by this counter
   const [, setSignInVersion] = useState(0);
   const [meta, setMeta] = useState<AccountMeta | null>(() => loadAccountMeta());
+  const [cohostMeta, setCohostMeta] = useState<CohostMeta | null>(() => loadCohostMeta());
+  const [control, setControl] = useState<GroupControl | null>(null);
   const [connected, setConnected] = useState(false);
   const [synced, setSynced] = useState(false);
   const [pending, setPending] = useState(false);
@@ -94,7 +100,11 @@ export function useAccount(opts: AccountOptions) {
   const uid = user?.uid ?? null;
   const mine = meta && uid && meta.uid === uid ? meta : null;
   const detached = !!mine?.detached;
-  const groupId = google && mine && !mine.detached ? mine.groupId : null;
+  const ownerGroup = google && mine && !mine.detached ? mine.groupId : null;
+  // a cohost is a phone holding the seat of a group, signed in only anonymously (the owner's phone is the Google one)
+  const cohost = active && !google && cohostMeta && uid && cohostMeta.uid === uid ? cohostMeta : null;
+  const role: "owner" | "cohost" | null = ownerGroup ? "owner" : cohost ? "cohost" : null;
+  const groupId = ownerGroup ?? cohost?.groupId ?? null;
   groupRef.current = groupId;
 
   const remember = useCallback((next: AccountMeta | null) => {
@@ -150,6 +160,26 @@ export function useAccount(opts: AccountOptions) {
       });
   }, []);
 
+  // the group's PIN (owner only), cohost seat and current session, live
+  useEffect(() => {
+    setControl(null);
+    if (!groupId || !database || !role) return;
+    try {
+      return subscribeGroupControl(database, groupId, role === "owner", setControl);
+    } catch {
+      return; // not a Firebase database we can watch (a stand-in in a test)
+    }
+  }, [groupId, role]);
+
+  // the owner took the seat away (or it was never ours): this phone stops being a cohost
+  useEffect(() => {
+    if (role !== "cohost" || !control || !uid || control.cohostUid === uid) return;
+    clearCohostMeta();
+    setCohostMeta(null);
+    setControl(null);
+    optsRef.current.onSeatLost?.();
+  }, [role, control, uid]);
+
   // the account's copy, live
   useEffect(() => {
     if (!groupId || !database) return;
@@ -166,10 +196,14 @@ export function useAccount(opts: AccountOptions) {
       () => {
         // the account's data was deleted from another phone: this phone keeps its copy and stops saving to it until asked
         const u = auth?.currentUser;
-        if (u) remember({ uid: u.uid, groupId: null, detached: true });
+        if (!u) return;
+        if (role === "cohost") {
+          clearCohostMeta();
+          setCohostMeta(null);
+        } else remember({ uid: u.uid, groupId: null, detached: true });
       },
     );
-  }, [groupId, sync, remember]);
+  }, [groupId, role, sync, remember]);
 
   // this phone's changes
   const { library } = opts;
@@ -177,7 +211,7 @@ export function useAccount(opts: AccountOptions) {
     if (groupId) sync();
   }, [library, groupId, sync]);
 
-  const status: AccountStatus = !google || detached ? "local" : groupId && synced && !pending && connected ? "saved" : "waiting";
+  const status: AccountStatus = !role || (role === "owner" && detached) ? "local" : groupId && synced && !pending && connected ? "saved" : "waiting";
 
   const signIn = useCallback(async () => {
     if (!auth || busy) return;
@@ -230,7 +264,7 @@ export function useAccount(opts: AccountOptions) {
 
   /** Deletes everything the account holds (and, here, the phone's copy). Other phones keep their own copies, cut off. */
   const deleteAll = useCallback(async () => {
-    if (!database || !uid || !groupId || busy) return;
+    if (!database || !uid || !groupId || role !== "owner" || busy) return;
     setBusy(true);
     try {
       await deleteAccount(database, uid, groupId);
@@ -240,15 +274,42 @@ export function useAccount(opts: AccountOptions) {
       setError("failed");
     }
     setBusy(false);
-  }, [uid, groupId, busy, remember]);
+  }, [uid, groupId, role, busy, remember]);
 
   /** After being cut off: save this phone's copy to the account again, as a new group. */
   const saveAgain = useCallback(() => {
     if (uid) remember({ uid, groupId: null, detached: false });
   }, [uid, remember]);
 
+  /** The owner makes the seat empty and a new PIN, in one write: the cohost's access ends at once. */
+  const removeCohostNow = useCallback(async () => {
+    if (!database || !groupId || role !== "owner") return null;
+    try {
+      return await removeCohost(database, groupId);
+    } catch {
+      setError("failed");
+      return null;
+    }
+  }, [groupId, role]);
+  const changePinNow = useCallback(async () => {
+    if (!database || !groupId || role !== "owner") return null;
+    try {
+      return await changeGroupPin(database, groupId);
+    } catch {
+      setError("failed");
+      return null;
+    }
+  }, [groupId, role]);
+
   return {
-    available: active,
+    role,
+    /** Whether this phone can reach Firebase right now. */
+    connected,
+    /** The group's PIN, PIN holder and current session; null until they have been read (or without a group). */
+    control,
+    removeCohost: removeCohostNow,
+    changePin: changePinNow,
+    available: active && role !== "cohost",
     status,
     signedIn: google,
     email: google ? (user?.email ?? null) : null,

@@ -20,6 +20,9 @@ export interface LiveSyncOptions {
   sessionPin: string;
   /** The owner's account group, once signed in: a link this phone owns is marked as made by it. */
   groupId?: string | null;
+  /** This phone has no night of its own yet and is joining one someone else started (the group's other phone): it only
+   * takes what is on the link, and sends nothing, so an empty night can never be put over the real one. */
+  adoptOnly?: boolean;
   /** The session from `?view=`, or null on the host's own device. */
   viewSessionId: string | null;
   remoteRole: "player" | "umpire" | null;
@@ -34,6 +37,8 @@ export interface LiveSyncOptions {
 
 export function useLiveSync(opts: LiveSyncOptions) {
   const { sessionId, sessionPin, groupId, viewSessionId, remoteRole } = opts;
+  const adoptOnlyRef = useRef(!!opts.adoptOnly);
+  adoptOnlyRef.current = !!opts.adoptOnly;
   const isRemoteMode = viewSessionId !== null;
   // The callbacks are read through a ref, so the subscriptions below don't
   // restart when the store hands in a new function on a later render.
@@ -223,6 +228,8 @@ export function useLiveSync(opts: LiveSyncOptions) {
     const epoch = epochRef.current;
     const unsubscribe = subscribeToRemoteSession(sessionId, (payload) => {
       if (epoch !== epochRef.current) return; // a snapshot of the old link, arriving after the move
+      // joining a night someone else started: a link with nothing on it yet is waited on, not filled with this phone's empty night
+      if (!payload && adoptOnlyRef.current) return;
       hasHydratedRef.current = true;
       if (payload && payload.rev > baseRevRef.current) noticeDropsRef.current(applyRemoteUpdate(payload));
       else {
@@ -245,7 +252,7 @@ export function useLiveSync(opts: LiveSyncOptions) {
   // hold, as one merged transaction (see pushSessionMerged). Never before the
   // first snapshot (hasHydratedRef), never from a viewer, one at a time.
   syncNowRef.current = () => {
-    if (!firebaseConfigured || !hasHydratedRef.current) return;
+    if (!firebaseConfigured || !hasHydratedRef.current || adoptOnlyRef.current) return;
     const target = syncTargetRef.current;
     if (!target || (isRemoteMode && remoteRoleRef.current !== "umpire")) return;
     const mine = persistedRef.current;

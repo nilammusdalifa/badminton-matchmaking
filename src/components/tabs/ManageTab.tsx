@@ -4,6 +4,7 @@ import { ShareNodesIcon } from "../icons";
 import { PlayerAddForm } from "../PlayerAddForm";
 import { RegularPicker } from "../RegularPicker";
 import { AccountPanel } from "../AccountPanel";
+import { CohostPanel } from "../CohostPanel";
 import { PastSessionsScreen } from "../PastSessionsScreen";
 import { RecentlyDeletedScreen } from "../RecentlyDeletedScreen";
 import { RegularsScreen } from "../RegularsScreen";
@@ -50,7 +51,8 @@ export function ManageTab({
   onEndSession,
   onResetSession,
   resultMode,
-  isOwner,
+  canSetup,
+  canManageAccess,
   shareEnabled,
   shareUrl,
   sessionPin,
@@ -72,9 +74,9 @@ export function ManageTab({
   // never means scrolling past a long roster to the form further down.
   const [addOpen, setAddOpen] = useState(false);
 
-  if (screen === "regulars" && library && isOwner) return <RegularsScreen regulars={library.regulars} onBack={() => setScreen("main")} />;
-  if (screen === "past" && library && isOwner) return <PastSessionsScreen past={library.past} onBack={() => setScreen("main")} />;
-  if (screen === "deleted" && library && isOwner) return <RecentlyDeletedScreen deleted={library.deleted} onBack={() => setScreen("main")} />;
+  if (screen === "regulars" && library && canSetup) return <RegularsScreen regulars={library.regulars} onBack={() => setScreen("main")} />;
+  if (screen === "past" && library && canSetup) return <PastSessionsScreen past={library.past} onBack={() => setScreen("main")} />;
+  if (screen === "deleted" && library && canSetup) return <RecentlyDeletedScreen deleted={library.deleted} onBack={() => setScreen("main")} />;
 
   return (
     <>
@@ -88,7 +90,7 @@ export function ManageTab({
           </button>
         )}
         {/* Partner requests sit below the roster; on a phone that is two screens down, so one tap goes there. */}
-        {isOwner && (
+        {canSetup && (
           <button
             className="sm-btn sm-btn-ghost sm-btn-small"
             onClick={() => document.getElementById("partner-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -155,7 +157,7 @@ export function ManageTab({
                       </button>
                     ))}
                   </div>
-                    {isOwner && (
+                    {canSetup && (
                       <button
                         className={`sm-btn sm-btn-secondary sm-btn-small ${styles.rosterEditBtn}`}
                         aria-expanded={editing}
@@ -175,7 +177,7 @@ export function ManageTab({
                       </button>
                     )}
                 </div>
-                {editing && isOwner && (
+                {editing && canSetup && (
                   <form
                     className={styles.rosterEdit}
                     onSubmit={(e) => {
@@ -251,15 +253,15 @@ export function ManageTab({
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.manage.liveSharing}</div>
           <div className={styles.panelHint}>
-            {isOwner ? copy.manage.shareWithPin : copy.manage.shareNoPin}
+            {canManageAccess && sessionPin ? copy.manage.shareWithPin : copy.manage.shareNoPin}
           </div>
           <div className={styles.shareRow}>
             <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
               {copy.manage.copyLink}
             </button>
-            {isOwner && <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>}
+            {canManageAccess && sessionPin && <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>}
           </div>
-          {isOwner && <div className={styles.pinHint}>{copy.manage.pinHint}</div>}
+          {canManageAccess && sessionPin && <div className={styles.pinHint}>{copy.manage.pinHint}</div>}
           <div className={styles.shareUrl}>{shareUrl}</div>
         </div>
       )}
@@ -305,7 +307,7 @@ export function ManageTab({
         )}
       </div>
 
-      {isOwner && (
+      {canSetup && (
         <div className={styles.courtsPanel}>
           <div className={styles.courtsHead}>
             <div>
@@ -379,7 +381,7 @@ export function ManageTab({
       </div>
       )}
 
-      {isOwner && library && (
+      {canSetup && library && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.regulars.open}</div>
           <div className={styles.panelHint}>{copy.regulars.openHint}</div>
@@ -391,7 +393,7 @@ export function ManageTab({
         </div>
       )}
 
-      {isOwner && library && (
+      {canSetup && library && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.past.open}</div>
           <div className={styles.panelHint}>{copy.past.openHint}</div>
@@ -403,7 +405,7 @@ export function ManageTab({
         </div>
       )}
 
-      {isOwner && library && (
+      {canSetup && library && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.deleted.open}</div>
           <div className={styles.panelHint}>{copy.deleted.openHint}</div>
@@ -415,9 +417,11 @@ export function ManageTab({
         </div>
       )}
 
-      {isOwner && library && <AccountPanel account={library.account} />}
+      {library && <CohostPanel access={library.access} />}
 
-      {isOwner && library && (
+      {canManageAccess && library && <AccountPanel account={library.account} />}
+
+      {canSetup && library && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.library.backupTitle}</div>
           <div className={styles.panelHint}>{copy.library.backupHint}</div>
@@ -478,7 +482,7 @@ export function ManageTab({
         </div>
       )}
 
-      {isOwner && (
+      {canSetup && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.manage.session}</div>
           <div className={styles.dangerZone}>

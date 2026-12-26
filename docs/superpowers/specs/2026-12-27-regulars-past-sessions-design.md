@@ -1,7 +1,7 @@
-# Regulars, past sessions, confirm tiers, account (phases 1–5)
+# Regulars, past sessions, confirm tiers, account, cohost (phases 1–6)
 
-2026-12-27. Branch `claude/regulars-past-sessions`, from main `a2ce5e2`. Phase 6 (one cohost with a PIN) is not built.
-Phases 1–4 are on the phone only; phase 5 (at the end of this note) saves the same data to the owner's Google account.
+2026-12-27. Branch `claude/regulars-past-sessions`, from main `a2ce5e2`. Phases 1–4 are on the phone only; phase 5 saves the same
+data to the owner's Google account; phase 6 (the last section) adds one cohost with a PIN.
 
 ## What changed for the organizer
 
@@ -211,3 +211,81 @@ The emulator tests take `EMULATOR_DB_PORT` / `EMULATOR_AUTH_PORT` (default 9000 
   `localhost`, the two Firebase hosts and `gobadmin-dashboard.netlify.app`. The app's own domain `gobadmin.netlify.app` is
   not on the list, so Google's pop-up is refused there until it is added.
 - Two nights that happen to share a name and the same date are two nights (they have different ids); only people are joined by name.
+
+## Phase 6: one host with a PIN (called "cohost" in the code)
+
+On screen the role is called **Host** (the owner's helper); in the code, tests and this note's rules text it is still `cohost`, to keep it
+apart from a *player* marked as host on standby, which the app has always called a host.
+
+### Roles
+
+| Who | How they get in | Can do |
+| --- | --- | --- |
+| Owner | Google sign-in (phase 5) | everything |
+| Cohost (one at a time) | the group's 6-digit PIN, once; the seat is tied to their anonymous user | everything except: change the PIN, remove the cohost, delete saved data, sign in or out of the account |
+| Player | the live link | watch only |
+| An old link's umpire | that link's own PIN (links made before groups) | what they could do before |
+
+The join screen reads "Watch" and "Cohost · PIN needed". For a link made by a group the PIN is the group's; for an older link (no
+group on it) the same button asks for that link's own PIN, as before. There is no separate umpire role for new nights.
+
+### The PIN and the seat
+
+`groups/{id}/pin` (6 digits, made when the group is, readable by the owner only), `groups/{id}/cohostUid` (anyone signed in can read
+whether it is taken, which is how "This session already has a cohost." is told), and `groups/{id}/claim/{attempts,tries}`, the
+same try counting a session has: 5 tries per phone, 20 per group, then 10 minutes. Taking the seat is one write that the rules
+allow only while the seat is empty, only for the writer's own uid, and only when the PIN that phone just counted as its guess is
+the group's PIN. The owner empties the seat and writes a new PIN in one update (`removeCohost`): from that write on the rules refuse
+every write of the old cohost, on live nights too, because every write of a group's night is checked against the seat as it is now.
+A cohost with a new phone or a cleared browser has a new anonymous user, so the owner removes the old seat and they take it again
+with the new PIN. Nights made by a group carry no PIN of their own (`pushSessionOwnership` doesn't write one), so an old app can't
+claim the old way on them.
+
+### One current session
+
+`groups/{id}/currentSessionId` is the night both phones are on. Owner and cohost run it from their own phones in the same way (both
+are "host" phones of that link, so the existing merge keeps both phones' edits). Starting a new session first makes the new night
+current with one transaction that succeeds only if the current one is still the one this phone is on (`claimCurrentSession`); when both
+start at once exactly one wins, and the other phone follows the winner and says so. The old night is saved to Past sessions under an
+id made from its link (so both phones saving it keep one) and a final copy goes to its link. Starting needs a connection (two phones
+starting without one could end on nights of their own); it says so. A phone that finds the group's current session is not the one it is
+on (the other phone started a night while it was closed) saves its own night the same way and takes the new one.
+A phone that has no night of its own in a group (a cohost's first time) only takes what is on the link: it never sends an empty night
+(`adoptOnly`). The group's regulars and past sessions sync to both phones through the phase 5 mechanism.
+
+### Rules summary (what phase 6 adds, and what changes from phase 5)
+
+- Group parts have their own read rules instead of one rule for the whole group: owner and cohost read regulars, past sessions
+  and the current session; only the owner reads the PIN; anyone signed in reads who holds the seat. Writing the PIN, emptying the seat
+  and deleting the group are the owner's alone, and the owner must be signed in with Google.
+- `sessions/{id}/data` can also be written by the owner and the cohost of the group named in `sessions/{id}/groupId`. The rest of that
+  rule is unchanged, so links with no group work as before.
+- `sessions/{id}/groupId` is now readable by anyone signed in (it was unreadable in phase 5): the PIN screen reads it to know whose PIN
+  to ask for. It is still written once, by the link's owner, and knowing it gives no access.
+- Nothing else is loosened. The existing rules script and the earlier emulator tests pass on the new rules.
+
+### Every use of the old `isOwner`
+
+Every use (about sixty, in the store and the Manage screen) meant "this phone runs the night itself". They are now `canSetup` (the owner's and the cohost's phones, and not a phone
+whose seat was just taken away), and the three things only the owner may do use `canManageAccess`:
+
+| Where | Needs |
+| --- | --- |
+| Courts, add/remove, closing times, plan lock, hard-match settings, points to | `canSetup` |
+| Roster: add, edit, remove, rest, check in, host and rankings flags | `canSetup` |
+| Tiers: confirm, change, watch, "Confirm tiers" card | `canSetup` |
+| Start a new session, end the session, erase results | `canSetup` |
+| Regulars, past sessions, recently deleted, backup | `canSetup` |
+| Rankings edit controls, partner requests, "Next match" etc. | `canSetup` |
+| Account panel (sign in/out, delete all saved data), PIN, remove cohost | `canManageAccess` |
+| A player on a link, or an old link's umpire | neither (as before) |
+
+### Tests
+
+| Area | Where |
+| --- | --- |
+| Who can read and write the group, the seat, wrong PIN and lockout, second person with the right PIN, removed cohost, only the owner changes the PIN; owner and cohost scoring together, starting at once, offline and back, removal mid-night, cohost starting alone, strangers refused, old links unchanged | `firebase.cohost.emulator.test.ts` (15 tests; seven rule changes were each caught by a failing test) |
+| The real app as the cohost's phone: PIN, remembered seat, taking the group's night, editing, following the owner's new night, starting alone, being removed | `useSessionStore.cohost.emulator.test.tsx` |
+| Join screen, claim results, role gating, following, starting with the group (win, lose, offline), permissions | `useSessionStore.cohost.test.tsx` (six store changes were each caught by a failing test) |
+| Account hook for a cohost's phone and the owner's actions | `useAccount.test.tsx` |
+| A phone joining a night only takes it | `useLiveSync.link.test.tsx` |

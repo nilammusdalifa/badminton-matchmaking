@@ -48,7 +48,7 @@ describe("RemoteGate PIN step", () => {
     const html = renderToStaticMarkup(<RemoteGate {...props({ roleStep: "pin" })} />);
     expect(html).toContain('maxLength="6"');
     expect(html).toContain('placeholder="PIN"');
-    expect(html).toContain('aria-label="Umpire PIN"');
+    expect(html).toContain('aria-label="Host PIN"');
   });
   it("shows the lock message it is given", () => {
     const text = renderText(<RemoteGate {...props({ roleStep: "pin", pinError: "Too many tries. Wait 10 minutes, then try again." })} />);

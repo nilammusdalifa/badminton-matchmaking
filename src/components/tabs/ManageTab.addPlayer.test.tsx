@@ -52,7 +52,7 @@ function manageProps(overrides: Partial<SessionStore["manage"]> = {}): SessionSt
     onEndSession() {},
     onResetSession() {},
     resultMode: "none",
-    isOwner: true,
+    canSetup: true,
     shareEnabled: false,
     shareUrl: "",
     sessionPin: "123456",

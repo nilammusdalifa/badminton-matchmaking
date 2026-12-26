@@ -136,7 +136,8 @@ function clean<T>(value: T): T {
 export function pushSessionOwnership(sessionId: string, pin: string, ownerUid: string, groupId?: string | null): void {
   if (!firebaseConfigured || !database) return;
   const db = database;
-  set(ref(db, `sessions/${sessionId}/pin`), pin).catch(() => {});
+  // A night made by a group has no PIN of its own: the cohost PIN belongs to the group and opens one seat (see groupAccess.ts).
+  if (!groupId) set(ref(db, `sessions/${sessionId}/pin`), pin).catch(() => {});
   const owner = set(ref(db, `sessions/${sessionId}/ownerUid`), ownerUid).catch(() => {});
   // A link made by an owner's account is marked with the account's group, once, after the owner is on it (the rule
   // checks that the one marking it is the link's owner). Nobody can read the mark; it is for the rules.
@@ -296,10 +297,28 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   if (!firebaseConfigured || !database) return "unavailable";
   const uid = auth?.currentUser?.uid;
   if (!uid) return "unavailable";
+  return claimPinAccess(database, uid, { base: `sessions/${sessionId}`, claimPath: `sessions/${sessionId}/editorClaims/${uid}`, claimValue: enteredPin, allowLegacy: true }, enteredPin);
+}
+
+/** Where a PIN claim counts its tries and what it writes when the PIN is right. A session counts tries at
+ * `sessions/{id}/attempts` and `tries` and writes `editorClaims/{uid}`; a group counts at `groups/{id}/claim/...` and takes
+ * the cohost seat (`cohostUid`). Either way the database rules do the checking; this only avoids writes they'd refuse. */
+export interface PinClaimTarget {
+  /** The node that holds `attempts/{uid}` and `tries` (for a group, its `claim` node). */
+  base: string;
+  /** What to write once the try is counted, and its value. */
+  claimPath: string;
+  claimValue: string;
+  /** Old rules had no session-wide `tries`: a session may fall back to counting on this device only. */
+  allowLegacy: boolean;
+}
+
+/** The PIN check shared by the session umpire claim and the group's cohost seat, on a given database and user. */
+export async function claimPinAccess(db: Database, uid: string, target: PinClaimTarget, enteredPin: string): Promise<UmpireClaimResult> {
   // Offline, a try written now would be queued and counted later, after this
   // check had already told the umpire to try again: don't write one at all.
-  if (!(await waitForConnection(database, CLAIM_CONNECT_WAIT_MS))) return "unavailable";
-  const attemptRef = ref(database, `sessions/${sessionId}/attempts/${uid}`);
+  if (!(await waitForConnection(db, CLAIM_CONNECT_WAIT_MS))) return "unavailable";
+  const attemptRef = ref(db, `${target.base}/attempts/${uid}`);
 
   let prev: { count: number; at: number } | null;
   try {
@@ -309,20 +328,20 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   }
 
   // The rules time the lock by the server's clock, so this does too.
-  const nowMs = Date.now() + (await serverTimeOffset(database));
+  const nowMs = Date.now() + (await serverTimeOffset(db));
   if (isLocked(prev, nowMs)) return "locked";
 
   // The session's own count (every device together). Rules from before it
   // existed refuse to read it: then a try is counted the old way, on this
   // device only, so umpires can still get in until the new rules are deployed.
-  const triesRef = ref(database, `sessions/${sessionId}/tries`);
+  const triesRef = ref(db, `${target.base}/tries`);
   const readTries = async () => readAttempt((await withTimeout(get(triesRef), CLAIM_STEP_TIMEOUT_MS)).val());
   let legacy = false;
   let tries: { count: number; at: number } | null = null;
   try {
     tries = await readTries();
   } catch (e) {
-    if (e instanceof ClaimTimeout) return "unavailable";
+    if (e instanceof ClaimTimeout || !target.allowLegacy) return "unavailable";
     legacy = true;
   }
   if (!legacy && isSessionLocked(tries, nowMs)) return "locked";
@@ -338,11 +357,11 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   const attemptValue = (count: number) => ({ count, at: serverTimestamp(), guess: enteredPin });
   // This device's try and the session's count in one write: the rules refuse a
   // try that doesn't move the session's count on.
-  const sessionRef = ref(database, `sessions/${sessionId}`);
+  const baseRef = ref(db, target.base);
   const write = (count: number, sessionCount: number) =>
     legacy
       ? set(attemptRef, attemptValue(count))
-      : update(sessionRef, { [`attempts/${uid}`]: attemptValue(count), tries: { count: sessionCount, at: serverTimestamp() } });
+      : update(baseRef, { [`attempts/${uid}`]: attemptValue(count), tries: { count: sessionCount, at: serverTimestamp() } });
 
   const sent = new Set<string>();
   let counted = false;
@@ -378,7 +397,7 @@ export async function claimUmpireAccess(sessionId: string, enteredPin: string): 
   if (!counted) return overLimit ? "locked" : "unavailable";
 
   try {
-    await withTimeout(set(ref(database, `sessions/${sessionId}/editorClaims/${uid}`), enteredPin), CLAIM_STEP_TIMEOUT_MS);
+    await withTimeout(set(ref(db, target.claimPath), target.claimValue), CLAIM_STEP_TIMEOUT_MS);
   } catch (e) {
     // Lost the connection mid-check: not the user's fault, so not a wrong PIN.
     return e instanceof ClaimTimeout ? "unavailable" : "wrong-pin";

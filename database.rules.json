@@ -4,7 +4,7 @@
       "$sessionId": {
         "data": {
           ".read": true,
-          ".write": "!data.exists() || (root.child('sessions').child($sessionId).child('ownerUid').exists() && auth.uid === root.child('sessions').child($sessionId).child('ownerUid').val()) || (root.child('sessions').child($sessionId).child('pin').exists() && root.child('sessions').child($sessionId).child('editorClaims').child(auth.uid).val() === root.child('sessions').child($sessionId).child('pin').val())",
+          ".write": "!data.exists() || (root.child('sessions').child($sessionId).child('ownerUid').exists() && auth.uid === root.child('sessions').child($sessionId).child('ownerUid').val()) || (root.child('sessions').child($sessionId).child('pin').exists() && root.child('sessions').child($sessionId).child('editorClaims').child(auth.uid).val() === root.child('sessions').child($sessionId).child('pin').val()) || (auth != null && root.child('sessions').child($sessionId).child('groupId').exists() && (root.child('groups').child(root.child('sessions').child($sessionId).child('groupId').val()).child('ownerUid').val() === auth.uid || root.child('groups').child(root.child('sessions').child($sessionId).child('groupId').val()).child('cohostUid').val() === auth.uid))",
           ".validate": "!data.exists() || newData.child('rev').val() > data.child('rev').val()"
         },
         "pin": {
@@ -55,7 +55,8 @@
         },
         "groupId": {
           ".write": "auth != null && !data.exists() && root.child('sessions').child($sessionId).child('ownerUid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.val().matches(/^g[a-z0-9]{6,40}$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^g[a-z0-9]{6,40}$/)",
+          ".read": "auth != null"
         }
       }
     },
@@ -68,26 +69,77 @@
     },
     "groups": {
       "$groupId": {
-        ".read": "auth != null && (!data.exists() || (data.child('ownerUid').val() === auth.uid && auth.token.firebase.sign_in_provider === 'google.com'))",
         ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && !newData.exists() && data.child('ownerUid').val() === auth.uid",
         "ownerUid": {
           ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && !data.exists() && newData.val() === auth.uid",
-          ".validate": "newData.isString()"
+          ".validate": "newData.isString()",
+          ".read": "auth != null && (!data.exists() || data.val() === auth.uid || root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)"
         },
         "regulars": {
           "$id": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid",
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)",
             ".validate": "newData.hasChildren(['id', 'name', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!data.exists() || newData.child('updatedAt').val() >= data.child('updatedAt').val())"
-          }
+          },
+          ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)"
         },
         "sessions": {
           "$id": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid",
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)",
             ".validate": "newData.hasChildren(['id', 'name', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!data.exists() || newData.child('updatedAt').val() >= data.child('updatedAt').val())"
-          }
+          },
+          ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)"
         },
         "$other": {
           ".validate": false
+        },
+        "pin": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{6}$/)"
+        },
+        "cohostUid": {
+          ".read": "auth != null",
+          ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('groups').child($groupId).child('pin').exists() && root.child('groups').child($groupId).child('claim').child('attempts').child(auth.uid).child('guess').val() === root.child('groups').child($groupId).child('pin').val() && root.child('groups').child($groupId).child('claim').child('attempts').child(auth.uid).child('count').val() <= 5) || (!newData.exists() && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid))",
+          ".validate": "newData.isString()"
+        },
+        "currentSessionId": {
+          ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)",
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)",
+          ".validate": "newData.isString() && newData.val().matches(/^s[0-9]{6,20}$/)"
+        },
+        "claim": {
+          "attempts": {
+            "$uid": {
+              ".read": "auth.uid === $uid",
+              ".write": "auth.uid === $uid && ((newData.hasChildren(['count', 'at', 'guess']) && newData.parent().parent().child('tries').child('at').val() === now && newData.child('at').val() === now && newData.child('count').val() === ((!data.exists() || data.child('at').val() <= now - 600000) ? 1 : data.child('count').val() + 1)) || (!newData.exists() && root.child('groups').child($groupId).child('cohostUid').val() === $uid))",
+              "count": {
+                ".validate": "newData.isNumber()"
+              },
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "guess": {
+                ".validate": "newData.isString() && newData.val().matches(/^[0-9]{6}$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "tries": {
+            ".read": "auth != null",
+            ".write": "auth != null && newData.exists() && newData.parent().child('attempts').child(auth.uid).child('at').val() === now",
+            ".validate": "newData.hasChildren(['count', 'at']) && newData.child('at').val() === now && newData.child('count').val() <= 20 && (newData.child('count').val() === (data.exists() ? data.child('count').val() + 1 : 1) || (data.exists() && data.child('at').val() <= now - 600000 && newData.child('count').val() === 1))",
+            "count": {
+              ".validate": "newData.isNumber()"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     }

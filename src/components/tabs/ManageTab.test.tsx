@@ -52,7 +52,7 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
     onEndSession() {},
     onResetSession() {},
     resultMode: "none",
-    isOwner: true,
+    canSetup: true,
     shareEnabled: true,
     shareUrl: "https://example.test/s/1",
     sessionPin: "1234",
@@ -114,9 +114,9 @@ describe("ManageTab on a phone (audit 2026-12-25, QA TC-37)", () => {
   it("a button at the top takes you to Partner requests without scrolling past the roster", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    render(<ManageTab {...props({ isOwner: true })} />);
+    render(<ManageTab {...props({ canSetup: true })} />);
     // above the roster
-    const text = renderText(<ManageTab {...props({ isOwner: true })} />);
+    const text = renderText(<ManageTab {...props({ canSetup: true })} />);
     expect(text.indexOf(copy.manage.jumpToRequests)).toBeGreaterThan(-1);
     expect(text.indexOf(copy.manage.jumpToRequests)).toBeLessThan(text.indexOf(copy.manage.roster(2)));
     fireEvent.click(screen.getByRole("button", { name: copy.manage.jumpToRequests }));

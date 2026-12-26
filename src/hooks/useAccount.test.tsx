@@ -18,6 +18,9 @@ const af = vi.hoisted(() => ({
   switchOk: true,
   deleted: [] as string[],
   signedOut: 0,
+  controlSubscribed: [] as { gid: string; canReadPin: boolean }[],
+  onControl: null as null | ((c: unknown) => void),
+  removed: 0,
 }));
 vi.mock("../lib/firebase", () => ({ firebaseConfigured: true, auth: { get currentUser() { return af.user; } }, database: {}, ensureAnonymousAuth: () => Promise.resolve("anon") }));
 vi.mock("firebase/auth", () => ({
@@ -34,6 +37,18 @@ vi.mock("firebase/database", () => ({
     cb({ val: () => true });
     return () => {};
   },
+}));
+vi.mock("../lib/groupAccess", () => ({
+  subscribeGroupControl: vi.fn((_db: unknown, gid: string, canReadPin: boolean, cb: (c: unknown) => void) => {
+    af.controlSubscribed.push({ gid, canReadPin });
+    af.onControl = cb;
+    return () => {};
+  }),
+  removeCohost: vi.fn(async () => {
+    af.removed += 1;
+    return "654321";
+  }),
+  changeGroupPin: vi.fn(async () => "777777"),
 }));
 vi.mock("../lib/accountFirebase", () => ({
   isGoogleUser: (u: { providerData: { providerId: string }[] } | null) => !!u && u.providerData.some((p) => p.providerId === "google.com"),
@@ -101,6 +116,9 @@ describe("the owner's account on this phone", () => {
     af.signedOut = 0;
     af.switchOk = true;
     af.redirect = null;
+    af.controlSubscribed = [];
+    af.onControl = null;
+    af.removed = 0;
     af.onData = null;
     af.onGone = null;
     vi.mocked(accountFirebase.ensureGroup).mockClear();
@@ -315,5 +333,99 @@ describe("the owner's account on this phone", () => {
     await waitFor(() => expect(af.onData).not.toBeNull());
     act(() => af.onData!(remoteOf([{ ...reg("r1", "Andi", NOW - 90 * 86_400_000), updatedAt: NOW - 40 * 86_400_000, deletedAt: NOW - 40 * 86_400_000 }])));
     await waitFor(() => expect(af.writes.some((w) => w.remove.regulars.includes("r1"))).toBe(true));
+  });
+});
+
+describe("the cohost's phone and the owner's cohost controls", () => {
+  const anon = (uid: string) => ({ uid, email: "", isAnonymous: true, providerData: [] });
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    af.user = null;
+    af.writes = [];
+    af.subscribed = [];
+    af.controlSubscribed = [];
+    af.onControl = null;
+    af.onData = null;
+    af.removed = 0;
+    af.redirect = null;
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("an owner reads the group's PIN, who holds the seat, and the current session", async () => {
+    af.user = googleUser();
+    const { result } = setup();
+    await waitFor(() => expect(af.controlSubscribed).toEqual([{ gid: "gtest1234", canReadPin: true }]));
+    expect(result.current.account.role).toBe("owner");
+    expect(result.current.account.control).toBeNull();
+    act(() => af.onControl!({ pin: "123456", cohostUid: null, currentSessionId: "s111111111" }));
+    expect(result.current.account.control).toEqual({ pin: "123456", cohostUid: null, currentSessionId: "s111111111" });
+  });
+
+  it("only the owner can remove the cohost or change the PIN", async () => {
+    af.user = googleUser();
+    const { result } = setup();
+    await waitFor(() => expect(af.controlSubscribed.length).toBe(1));
+    let pin: string | null = null;
+    await act(async () => {
+      pin = await result.current.account.removeCohost();
+    });
+    expect(pin).toBe("654321");
+    await act(async () => {
+      pin = await result.current.account.changePin();
+    });
+    expect(pin).toBe("777777");
+  });
+
+  it("a phone holding the seat is a cohost: it works on the group's data, reads no PIN, and has no account panel", async () => {
+    localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "cohost-uid" }));
+    af.user = anon("cohost-uid");
+    const { result } = setup();
+    await waitFor(() => expect(af.subscribed).toEqual(["gcohost1"]));
+    expect(result.current.account.role).toBe("cohost");
+    expect(result.current.account.available).toBe(false);
+    expect(af.controlSubscribed).toEqual([{ gid: "gcohost1", canReadPin: false }]);
+    act(() => af.onData!(remoteOf([reg("r1", "Andi")])));
+    await waitFor(() => expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r1"]));
+    act(() => af.onControl!({ pin: null, cohostUid: "cohost-uid", currentSessionId: "s222222222" }));
+    expect(result.current.account.role).toBe("cohost");
+  });
+
+  it("a remembered seat is ignored by a phone that is signed in as someone else (a cleared browser)", async () => {
+    localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "someone-else" }));
+    af.user = anon("fresh-uid");
+    const { result } = setup();
+    expect(result.current.account.role).toBeNull();
+    expect(af.subscribed).toEqual([]);
+  });
+
+  it("when the owner takes the seat away, the phone stops being a cohost and forgets it", async () => {
+    localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "cohost-uid" }));
+    af.user = anon("cohost-uid");
+    const onSeatLost = vi.fn();
+    const { result } = setup({ onSeatLost });
+    await waitFor(() => expect(af.onControl).not.toBeNull());
+    act(() => af.onControl!({ pin: null, cohostUid: null, currentSessionId: "s222222222" }));
+    await waitFor(() => expect(result.current.account.role).toBeNull());
+    expect(onSeatLost).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("smashmatch.cohost.v1")).toBeNull();
+  });
+
+  it("when someone else holds the seat now (the owner removed this cohost and another took it), it is lost just the same", async () => {
+    localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "cohost-uid" }));
+    af.user = anon("cohost-uid");
+    const onSeatLost = vi.fn();
+    setup({ onSeatLost });
+    await waitFor(() => expect(af.onControl).not.toBeNull());
+    act(() => af.onControl!({ pin: null, cohostUid: "another-uid", currentSessionId: null }));
+    await waitFor(() => expect(onSeatLost).toHaveBeenCalledTimes(1));
+  });
+
+  it("a cohost can't delete the account's data", async () => {
+    localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "cohost-uid" }));
+    af.user = anon("cohost-uid");
+    const { result } = setup();
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    await act(async () => result.current.account.deleteAll());
+    expect(af.deleted).toEqual([]);
   });
 });

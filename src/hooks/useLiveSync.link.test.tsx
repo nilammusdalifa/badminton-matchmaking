@@ -41,12 +41,12 @@ const doc = (name: string, ids: string[]): PersistedState => ({
 const night = doc("Old night", ["a", "b", "c", "d"]);
 const fresh = doc("New night", ["p", "q", "r", "s"]);
 
-function setup(sessionId: string) {
+function setup(sessionId: string, adoptOnly = false) {
   const showServerCopy = vi.fn();
   const showSavedCopy = vi.fn();
   const hook = renderHook(
-    ({ id }) => useLiveSync({ sessionId: id, sessionPin: "123456", viewSessionId: null, remoteRole: null, showServerCopy, showSavedCopy, showToast: () => {}, onUmpireDropped: () => {} }),
-    { initialProps: { id: sessionId } },
+    ({ id, adopt }) => useLiveSync({ sessionId: id, sessionPin: "123456", adoptOnly: adopt, viewSessionId: null, remoteRole: null, showServerCopy, showSavedCopy, showToast: () => {}, onUmpireDropped: () => {} }),
+    { initialProps: { id: sessionId, adopt: adoptOnly } },
   );
   return { ...hook, showServerCopy, showSavedCopy };
 }
@@ -70,7 +70,7 @@ describe("moving to a new link", () => {
     const { result, rerender } = setup("A");
     await waitFor(() => expect(fb.listeners.A).toBeDefined());
     act(() => fb.listeners.A!({ ...night, rev: 1 } as FirebasePayload));
-    rerender({ id: "B" });
+    rerender({ id: "B", adopt: false });
     await waitFor(() => expect(fb.listeners.B).toBeDefined());
     act(() => fb.listeners.B!(null));
     fb.pushes = [];
@@ -89,7 +89,7 @@ describe("moving to a new link", () => {
     fb.hold.add("A");
     act(() => result.current.sendLatest({ ...night, sessionName: "Edited" }, "A")); // a save to A, not answered yet
     await waitFor(() => expect(fb.held).toHaveLength(1));
-    rerender({ id: "B" });
+    rerender({ id: "B", adopt: false });
     await waitFor(() => expect(fb.listeners.B).toBeDefined());
     act(() => fb.listeners.B!({ ...fresh, rev: 2 } as FirebasePayload));
     expect(result.current.takeSyncBase()).toMatchObject({ sessionId: "B", baseRev: 2 });
@@ -105,7 +105,7 @@ describe("moving to a new link", () => {
     await waitFor(() => expect(fb.listeners.A).toBeDefined());
     act(() => fb.listeners.A!({ ...night, rev: 7 } as FirebasePayload));
     expect(result.current.takeSyncBase()).toMatchObject({ sessionId: "A", baseRev: 7 });
-    rerender({ id: "B" });
+    rerender({ id: "B", adopt: false });
     expect(result.current.takeSyncBase()).toEqual({ sessionId: "B", base: null, baseRev: 0 });
     act(() => result.current.sendLatest(fresh, "B"));
     await new Promise((r) => setTimeout(r, 20));
@@ -121,9 +121,58 @@ describe("moving to a new link", () => {
     const oldListener = fb.listeners.A!;
     act(() => oldListener({ ...night, rev: 1 } as FirebasePayload));
     showServerCopy.mockClear();
-    rerender({ id: "B" });
+    rerender({ id: "B", adopt: false });
     await waitFor(() => expect(fb.listeners.B).toBeDefined());
     act(() => oldListener({ ...night, sessionName: "Another phone's edit", rev: 5 } as FirebasePayload));
     expect(showServerCopy).not.toHaveBeenCalled();
+  });
+});
+
+describe("a phone that joins a night someone else started (the group's other phone, or a cohost's first start)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    fb.listeners = {};
+    fb.pushes = [];
+    fb.held = [];
+    fb.hold = new Set();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends nothing while it has nothing of its own, even when the link has no data yet and a copy comes in", async () => {
+    const { result } = setup("B", true);
+    await waitFor(() => expect(fb.listeners.B).toBeDefined());
+    act(() => fb.listeners.B!(null)); // the link is empty so far: not an invitation to put an empty night on it
+    act(() => result.current.sendLatest(fresh, "B"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fb.pushes).toEqual([]);
+  });
+
+  it("takes the link's data when it arrives, as it is, and sends nothing back", async () => {
+    const { result, showServerCopy } = setup("B", true);
+    await waitFor(() => expect(fb.listeners.B).toBeDefined());
+    act(() => fb.listeners.B!(null));
+    act(() => fb.listeners.B!({ ...night, rev: 3 } as FirebasePayload));
+    expect(showServerCopy).toHaveBeenCalledWith(expect.objectContaining({ sessionName: "Old night" }));
+    act(() => result.current.sendLatest(night, "B"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fb.pushes).toEqual([]);
+  });
+
+  it("with data already on the link, an empty phone doesn't overwrite it either", async () => {
+    const { result } = setup("B", true);
+    await waitFor(() => expect(fb.listeners.B).toBeDefined());
+    act(() => fb.listeners.B!({ ...night, rev: 1 } as FirebasePayload));
+    act(() => result.current.sendLatest({ ...night, players: [], courts: [] }, "B"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fb.pushes).toEqual([]);
+  });
+
+  it("once it has a night, it sends like any phone", async () => {
+    const { result, rerender } = setup("B", true);
+    await waitFor(() => expect(fb.listeners.B).toBeDefined());
+    act(() => fb.listeners.B!({ ...night, rev: 1 } as FirebasePayload));
+    rerender({ id: "B", adopt: false });
+    act(() => result.current.sendLatest({ ...night, sessionName: "Edited here" }, "B"));
+    await waitFor(() => expect(fb.pushes.map((p) => p.id)).toEqual(["B"]));
   });
 });

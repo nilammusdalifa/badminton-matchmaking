@@ -59,8 +59,9 @@ describe("copy: house style", () => {
     expect(copy.gate.joinTitle).toBe("Join session");
     expect(copy.gate.joinBody).toBe("How are you joining?");
     expect(copy.gate.watchSub).toBe("Courts, queue & rankings");
-    expect(copy.gate.umpireSub).toBe("Enter scores · PIN needed");
-    expect(copy.banner.viewOnly).toBe("View only · Only the umpire can edit");
+    expect(copy.gate.umpire).toBe("Host");
+    expect(copy.gate.umpireSub).toBe("PIN needed"); // the join screen reads "Watch" and "Host · PIN needed"
+    expect(copy.banner.viewOnly).toBe("View only · Only the owner and host can edit");
     expect(copy.court.pausedViewer).toBe("Paused – waiting for the umpire");
     expect(copy.session.longestWait("Milzam", 2)).toBe("Longest wait: Milzam · 2 matches");
     expect(copy.session.matchesPlayedLink(2, 7)).toBe("Matches played: 2–7 ›");

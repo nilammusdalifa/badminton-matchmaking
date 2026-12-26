@@ -167,8 +167,9 @@ run("the owner's account, on the Firebase emulator", () => {
       await set(ref(o.db, `sessions/${link}/groupId`), gid);
       await expect(set(ref(o.db, `sessions/${link}/groupId`), "gsomethingelse1")).rejects.toThrow(/permission.denied/i); // written once
       await stampSessionGroup(o.db, link, gid); // asking again is harmless: it never throws
-      // the group id is not readable by anyone, the viewers of the link included
-      await expect(get(ref(other.db, `sessions/${link}/groupId`))).rejects.toThrow(/permission.denied/i);
+      // anyone signed in can see which group made a link (that is how the PIN screen knows whose PIN to ask for), but not change it
+      expect((await get(ref(other.db, `sessions/${link}/groupId`))).val()).toBe(gid);
+      await expect(set(ref(other.db, `sessions/${link}/groupId`), "gsomethingelse2")).rejects.toThrow(/permission.denied/i);
     });
 
     it("deleting all saved data removes the group and the pointer", async () => {

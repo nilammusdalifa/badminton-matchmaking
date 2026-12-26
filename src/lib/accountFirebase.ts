@@ -6,6 +6,7 @@ import { type Auth, type AuthCredential, getRedirectResult, GoogleAuthProvider, 
 import { type Database, get, off, onValue, ref, runTransaction, set, update } from "firebase/database";
 import { newId, type PastSession, type Regular } from "./library";
 import { safeKey, serializeForRemote } from "./accountSync";
+import { generateSessionPin } from "./pin";
 
 export type GoogleSignIn =
   /** The page is on its way to Google; the answer is read when it comes back (`finishGoogleRedirect`). */
@@ -110,6 +111,9 @@ export async function ensureGroup(db: Database, uid: string, now: number = Date.
   const groupId = ((await get(ref(db, `userGroups/${uid}`))).val() as string | null) ?? optimistic;
   // the owner field can only be written once, so this is harmless when the group already exists
   await set(ref(db, `groups/${groupId}/ownerUid`), uid).catch(() => undefined);
+  // the group's cohost PIN, made once and kept until the owner changes it
+  const hasPin = await get(ref(db, `groups/${groupId}/pin`)).then((s) => s.exists(), () => true);
+  if (!hasPin) await set(ref(db, `groups/${groupId}/pin`), generateSessionPin()).catch(() => undefined);
   return groupId;
 }
 
@@ -126,8 +130,11 @@ export interface AccountSnapshot {
 
 /** Everything under the group, once. */
 export async function readAccount(db: Database, groupId: string): Promise<AccountSnapshot & { exists: boolean }> {
-  const [owner, regulars, sessions] = await Promise.all([get(ref(db, `groups/${groupId}/ownerUid`)), get(ref(db, `groups/${groupId}/regulars`)), get(ref(db, `groups/${groupId}/sessions`))]);
-  return { exists: owner.exists(), regulars: regulars.val(), sessions: sessions.val() };
+  // each part says who may read it, and a group that is gone can be asked about only through its owner field
+  const owner = await get(ref(db, `groups/${groupId}/ownerUid`));
+  if (!owner.exists()) return { exists: false, regulars: null, sessions: null };
+  const [regulars, sessions] = await Promise.all([get(ref(db, `groups/${groupId}/regulars`)), get(ref(db, `groups/${groupId}/sessions`))]);
+  return { exists: true, regulars: regulars.val(), sessions: sessions.val() };
 }
 
 /** Listens to the group's regulars and past sessions, and to the group going away (deleted from another phone). Returns the stop function. */

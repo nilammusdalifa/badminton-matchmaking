@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
-import { firebaseConfigured } from "../lib/firebase";
+import { auth, database, firebaseConfigured } from "../lib/firebase";
 import { claimUmpireAccess, fetchSessionLabel } from "../lib/firebaseSync";
 import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutLocalFields, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
@@ -8,6 +8,11 @@ import { problemText, useLibrary } from "./useLibrary";
 import { useBackup } from "./useBackup";
 import { useOutbox } from "./useOutbox";
 import { useAccount } from "./useAccount";
+import { loadCohostMeta, saveCohostMeta } from "../lib/cohostMeta";
+import { claimCohostSeat, claimCurrentSession, readSessionGroup } from "../lib/groupAccess";
+import { openApp, openWatch } from "../lib/navigateApp";
+import { isGoogleUser } from "../lib/accountFirebase";
+import { loadAccountMeta } from "../lib/accountMeta";
 import { DELETED_KEEP_MS, recentlyDeleted, restoreDeleted } from "../lib/accountSync";
 import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
 import { nightMatchCount, nightPlayerCount, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
@@ -274,6 +279,24 @@ function initialState(): AppState {
   };
 }
 
+/** How long a cohost whose seat was taken away has to read the message before the phone moves to watching. */
+const SEAT_LOST_REDIRECT_MS = 3000;
+
+/** What a night is when nothing is on it yet: a phone that joins the group's night starts from this and takes what is on the link. */
+const BLANK_NIGHT = {
+  players: [] as Player[],
+  matches: [] as Match[],
+  courts: [] as Court[],
+  completedCount: 0,
+  sessionName: copy.defaultSessionName,
+  sessionSchedule: "",
+  sessionEnded: false,
+  sessionResultMode: "score" as ResultMode,
+  requestedPairs: [] as [string, string][],
+  queue: [] as QueueItem[],
+  photoReminderShown: false,
+};
+
 /** The link people open to watch a session live. */
 function shareLinkFor(sessionId: string): string {
   return `${window.location.origin}${window.location.pathname}?view=${sessionId}`;
@@ -375,6 +398,13 @@ export function useSessionStore() {
   // set when another tab of the app has moved the phone to a new link (see the storage listener below)
   const frozenRef = useRef(false);
 
+  // The owner took this phone's cohost seat away: from that moment it can't change anything (the database refuses it anyway)
+  const [seatLost, setSeatLost] = useState(false);
+  // Group mode: the night this phone is on is the group's current one, which the other phone can change. These keep a
+  // start of this phone's own from being mistaken for the other phone's (see the follow effect below).
+  const expectedCurrentRef = useRef<string | null>(null);
+  const adoptingRef = useRef<string | null>(null);
+  const startingRef = useRef(false);
   // The phone became a different sign-in (the account's, or a new anonymous one after signing out): the live link it had was
   // started by the old one and is no longer its to write, so tonight carries on under a new link.
   const rekeyLiveLink = useCallback(() => {
@@ -397,7 +427,27 @@ export function useSessionStore() {
     keepIds: () => new Set(stateRef.current.players.map((p) => p.id)),
     hasLiveNight: () => !isFirstRun(stateRef.current.players.length, stateRef.current.courts.length),
     onIdentityChanged: rekeyLiveLink,
+    onSeatLost: () => {
+      setSeatLost(true);
+      showToast(copy.cohost.seatLostToast, 5000);
+      // The night on this phone is only a copy of the group's. Keeping it would make the phone look like it runs a night of its
+      // own, so after a moment to read the message it forgets the copy and opens the group's night to watch.
+      const watching = stateRef.current.sessionId;
+      setTimeout(() => {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem("smashmatch.identity.v1");
+        } catch {
+          // storage unavailable: nothing was kept to forget
+        }
+        frozenRef.current = true;
+        openWatch(watching);
+      }, SEAT_LOST_REDIRECT_MS);
+    },
   });
+  const groupRole = account.role;
+  // a phone in a group that has no night of its own yet only takes the night on the link, and never sends an empty one
+  const adoptOnly = !isRemoteMode && groupRole !== null && isFirstRun(state.players.length, state.courts.length);
 
   // Saving to and listening to the shared copy lives in useLiveSync; the store
   // only says how a synced copy reaches the screen.
@@ -405,6 +455,7 @@ export function useSessionStore() {
     sessionId: state.sessionId,
     sessionPin: state.sessionPin,
     groupId: account.groupId,
+    adoptOnly,
     viewSessionId,
     remoteRole,
     showServerCopy: (next) =>
@@ -454,12 +505,36 @@ export function useSessionStore() {
     }
     setRemoteRoleStep("pin");
   }, []);
+  // once is enough: the page is on its way to the app
+  const openedAppRef = useRef(false);
+  const openAppOnce = useCallback(() => {
+    if (openedAppRef.current) return;
+    openedAppRef.current = true;
+    openApp();
+  }, []);
   const submitUmpirePin = useCallback(
     async (pin: string) => {
       if (!viewSessionId) return;
       setRemoteChecking(true);
       setRemotePinError("");
-      const result = await claimUmpireAccess(viewSessionId, pin.trim());
+      const entered = pin.trim();
+      const uid = auth?.currentUser?.uid;
+      // A link made by a group has the group's cohost PIN (one seat, the same every night); an older link has its own PIN.
+      const groupId = database && uid ? await readSessionGroup(database, viewSessionId) : null;
+      if (groupId && database && uid) {
+        const result = await claimCohostSeat(database, groupId, uid, entered);
+        setRemoteChecking(false);
+        if (result === "ok") {
+          // remembered, so later nights open without the PIN; the app itself runs the night from here
+          saveCohostMeta({ groupId, uid });
+          openAppOnce();
+        } else if (result === "taken") setRemotePinError(copy.gate.hasCohost);
+        else if (result === "unavailable") setRemotePinError(copy.gate.syncUnavailable);
+        else if (result === "locked") setRemotePinError(copy.gate.locked);
+        else setRemotePinError(copy.gate.wrongPin);
+        return;
+      }
+      const result = await claimUmpireAccess(viewSessionId, entered);
       setRemoteChecking(false);
       if (result === "ok") {
         saveUmpireSession(viewSessionId);
@@ -470,8 +545,26 @@ export function useSessionStore() {
       else if (result === "locked") setRemotePinError(copy.gate.locked);
       else setRemotePinError(copy.gate.wrongPin);
     },
-    [viewSessionId, onUmpireClaimed],
+    [viewSessionId, onUmpireClaimed, openAppOnce],
   );
+  // The owner or the cohost of the group that made this link opens it from the app, not from the watching screen.
+  useEffect(() => {
+    if (!isRemoteMode || !viewSessionId || !authReady || !database) return;
+    const cohost = loadCohostMeta();
+    const owner = loadAccountMeta();
+    if (!cohost && !owner?.groupId) return;
+    let cancelled = false;
+    void readSessionGroup(database, viewSessionId).then((gid) => {
+      if (cancelled || !gid) return;
+      const uid = auth?.currentUser?.uid;
+      const isCohost = !!cohost && cohost.groupId === gid && cohost.uid === uid;
+      const isOwner = !!owner && owner.groupId === gid && owner.uid === uid && isGoogleUser(auth?.currentUser ?? null);
+      if (isCohost || isOwner) openAppOnce();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isRemoteMode, viewSessionId, authReady, openAppOnce]);
   const backToRoleChoice = useCallback(() => {
     setRemoteRoleStep("choose");
     setRemotePinError("");
@@ -491,6 +584,7 @@ export function useSessionStore() {
   // the next full page load.
   useEffect(() => {
     if (isRemoteMode) return; // joining someone else's session — never assume it needs first-time setup
+    if (loadCohostMeta()) return; // a cohost's phone takes the group's night; it has none of its own to set up
     setState((s) => (isFirstRun(s.players.length, s.courts.length) ? { ...s, setupOpen: true, setupStep: 0 } : s));
   }, [isRemoteMode]);
 
@@ -587,9 +681,12 @@ export function useSessionStore() {
 
   // Closing-time handling only runs on devices that run the session.
   const runsSession = !isRemoteMode || remoteRole === "umpire";
-  // Only the organizer's own device may change the setup: roster tiers, courts,
-  // and starting or ending sessions. An umpire runs the night, nothing more.
-  const isOwner = !isRemoteMode;
+  // Who may change the setup (roster, tiers, courts, regulars, past sessions, starting, ending and erasing sessions): the
+  // phones that run the night, which are the owner's and the cohost's. Someone watching a link, or scoring an old link with its
+  // own PIN, can't; a cohost whose seat was taken away can't from that moment. Only the owner (and an owner not yet signed
+  // in) manages who the cohost is, the PIN and the saved data.
+  const canSetup = !isRemoteMode && !seatLost;
+  const canManageAccess = canSetup && groupRole !== "cohost";
 
   // Reminder banner for courts whose closing time is near or past. Derived
   // from the clock each second like the photo reminder.
@@ -1037,25 +1134,25 @@ export function useSessionStore() {
   );
 
   const togglePlanAhead = useCallback(() => {
-    if (!isOwner) return;
+    if (!canSetup) return;
     setState((s) => ({ ...s, planAhead: !s.planAhead, queue: [] }));
-  }, [isOwner]);
+  }, [canSetup]);
 
   // Turning hard games off leaves matches on court alone; a planned hard game
   // not yet started is re-picked as a normal match by `planQueue` itself.
   const toggleHardGames = useCallback(() => {
-    if (!isOwner) return;
+    if (!canSetup) return;
     setState((s) => ({ ...s, hardGames: !s.hardGames }));
-  }, [isOwner]);
+  }, [canSetup]);
 
   // How often a hard game (and the lower game beside it) is due. The plan is
   // dropped so it is rebuilt at once under the new rhythm.
   const setHardEvery = useCallback(
     (n: HardEvery) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       setState((s) => ({ ...s, hardEvery: n, queue: [] }));
     },
-    [isOwner],
+    [canSetup],
   );
 
   // ---- edit match ---------------------------------------------------
@@ -1442,18 +1539,18 @@ export function useSessionStore() {
   );
   const setPlayerTier = useCallback(
     (id: string, level: SkillLevel) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, level, s.matches) }));
       confirmRegularTier(id, level);
       showToast(copy.toast.tierUpdated);
     },
-    [isOwner, confirmRegularTier, showToast],
+    [canSetup, confirmRegularTier, showToast],
   );
 
   // Keeping a guessed tier is setting the same one: it only confirms it.
   const confirmTier = useCallback(
     (id: string) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       const p = state.players.find((x) => x.id === id);
       if (!p) return;
       // Worked out once from this render's state, so the message matches what happens.
@@ -1462,12 +1559,12 @@ export function useSessionStore() {
       confirmRegularTier(id, p.level);
       showToast(next.queue.length < state.queue.length ? copy.toast.tierKeptReplanned : copy.toast.tierKept);
     },
-    [isOwner, state.players, state.queue, state.matches, confirmRegularTier, showToast],
+    [canSetup, state.players, state.queue, state.matches, confirmRegularTier, showToast],
   );
   // Keeps the listed tier of several players at once ("Confirm all"): the same as Keep on each, one toast.
   const confirmTiers = useCallback(
     (ids: string[]) => {
-      if (!isOwner || ids.length === 0) return;
+      if (!canSetup || ids.length === 0) return;
       for (const id of ids) {
         const p = stateRef.current.players.find((x) => x.id === id);
         if (p && p.tierUnconfirmed) confirmRegularTier(id, p.level);
@@ -1482,12 +1579,12 @@ export function useSessionStore() {
       });
       showToast(copy.toast.tiersKept(ids.length));
     },
-    [isOwner, confirmRegularTier, showToast],
+    [canSetup, confirmRegularTier, showToast],
   );
   // Marking a player to keep an eye on, and "Not yet" on a tier suggestion (organizer only).
   const toggleWatch = useCallback(
     (id: string) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       setState((s) => ({
         ...s,
         players: s.players.map((p) => {
@@ -1499,20 +1596,20 @@ export function useSessionStore() {
         }),
       }));
     },
-    [isOwner],
+    [canSetup],
   );
   const hideSuggestion = useCallback(
     (id: string) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, suggestHiddenAt: countedMatchesOf(id, s.matches).length } : p)) }));
     },
-    [isOwner],
+    [canSetup],
   );
 
   // Tiers are the organizer's to change, so only their device asks.
   const tierChecksVM = useMemo<TierCheckEntry[]>(
     () =>
-      isOwner
+      canSetup
         ? buildTierChecks(state.players, state.matches).map((c) => ({
             ...c,
             tierText: tierLabel({ level: c.level, tierUnconfirmed: c.tierUnconfirmed }),
@@ -1523,13 +1620,13 @@ export function useSessionStore() {
             onDoneWatching: () => toggleWatch(c.id),
           }))
         : [],
-    [isOwner, state.players, state.matches, confirmTier, setPlayerTier, hideSuggestion, toggleWatch],
+    [canSetup, state.players, state.matches, confirmTier, setPlayerTier, hideSuggestion, toggleWatch],
   );
 
   // Confirm tiers: every checked-in player whose tier is only a guess and who hasn't finished a match yet. After
   // their first match the tier check card takes over (it only lists players who have finished one), so nobody is in both.
   const confirmTiersVM = useMemo<ConfirmTierEntry[]>(() => {
-    if (!isOwner) return [];
+    if (!canSetup) return [];
     const finished = new Set<string>();
     for (const m of state.matches) if (m.status === "completed") for (const id of [...m.t1, ...m.t2]) finished.add(id);
     return state.players
@@ -1541,7 +1638,7 @@ export function useSessionStore() {
         // tapping the tier already shown keeps it: the same as "Keep" on the tier card
         onSet: (level: SkillLevel) => (level === p.level ? confirmTier(p.id) : setPlayerTier(p.id, level)),
       }));
-  }, [isOwner, state.players, state.matches, confirmTier, setPlayerTier]);
+  }, [canSetup, state.players, state.matches, confirmTier, setPlayerTier]);
   const confirmListed = useCallback(() => confirmTiers(confirmTiersVM.map((c) => c.id)), [confirmTiers, confirmTiersVM]);
 
   // ---- regulars: the picker, and the Regulars screen in Manage ------------------------
@@ -1594,6 +1691,23 @@ export function useSessionStore() {
     }));
   }, [library, isHere]);
   // ---- the account, and what was deleted -------------------------------------------------
+  const accessVM = {
+    /** "owner" or "cohost" when this phone is in a group, null otherwise. */
+    role: groupRole,
+    /** Whether this phone may manage who the cohost is, the PIN and the saved data (the owner, not the cohost). */
+    canManage: canManageAccess,
+    signedIn: account.signedIn,
+    /** Whether the seat is taken; null until it has been read. */
+    cohostJoined: account.control ? account.control.cohostUid !== null : null,
+    pin: account.control?.pin ?? null,
+    waitingForSession: groupRole === "cohost" && !!account.control && account.control.currentSessionId === null,
+    onRemoveCohost: async () => {
+      if (await account.removeCohost()) showToast(copy.cohost.removed, 5000);
+    },
+    onChangePin: async () => {
+      if (await account.changePin()) showToast(copy.cohost.pinChanged, 4000);
+    },
+  };
   const accountVM = {
     available: account.available,
     status: account.status,
@@ -1803,7 +1917,7 @@ export function useSessionStore() {
   // and opponents; nobody else's record changes.
   const setPlayerCounted = useCallback(
     (id: string, counted: boolean) => {
-      if (!isOwner) return;
+      if (!canSetup) return;
       setState((s) => ({
         ...s,
         players: s.players.map((p) => {
@@ -1817,12 +1931,12 @@ export function useSessionStore() {
       updateLibrary((l) => updateRegular(l, id, { inRankings: counted }, Date.now()));
       showToast(counted ? copy.toast.countsInRankings : copy.toast.notInRankings);
     },
-    [isOwner, updateLibrary, showToast],
+    [canSetup, updateLibrary, showToast],
   );
 
   const updatePlayer = useCallback(
     (id: string, name: string, level: SkillLevel, isHost: boolean, inRankings: boolean): boolean => {
-      if (!isOwner) return false;
+      if (!canSetup) return false;
       const trimmed = name.trim();
       if (!trimmed) return false;
       if (nameTaken(state.players, trimmed, id)) {
@@ -1858,12 +1972,12 @@ export function useSessionStore() {
       showToast(copy.toast.playerUpdated);
       return true;
     },
-    [isOwner, state.players, libraryRef, updateLibrary, showToast],
+    [canSetup, state.players, libraryRef, updateLibrary, showToast],
   );
   const removePlayer = useCallback(
     (id: string) => {
       const p = livePlayers.find((x) => x.id === id);
-      if (!isOwner || !p || !canRemovePlayer(p, state.matches)) return;
+      if (!canSetup || !p || !canRemovePlayer(p, state.matches)) return;
       setState((s) => ({
         ...s,
         players: s.players.filter((x) => x.id !== id),
@@ -1873,7 +1987,7 @@ export function useSessionStore() {
       }));
       showToast(copy.toast.removed(p.name));
     },
-    [isOwner, livePlayers, state.matches, showToast],
+    [canSetup, livePlayers, state.matches, showToast],
   );
 
   // ---- sharing ------------------------------------------------------
@@ -2037,7 +2151,7 @@ export function useSessionStore() {
 
   // ---- courts ---------------------------------------------------------
   const onAddCourt = useCallback(() => {
-    if (!isOwner) return;
+    if (!canSetup) return;
     setState((s) => {
       if (s.courts.length >= MAX_COURTS) return s;
       const n = s.courts.length + 1;
@@ -2046,9 +2160,9 @@ export function useSessionStore() {
       return { ...s, courts: [...s.courts, closesAt ? { id: String(n), name: copy.courtName(String(n)), closesAt } : { id: String(n), name: copy.courtName(String(n)) }] };
     });
     showToast(copy.toast.courtAdded);
-  }, [isOwner, showToast]);
+  }, [canSetup, showToast]);
   const onRemoveCourt = useCallback(() => {
-    if (!isOwner || state.courts.length <= 1) return;
+    if (!canSetup || state.courts.length <= 1) return;
     const last = state.courts[state.courts.length - 1];
     const busy = state.matches.some((m) => m.status === "in_progress" && m.courtId === last.id);
     if (busy) {
@@ -2057,7 +2171,7 @@ export function useSessionStore() {
     }
     setState((s) => ({ ...s, courts: s.courts.slice(0, -1) }));
     showToast(copy.toast.courtRemoved(last.name));
-  }, [isOwner, state.courts, state.matches, showToast]);
+  }, [canSetup, state.courts, state.matches, showToast]);
 
   // Temporarily takes a court out of rotation (wet floor, net down) without
   // losing it outright the way Remove would — its name/id/history stay put,
@@ -2094,7 +2208,7 @@ export function useSessionStore() {
   // Empty (or malformed) input clears it; any change drops an earlier "keep
   // open" choice, which was about the old time.
   const setCourtClosesAt = useCallback((courtId: string, value: string) => {
-    if (!isOwner) return;
+    if (!canSetup) return;
     const closesAt = parseClockTime(value) === null ? undefined : value;
     setState((s) => ({
       ...s,
@@ -2108,7 +2222,7 @@ export function useSessionStore() {
         return next;
       }),
     }));
-  }, [isOwner]);
+  }, [canSetup]);
 
   // Keep open: one more match may start on this court; when it is over the
   // court closes as scheduled. Pressing it again while that match runs allows another.
@@ -2118,11 +2232,11 @@ export function useSessionStore() {
 
   // ---- session lifecycle ------------------------------------------------
   const openEndConfirm = useCallback(() => {
-    if (isOwner) setState((s) => ({ ...s, confirmAction: "end" }));
-  }, [isOwner]);
+    if (canSetup) setState((s) => ({ ...s, confirmAction: "end" }));
+  }, [canSetup]);
   const openResetConfirm = useCallback(() => {
-    if (isOwner) setState((s) => ({ ...s, confirmAction: "reset" }));
-  }, [isOwner]);
+    if (canSetup) setState((s) => ({ ...s, confirmAction: "reset" }));
+  }, [canSetup]);
   const openDeleteMatchConfirm = useCallback(
     (matchId: string) => setState((s) => ({ ...s, confirmAction: "deleteMatch", pendingDeleteMatchId: matchId })),
     [],
@@ -2203,7 +2317,7 @@ export function useSessionStore() {
   }, [state.confirmAction, state.matches, state.pendingDeleteMatchId, showToast, updateLibrary]);
 
   const openSetup = useCallback(() => {
-    if (!isOwner) return;
+    if (!canSetup) return;
     const s = stateRef.current;
     if (s.setupOpen) return;
     const open = { setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
@@ -2250,7 +2364,7 @@ export function useSessionStore() {
       requestA: "",
       requestB: "",
     }));
-  }, [isOwner]);
+  }, [canSetup]);
   const closeSetup = useCallback(
     () =>
       setState((s) => {
@@ -2277,7 +2391,7 @@ export function useSessionStore() {
   const setSetupPointsTo = useCallback((to: PointsTo) => setState((s) => ({ ...s, setupPointsTo: to })), []);
   // for matches started from now on; each match keeps the rule it started with
   const setPointsTo = useCallback((to: PointsTo) => setState((s) => ({ ...s, pointsTo: to })), []);
-  const finishSetup = useCallback(() => {
+  const commitSetup = useCallback((nextId: string | null) => {
     const s = stateRef.current;
     // A 4-digit PIN from before is replaced by a 6-digit one when the next
     // session starts. The ownership effect pushes it to Firebase, which the
@@ -2293,7 +2407,7 @@ export function useSessionStore() {
       // 1. keep the night in Past sessions (the phone's own library), with every match
       if (final.matches.length > 0) {
         updateLibrary((l) =>
-          addPastSession(l, snapshotNight({ state: { players: final.players, matches: final.matches, courts: final.courts, sessionName: final.sessionName, sessionSchedule: final.sessionSchedule, sessionResultMode: final.sessionResultMode, pointsTo: final.pointsTo }, sessionId: s.sessionId, now, savedFrom: "new" })),
+          addPastSession(l, snapshotNight({ state: { players: final.players, matches: final.matches, courts: final.courts, sessionName: final.sessionName, sessionSchedule: final.sessionSchedule, sessionResultMode: final.sessionResultMode, pointsTo: final.pointsTo }, sessionId: s.sessionId, now, savedFrom: "new", id: "n" + s.sessionId })),
         );
       }
       // 2. queue its final copy for the old link, built on what this phone last knew the server held. It stays in the
@@ -2304,8 +2418,8 @@ export function useSessionStore() {
         const sameLink = known.sessionId === s.sessionId;
         enqueueOutbox({ sessionId: s.sessionId, base: sameLink ? known.base : null, baseRev: sameLink ? known.baseRev : 0, final, queuedAt: now });
       }
-      // 3. the new night gets a new link
-      sessionId = "s" + now;
+      // 3. the new night gets a new link (in a group, the one this phone just made the group's current session)
+      sessionId = nextId ?? "s" + now;
     }
     saveIdentity({ sessionId, sessionPin });
     setState((cur) => ({
@@ -2327,6 +2441,97 @@ export function useSessionStore() {
     if (sessionId !== s.sessionId) sendOutbox();
     showToast(copy.toast.newSessionStarted);
   }, [isRemoteMode, showToast, takeSyncBase, updateLibrary, sendOutbox]);
+
+  // ---- a group's one current session ---------------------------------------------------
+  /** Moves this phone onto the group's current night, which the other phone started. The night it leaves is kept first: in Past
+   * sessions (under an id made from its link, so both phones saving the same night keep one) and as a final copy for its link. */
+  const adoptGroupSession = useCallback(
+    (id: string, message: string = copy.cohost.switched) => {
+      if (adoptingRef.current === id) return;
+      adoptingRef.current = id;
+      const s = stateRef.current;
+      const now = Date.now();
+      if (!isFirstRun(s.players.length, s.courts.length)) {
+        const final = finalCopy(persistedOf(nightState(s)));
+        if (final.matches.length > 0) {
+          updateLibrary((l) =>
+            addPastSession(l, snapshotNight({ state: { players: final.players, matches: final.matches, courts: final.courts, sessionName: final.sessionName, sessionSchedule: final.sessionSchedule, sessionResultMode: final.sessionResultMode, pointsTo: final.pointsTo }, sessionId: s.sessionId, now, savedFrom: "new", id: "n" + s.sessionId })),
+          );
+        }
+        if (firebaseConfigured) {
+          const known = takeSyncBase();
+          const sameLink = known.sessionId === s.sessionId;
+          enqueueOutbox({ sessionId: s.sessionId, base: sameLink ? known.base : null, baseRev: sameLink ? known.baseRev : 0, final, queuedAt: now });
+        }
+      }
+      saveIdentity({ sessionId: id, sessionPin: s.sessionPin });
+      setState((cur) => ({ ...cur, ...BLANK_NIGHT, suggestSeed: {}, sessionId: id, setupOpen: false, setupStep: 0, setupBackup: null, newLinkUrl: null, scorekeeperMatchId: null, editCourtId: null, editQueueIndex: null, confirmAction: null }));
+      sendOutbox();
+      showToast(message, 5000);
+    },
+    [showToast, takeSyncBase, updateLibrary, sendOutbox],
+  );
+
+  /** Start in a group: first make the new night the group's current session, only if the current one is still the one this
+   * phone is on. When both phones start at once exactly one wins; the other follows the winner and says so. Needs a connection
+   * (two phones starting without one could each end up on a night of their own). */
+  const finishSetup = useCallback(() => {
+    const s = stateRef.current;
+    const groupId = account.groupId;
+    if (!s.setupBackup || isRemoteMode || !groupRole || !groupId) {
+      commitSetup(null);
+      return;
+    }
+    if (startingRef.current) return;
+    if (!database || !account.connected) {
+      showToast(copy.cohost.needsConnection, 6000);
+      return;
+    }
+    startingRef.current = true;
+    const next = "s" + Date.now();
+    expectedCurrentRef.current = next;
+    const expected = account.control ? account.control.currentSessionId : s.sessionId;
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    void Promise.race([claimCurrentSession(database, groupId, expected, next).catch(() => null), timeout])
+      .then((res) => {
+        if (!res) {
+          expectedCurrentRef.current = null;
+          showToast(copy.cohost.needsConnection, 6000);
+        } else if (res.won) {
+          commitSetup(next);
+        } else if (res.current && res.current !== stateRef.current.sessionId) {
+          expectedCurrentRef.current = null;
+          adoptGroupSession(res.current, copy.cohost.startedFirst);
+        } else {
+          expectedCurrentRef.current = null;
+          showToast(copy.cohost.needsConnection, 6000);
+        }
+      })
+      .finally(() => {
+        startingRef.current = false;
+        // the control listener has seen this phone's own start by now (or will): it is no longer "someone else's"
+        setTimeout(() => {
+          if (expectedCurrentRef.current === next) expectedCurrentRef.current = null;
+        }, 3000);
+      });
+  }, [account.groupId, account.connected, account.control, isRemoteMode, groupRole, commitSetup, adoptGroupSession, showToast]);
+
+  // Both phones follow the group's current session: when the other phone starts a new night, this one moves onto it.
+  const control = account.control;
+  const groupIdNow = account.groupId;
+  useEffect(() => {
+    if (isRemoteMode || !groupRole || !groupIdNow || !control) return;
+    const mineId = stateRef.current.sessionId;
+    if (adoptingRef.current === mineId) adoptingRef.current = null;
+    const current = control.currentSessionId;
+    if (current === mineId || (expectedCurrentRef.current !== null && current === expectedCurrentRef.current)) return;
+    if (current === null) {
+      // the group has no current session yet: the owner's night becomes it
+      if (groupRole === "owner" && database && !isFirstRun(stateRef.current.players.length, stateRef.current.courts.length)) void claimCurrentSession(database, groupIdNow, null, mineId).catch(() => undefined);
+      return;
+    }
+    adoptGroupSession(current);
+  }, [isRemoteMode, groupRole, groupIdNow, control, adoptGroupSession]);
   // openSetup clears sessionEnded itself, after keeping the ended night in
   // setupBackup, so closing the wizard goes back to Session complete instead
   // of reopening that night as live.
@@ -2382,7 +2587,7 @@ export function useSessionStore() {
       // a player who hasn't checked in and hasn't played isn't behind, they're not here yet
       behind: !nightOver && (p.status !== "expected" || p.games > 0) && isBehind(p, mostPlayed),
       inRankings: p.inRankings !== false,
-      onToggleCounted: isOwner ? () => setPlayerCounted(p.id, p.inRankings === false) : null,
+      onToggleCounted: canSetup ? () => setPlayerCounted(p.id, p.inRankings === false) : null,
       name: p.name,
       level: p.level,
       tierText: tierLabel(p),
@@ -2411,7 +2616,7 @@ export function useSessionStore() {
       toughOppGames: p.toughOppGames,
       onSetLevel: (level) => setPlayerTier(p.id, level),
     }));
-  }, [standings, livePlayers, state.sessionResultMode, nightOver, isOwner, setPlayerCounted, setPlayerTier]);
+  }, [standings, livePlayers, state.sessionResultMode, nightOver, canSetup, setPlayerCounted, setPlayerTier]);
 
   // The tier-balance note names tiers, which the read-only Player view hides
   // everywhere else — so it's dropped from the reason line there.
@@ -2705,13 +2910,13 @@ export function useSessionStore() {
         queueTag: queueTagFor(p.id),
         reason: reasonText(p.id),
         watching: !!p.watch,
-        onToggleWatch: isOwner ? () => toggleWatch(p.id) : undefined,
+        onToggleWatch: canSetup ? () => toggleWatch(p.id) : undefined,
         onSkip: () => skipNext(p.id),
         onPause: () => pausePlayer(p.id, "rest"),
       }));
     // state.tick keeps the minutes waited current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, isOwner]);
+  }, [orderedReady, plan, upcoming, state.matches, state.requestedPairs, state.courts, hideTiers, state.tick, skipNext, pausePlayer, toggleWatch, canSetup]);
 
   // Hard matches need four confirmed A or B players (a host or a guessed tier isn't one): the setting says so when there are fewer.
   const upperConfirmed = state.players.filter((p) => p.status === "ready" && !p.isHost && !p.tierUnconfirmed && (p.level === "A" || p.level === "B")).length;
@@ -2994,6 +3199,7 @@ export function useSessionStore() {
       onDismissNotice: lib.dismiss,
       backup,
       account: accountVM,
+      access: accessVM,
       deleted: deletedVM,
       past: { rows: pastRows, detail: pastDetail, onDelete: deletePast, onCopyLink: copyPastLink },
       newLink: state.newLinkUrl ? { url: state.newLinkUrl, onCopy: copyNewLink, onDismiss: dismissNewLink } : null,
@@ -3051,7 +3257,7 @@ export function useSessionStore() {
       pickSummary: pickSummaryText,
     },
 
-    rankings: { rankingsVM, resultMode: state.sessionResultMode, early: standings.early, canEdit: isOwner, onShareRankings },
+    rankings: { rankingsVM, resultMode: state.sessionResultMode, early: standings.early, canEdit: canSetup, onShareRankings },
 
     manage: {
       playersCount: state.players.length,
@@ -3095,10 +3301,12 @@ export function useSessionStore() {
       onEndSession: openEndConfirm,
       onResetSession: openResetConfirm,
       resultMode: state.sessionResultMode,
-      isOwner,
+      canSetup,
+      canManageAccess,
       shareEnabled: firebaseConfigured,
       shareUrl,
-      sessionPin: state.sessionPin,
+      // a group's nights have no PIN of their own: the cohost PIN belongs to the group (see Cohost in Manage)
+      sessionPin: groupRole === null ? state.sessionPin : "",
       onCopyShareLink: copyShareLink,
     },
 
