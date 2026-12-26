@@ -694,7 +694,7 @@ export const copy = {
     signedIn: "Signed in with Google",
     status: { saved: "Saved to your account", waiting: "Waiting for internet", local: "Only on this phone" },
     signInFailed: "Couldn't sign in with Google. Try again.",
-    popupBlocked: "Google's sign-in window was blocked. Allow pop-ups for this site and try again.",
+    unauthorizedDomain: "Google sign-in isn't set up for this web address yet. Add it in the Firebase console, under Authentication, Settings, Authorized domains.",
     switchTitle: "Use the account you already have?",
     switchBody: "This Google account already has an account here, from another phone or from your dashboard. Signing in switches this phone to it, and your regulars and past sessions from your account come in.",
     switchLive: "Tonight's session was started before you signed in. Its live link changes to a new one, and anyone watching the old link stops getting updates.",

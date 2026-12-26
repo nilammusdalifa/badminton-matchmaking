@@ -184,15 +184,29 @@ The emulator tests take `EMULATOR_DB_PORT` / `EMULATOR_AUTH_PORT` (default 9000 
 
 ### Limits and things to decide
 
-- Google's pop-up is used. In a phone's home-screen (standalone) mode some browsers block pop-ups; the panel says so and
-  nothing breaks. A redirect fallback is not built.
-- Google sign-in has to be switched on in the Firebase console, the app's domain added to its authorized domains, and the
-  rules deployed, before it works for real (steps in the report). Nothing is deployed from this branch.
+- Google sign-in goes by **redirect**, not pop-up: the page goes to Google and comes back, and the answer is read once on
+  return (`finishGoogleRedirect`). The dashboard that shares this Firebase project found that phones lose a pop-up's
+  sign-in state, and that the auth domain must be the site's own domain, so this app does the same: `public/_redirects`
+  serves `/__/auth/*` and `/__/firebase/*` from the site, and the Netlify variable `VITE_FIREBASE_AUTH_DOMAIN` must be the
+  site's domain (`gobadmin.netlify.app`). Without that, Google sign-in fails on phones with "missing initial state".
+- Before it works for real: the app's domain in Firebase's authorized domains, `https://gobadmin.netlify.app/__/auth/handler`
+  as an authorized redirect URI on the project's web OAuth client (Google Cloud console), `VITE_FIREBASE_AUTH_DOMAIN` set on
+  Netlify, and the rules deployed. Nothing is deployed from this branch.
 - Same Firebase project as the dashboard (`smash-match-80a09`). The dashboard uses Firestore (`sessions`, `venues`), the
   app the Realtime Database, so `database.rules.json` doesn't touch the dashboard's data; but a deploy replaces the whole
   Realtime Database rule set, so compare it with the rules shown in the console first. If the owner already signed in to
   the dashboard with Google, that Google account already exists in the project: the app's first sign-in then takes the
   "use the account you already have" path (switch, and tonight moves to a new link) instead of linking.
+- How the two apps' Firebase logic fits (read from `gobadmin-dashboard`, not changed): the dashboard uses Firestore
+  (`books/{uid}`, `allowedUsers/{uid}`) and Google sign-in by redirect, no Realtime Database, and its `firebase.json` has no
+  `database` key, so a rules deploy from either repo can't touch the other's data. Both key things on the same Firebase user:
+  a Google account is one user id in the project whichever site it signs in on, so the dashboard's `allowedUsers/{uid}`
+  and this app's `userGroups/{uid}` belong to the same person, in different databases. The dashboard's rules need a
+  non-anonymous user (`sign_in_provider != 'anonymous'`); this app's account rules need `google.com`; a Google sign-in meets both.
+  Each site keeps its own sign-in (a separate origin), so signing out of one doesn't sign out of the other. Because the
+  owner already has a Google user from the dashboard, the app's first sign-in always takes the "use the account you
+  already have" path. Any Google user can make a group for themselves here (only their own data); an allow-list like the
+  dashboard's is possible if you want one.
 - Checked from the live site on 2026-12-27: Google sign-in is enabled for the project; the authorized domains are
   `localhost`, the two Firebase hosts and `gobadmin-dashboard.netlify.app`. The app's own domain `gobadmin.netlify.app` is
   not on the list, so Google's pop-up is refused there until it is added.

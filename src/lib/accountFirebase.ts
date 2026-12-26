@@ -2,14 +2,16 @@
 // the live links it started stay its own), the private group that holds its regulars and past sessions, and the calls
 // that read and write it. Every function takes the auth or database it works on, so the same code runs in the app and
 // on the Firebase emulator in tests.
-import { type Auth, type AuthCredential, GoogleAuthProvider, linkWithCredential, linkWithPopup, signInAnonymously, signInWithCredential, signInWithPopup, signOut, type User } from "firebase/auth";
+import { type Auth, type AuthCredential, getRedirectResult, GoogleAuthProvider, linkWithCredential, linkWithRedirect, signInAnonymously, signInWithCredential, signInWithRedirect, signOut, type User } from "firebase/auth";
 import { type Database, get, off, onValue, ref, runTransaction, set, update } from "firebase/database";
 import { newId, type PastSession, type Regular } from "./library";
 import { safeKey, serializeForRemote } from "./accountSync";
 
 export type GoogleSignIn =
+  /** The page is on its way to Google; the answer is read when it comes back (`finishGoogleRedirect`). */
+  | { status: "redirecting" }
   | { status: "linked" }
-  /** This Google account is already someone's sign-in (the owner's other phone): the credential to sign in to it instead. */
+  /** This Google account already has an account here (the owner's other phone, or their dashboard): the credential to sign in to it instead. */
   | { status: "already-used"; credential: AuthCredential | null }
   | { status: "cancelled" }
   | { status: "failed"; code: string };
@@ -21,28 +23,58 @@ export function isGoogleUser(user: User | null): boolean {
   return !!user && (user.providerData?.some((p) => p.providerId === "google.com") ?? false);
 }
 
-/** Links Google to the phone's anonymous sign-in, so the account is the same one that started its live links. `credential`
- * is for tests (and a redirect); in the app Google's own pop-up is opened. If the Google account already belongs to
- * another sign-in the answer says so and nothing changes yet. */
+/** What a failed Google sign-in means, from Firebase's error code. */
+function fromError(err: unknown, credential: AuthCredential | undefined): GoogleSignIn {
+  const code = errorCode(err);
+  if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
+    return { status: "already-used", credential: credential ?? GoogleAuthProvider.credentialFromError(err as never) };
+  }
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return { status: "cancelled" };
+  return { status: "failed", code };
+}
+
+/** Links Google to the phone's anonymous sign-in, so the account is the same one that started its live links.
+ *
+ * In the app the page goes to Google and back (redirect, not a pop-up: on phones a pop-up loses its sign-in state, the
+ * way the dashboard that shares this Firebase project found out), and the answer is read on return by
+ * `finishGoogleRedirect`. `credential` is for tests, where there is no Google: it links at once. */
 export async function startGoogleSignIn(auth: Auth, credential?: AuthCredential): Promise<GoogleSignIn> {
   const user = auth.currentUser;
   try {
-    if (user && user.isAnonymous) {
-      if (credential) await linkWithCredential(user, credential);
-      else await linkWithPopup(user, new GoogleAuthProvider());
-    } else if (credential) await signInWithCredential(auth, credential);
-    else await signInWithPopup(auth, new GoogleAuthProvider());
-    // the Google sign-in is on the token only after it is refreshed, and the database rules read it from there
-    await auth.currentUser?.getIdToken(true);
-    return { status: "linked" };
-  } catch (err) {
-    const code = errorCode(err);
-    if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
-      return { status: "already-used", credential: credential ?? GoogleAuthProvider.credentialFromError(err as never) };
+    if (credential) {
+      if (user && user.isAnonymous) await linkWithCredential(user, credential);
+      else await signInWithCredential(auth, credential);
+      // the Google sign-in is on the token only after it is refreshed, and the database rules read it from there
+      await auth.currentUser?.getIdToken(true);
+      return { status: "linked" };
     }
-    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return { status: "cancelled" };
-    return { status: "failed", code };
+    if (user && user.isAnonymous) await linkWithRedirect(user, new GoogleAuthProvider());
+    else await signInWithRedirect(auth, new GoogleAuthProvider());
+    return { status: "redirecting" };
+  } catch (err) {
+    return fromError(err, credential);
   }
+}
+
+const redirectResults = new WeakMap<object, Promise<GoogleSignIn | null>>();
+
+/** On the way back from Google: what happened, or null when this page load isn't a return from Google. Read once per
+ * page (a second ask gets the same answer). Never throws. */
+export function finishGoogleRedirect(auth: Auth): Promise<GoogleSignIn | null> {
+  const known = redirectResults.get(auth);
+  if (known) return known;
+  const result = (async (): Promise<GoogleSignIn | null> => {
+    try {
+      const back = await getRedirectResult(auth);
+      if (!back) return null;
+      await back.user.getIdToken(true);
+      return { status: "linked" };
+    } catch (err) {
+      return fromError(err, undefined);
+    }
+  })();
+  redirectResults.set(auth, result);
+  return result;
 }
 
 /** Signs in to the Google account that already exists (after the person agreed), instead of linking it. */

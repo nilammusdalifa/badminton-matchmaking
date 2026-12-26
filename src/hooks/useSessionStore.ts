@@ -1602,7 +1602,7 @@ export function useSessionStore() {
     email: account.email,
     detached: account.detached,
     busy: account.busy,
-    error: account.error ? (account.error === "auth/popup-blocked" ? copy.account.popupBlocked : copy.account.signInFailed) : null,
+    error: account.error ? (account.error === "auth/unauthorized-domain" ? copy.account.unauthorizedDomain : copy.account.signInFailed) : null,
     onDismissError: account.dismissError,
     switching: account.switching ? { hasLiveNight: account.switching.hasLiveNight } : null,
     hasLiveNight: !isFirstRun(state.players.length, state.courts.length),

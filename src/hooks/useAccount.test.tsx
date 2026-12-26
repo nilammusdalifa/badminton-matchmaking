@@ -14,6 +14,7 @@ const af = vi.hoisted(() => ({
   subscribed: [] as string[],
   writes: [] as { regulars: { id: string }[]; sessions: { id: string }[]; remove: { regulars: string[]; sessions: string[] } }[],
   signIn: null as null | (() => Promise<unknown>),
+  redirect: null as unknown,
   switchOk: true,
   deleted: [] as string[],
   signedOut: 0,
@@ -47,6 +48,7 @@ vi.mock("../lib/accountFirebase", () => ({
     af.writes.push({ regulars: up.regulars, sessions: up.sessions, remove });
   }),
   startGoogleSignIn: vi.fn(() => af.signIn!()),
+  finishGoogleRedirect: vi.fn(async () => af.redirect),
   signInToExisting: vi.fn(async () => af.switchOk),
   signOutAccount: vi.fn(async () => {
     af.signedOut += 1;
@@ -98,9 +100,11 @@ describe("the owner's account on this phone", () => {
     af.deleted = [];
     af.signedOut = 0;
     af.switchOk = true;
+    af.redirect = null;
     af.onData = null;
     af.onGone = null;
     vi.mocked(accountFirebase.ensureGroup).mockClear();
+    vi.mocked(accountFirebase.signInToExisting).mockClear();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -202,12 +206,46 @@ describe("the owner's account on this phone", () => {
     expect(onIdentityChanged).not.toHaveBeenCalled();
   });
 
-  it("says so when Google couldn't be reached, and carries on without the account", async () => {
+  it("pressing Sign in sends the page to Google and stays busy until it comes back", async () => {
     af.user = anonUser();
-    af.signIn = async () => ({ status: "failed", code: "auth/popup-blocked" });
+    af.signIn = async () => ({ status: "redirecting" });
     const { result } = setup();
     await act(async () => result.current.account.signIn());
-    expect(result.current.account.error).toBe("auth/popup-blocked");
+    expect(result.current.account.busy).toBe(true);
+    expect(result.current.account.error).toBeNull();
+  });
+
+  it("back from Google, linked: the account is picked up", async () => {
+    af.user = googleUser();
+    af.redirect = { status: "linked" };
+    const { result, onIdentityChanged } = setup();
+    await waitFor(() => expect(af.subscribed).toEqual(["gtest1234"]));
+    expect(result.current.account.signedIn).toBe(true);
+    expect(onIdentityChanged).not.toHaveBeenCalled();
+  });
+
+  it("back from Google, and that account already exists here (the owner has signed in to the dashboard before): asks before switching, with the live-link warning", async () => {
+    af.user = anonUser();
+    af.redirect = { status: "already-used", credential: { id: "cred" } };
+    const { result, onIdentityChanged } = setup({ hasLiveNight: () => true });
+    await waitFor(() => expect(result.current.account.switching).toMatchObject({ hasLiveNight: true }));
+    expect(accountFirebase.signInToExisting).not.toHaveBeenCalled();
+    expect(onIdentityChanged).not.toHaveBeenCalled();
+  });
+
+  it("back from Google with an error: says so", async () => {
+    af.user = anonUser();
+    af.redirect = { status: "failed", code: "auth/unauthorized-domain" };
+    const { result } = setup();
+    await waitFor(() => expect(result.current.account.error).toBe("auth/unauthorized-domain"));
+  });
+
+  it("says so when Google couldn't be reached, and carries on without the account", async () => {
+    af.user = anonUser();
+    af.signIn = async () => ({ status: "failed", code: "auth/unauthorized-domain" });
+    const { result } = setup();
+    await act(async () => result.current.account.signIn());
+    expect(result.current.account.error).toBe("auth/unauthorized-domain");
     expect(result.current.account.status).toBe("local");
     af.signIn = async () => ({ status: "cancelled" });
     act(() => result.current.account.dismissError());

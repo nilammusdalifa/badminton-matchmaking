@@ -8,7 +8,7 @@ import { onIdTokenChanged } from "firebase/auth";
 import { onValue, ref } from "firebase/database";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearAccountMeta, loadAccountMeta, saveAccountMeta, type AccountMeta } from "../lib/accountMeta";
-import { deleteAccount, ensureGroup, isGoogleUser, signInToExisting, signOutAccount, startGoogleSignIn, subscribeAccount, writeAccountItems } from "../lib/accountFirebase";
+import { deleteAccount, ensureGroup, finishGoogleRedirect, isGoogleUser, signInToExisting, signOutAccount, startGoogleSignIn, subscribeAccount, writeAccountItems } from "../lib/accountFirebase";
 import { parseRemoteLibrary, reconcile } from "../lib/accountSync";
 import { auth, database, firebaseConfigured } from "../lib/firebase";
 import type { Library } from "../lib/library";
@@ -71,6 +71,23 @@ export function useAccount(opts: AccountOptions) {
     } catch {
       return; // not a Firebase database we can watch: never "Saved"
     }
+  }, [active]);
+
+  // Back from Google (the page went there and returned): what it said. Read once per page.
+  useEffect(() => {
+    if (!active || !auth) return;
+    let cancelled = false;
+    void finishGoogleRedirect(auth).then((back) => {
+      if (cancelled || !back) return;
+      setSignInVersion((n) => n + 1);
+      if (back.status === "already-used") {
+        if (back.credential) setSwitching({ credential: back.credential, hasLiveNight: optsRef.current.hasLiveNight() });
+        else setError("failed");
+      } else if (back.status === "failed") setError(back.code);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [active]);
 
   const google = active && isGoogleUser(user);
@@ -167,6 +184,8 @@ export function useAccount(opts: AccountOptions) {
     setBusy(true);
     setError(null);
     const result = await startGoogleSignIn(auth);
+    // on its way to Google the page stays busy: it is about to leave and will read the answer when it comes back
+    if (result.status === "redirecting") return;
     setBusy(false);
     setSignInVersion((n) => n + 1);
     if (result.status === "already-used") {

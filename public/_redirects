@@ -1,0 +1,5 @@
+# Serve Firebase's sign-in helper from this site's own domain. With the auth domain on *.firebaseapp.com, phones
+# (storage partitioning) lose the sign-in state on the way back from Google and fail with "Unable to process request
+# due to missing initial state". The same lines are in the dashboard that shares this Firebase project.
+/__/auth/*      https://smash-match-80a09.firebaseapp.com/__/auth/:splat      200!
+/__/firebase/*  https://smash-match-80a09.firebaseapp.com/__/firebase/:splat  200!
