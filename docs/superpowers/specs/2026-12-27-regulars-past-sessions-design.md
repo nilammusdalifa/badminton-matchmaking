@@ -188,4 +188,12 @@ The emulator tests take `EMULATOR_DB_PORT` / `EMULATOR_AUTH_PORT` (default 9000 
   nothing breaks. A redirect fallback is not built.
 - Google sign-in has to be switched on in the Firebase console, the app's domain added to its authorized domains, and the
   rules deployed, before it works for real (steps in the report). Nothing is deployed from this branch.
+- Same Firebase project as the dashboard (`smash-match-80a09`). The dashboard uses Firestore (`sessions`, `venues`), the
+  app the Realtime Database, so `database.rules.json` doesn't touch the dashboard's data; but a deploy replaces the whole
+  Realtime Database rule set, so compare it with the rules shown in the console first. If the owner already signed in to
+  the dashboard with Google, that Google account already exists in the project: the app's first sign-in then takes the
+  "use the account you already have" path (switch, and tonight moves to a new link) instead of linking.
+- Checked from the live site on 2026-12-27: Google sign-in is enabled for the project; the authorized domains are
+  `localhost`, the two Firebase hosts and `gobadmin-dashboard.netlify.app`. The app's own domain `gobadmin.netlify.app` is
+  not on the list, so Google's pop-up is refused there until it is added.
 - Two nights that happen to share a name and the same date are two nights (they have different ids); only people are joined by name.
