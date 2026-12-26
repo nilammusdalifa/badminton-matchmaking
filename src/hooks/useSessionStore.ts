@@ -121,6 +121,7 @@ import type {
   ShareRankingEntry,
   WaitingEntry,
   TierCheckEntry,
+  ConfirmTierEntry,
 } from "../types.viewmodel";
 
 /** The live session as it was when New Session emptied everything, kept so
@@ -1442,6 +1443,24 @@ export function useSessionStore() {
         : [],
     [isOwner, state.players, state.matches, confirmTier, setPlayerTier, hideSuggestion, toggleWatch],
   );
+
+  // Confirm tiers: every checked-in player whose tier is only a guess and who hasn't finished a match yet. After
+  // their first match the tier check card takes over (it only lists players who have finished one), so nobody is in both.
+  const confirmTiersVM = useMemo<ConfirmTierEntry[]>(() => {
+    if (!isOwner) return [];
+    const finished = new Set<string>();
+    for (const m of state.matches) if (m.status === "completed") for (const id of [...m.t1, ...m.t2]) finished.add(id);
+    return state.players
+      .filter((p) => p.tierUnconfirmed && (p.status === "ready" || p.status === "paused") && !finished.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        level: p.level,
+        // tapping the tier already shown keeps it: the same as "Keep" on the tier card
+        onSet: (level: SkillLevel) => (level === p.level ? confirmTier(p.id) : setPlayerTier(p.id, level)),
+      }));
+  }, [isOwner, state.players, state.matches, confirmTier, setPlayerTier]);
+  const confirmListed = useCallback(() => confirmTiers(confirmTiersVM.map((c) => c.id)), [confirmTiers, confirmTiersVM]);
 
   // ---- regulars: the picker, and the Regulars screen in Manage ------------------------
   const regularTierText = (r: Regular) => (r.tierConfirmed ? r.tier : r.tier + "?");
@@ -2768,6 +2787,8 @@ export function useSessionStore() {
     session: {
       tierChecks: tierChecksVM,
       onConfirmAllTiers: confirmTiers,
+      confirmTiers: confirmTiersVM,
+      onConfirmListed: confirmListed,
       scoresToAdd: scoresToAddVM,
       playersCount: state.players.length,
       courtsCount: state.courts.length,

@@ -9,11 +9,13 @@ interface LevelPickerProps {
   onChange: (level: SkillLevel) => void;
   /** Kept for callers; both sizes are 44px, the minimum for a thumb. */
   size?: "sm" | "md";
+  /** What a screen reader calls the group; "Tier (A strongest, D newest)" when not given. */
+  label?: string;
 }
 
-export function LevelPicker({ value, onChange, size = "md" }: LevelPickerProps) {
+export function LevelPicker({ value, onChange, size = "md", label }: LevelPickerProps) {
   return (
-    <div className={styles.group} role="group" aria-label={copy.manage.tierGroup}>
+    <div className={styles.group} role="group" aria-label={label ?? copy.manage.tierGroup}>
       {LEVELS.map((level) => (
         <button
           key={level}

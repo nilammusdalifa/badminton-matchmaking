@@ -386,3 +386,13 @@ export interface ConfirmViewModel {
 }
 
 export type { PauseReason };
+
+/** A checked-in player whose tier is still a guess, on the Confirm tiers card. */
+export interface ConfirmTierEntry {
+  id: string;
+  name: string;
+  /** The tier listed now. */
+  level: SkillLevel;
+  /** One tap on a tier: confirms it, whether it is the one listed or another. */
+  onSet: (level: SkillLevel) => void;
+}

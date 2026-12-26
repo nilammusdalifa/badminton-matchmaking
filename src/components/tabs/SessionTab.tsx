@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CourtCard } from "../CourtCard";
+import { ConfirmTiersCard } from "../ConfirmTiersCard";
 import { TierCheckCard } from "../TierCheckCard";
 import { ScoresToAddCard } from "../ScoresToAddCard";
 import { WinMark } from "../WinMark";
@@ -47,6 +48,8 @@ export function SessionTab({
   playerOptions,
   tierChecks,
   onConfirmAllTiers,
+  confirmTiers = [],
+  onConfirmListed = () => {},
   scoresToAdd,
   hideTier,
   readOnly,
@@ -242,6 +245,7 @@ export function SessionTab({
   return (
     <div className={styles.layout}>
       <div className={styles.mainCol}>
+      {!readOnly && <ConfirmTiersCard rows={confirmTiers} onConfirmAll={onConfirmListed} />}
       <div className={styles.section}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{copy.session.live}</h1>

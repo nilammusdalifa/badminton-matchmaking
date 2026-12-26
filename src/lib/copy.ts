@@ -683,6 +683,14 @@ export const copy = {
     guess: "Tier is a guess",
   },
 
+  // ---- confirm tiers ----------------------------------------------------------
+  confirmTiers: {
+    title: "Confirm tiers",
+    hint: "Tap each player's tier to confirm it, even if it is already the one shown. You can start a match any time.",
+    pickFor: (name: string) => `Tier for ${name}`,
+    confirmAll: "Confirm all as listed",
+  },
+
   // ---- toasts -------------------------------------------------------------
   toast: {
     usedRegular: (name: string) => `${name} is one of your regulars. Added with their saved tier.`,
