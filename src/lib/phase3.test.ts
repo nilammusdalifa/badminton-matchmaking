@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Court, Match } from "../types";
-import { pickSummary, backFromLeft, buildTierChecks, canUndoLeave, courtSuggestions, formOf, leavePlayer, makeBlankPlayer, markReady, matchesSinceTier, nextMatchNumber, planQueue, restoreRequests, setTier, takeRequests } from "./session";
+import { pickSummary, backFromLeft, buildTierChecks, canUndoLeave, courtSuggestions, leavePlayer, makeBlankPlayer, markReady, matchesSinceTier, nextMatchNumber, planQueue, restoreRequests, setTier, takeRequests } from "./session";
 
 // Phase 3 of the matchmaking audit (2026-12-25).
 const m = (id: string, num: number, courtId = "1"): Match => ({ id, round: 0, num, courtId, status: "completed", t1: ["a", "b"], t2: ["c", "d"], s1: 21, s2: 10, elapsedAtTick0: 0 });
@@ -99,13 +99,6 @@ describe("finding 12: the tier mark is a time, not a place in the match list (QA
     const after = [early[0], early[2], early[3], ...later];
     expect(matchesSinceTier("me", moved, after).map((x) => x.num)).toEqual([5, 6, 7]);
     expect(matchesSinceTier("me", moved, [...after, at(70, 8)]).map((x) => x.num)).toEqual([5, 6, 7, 8]);
-  });
-
-  it("form and the tier suggestion count the same later matches", () => {
-    const early = [at(0, 1), at(10, 2)];
-    const moved = setTier(players(), "me", "A", early, T0 + 15 * 60000)[0];
-    const later = [at(20, 3), at(30, 4), at(40, 5)];
-    expect(formOf("me", moved, [early[1], ...later])).toBe("streak");
   });
 
   it("still reads a session saved with the old count", () => {

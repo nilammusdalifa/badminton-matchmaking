@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy } from "./copy";
 import type { Match, Player, ResultMode, SkillLevel, Suggestion, QueueItem } from "../types";
-import { matchesSinceTier, formOf, withoutForm, plannedChoices, nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
+import { matchesSinceTier, plannedChoices, nextMatchAllowed, pickerOptions, endRunningMatch, finishMatch, scoreWinnerLater, pendingScores, finishingPlayers, pickIntoSlots, isPlaying, readyPool, changeTier, buildTierChecks, tierLabel, setTier, splitPoints, handPickWarnings, joinRotation, priorityScore, rotationGames, isBehind, bestSplitGap, tierPointsOf, buildCounterSnapshot, cancelMatchPlayers, buildHighlights, shortName, dropStarted, planQueue, lockedCount, lockableWaiting, openCourts, resetPlayersForNewSession, applyAfterMatch, playerPriority, markReady, applyLiveScore, buildGamesPlayed, buildStandings, buildSessionSummary, expectedValue, gameValue, performanceScore, pointsShare, scoreLabel, winRate, applyMatchStart, buildSuggestion, canRemovePlayer, courtCloseReminders, courtsDueToPause, courtSuggestions, fewPlayersHint, initialsFor, isCourtClosingSoon, isCourtKeptOpen, isCourtPastClosing, keepCourtOpen, pairCounts, pickBalancedFoursome, pickFour, resetCourtsForNewSession, resumeCourt, scheduleEndTime, isFirstRun, liveScoreFor, makeBlankPlayer, nameTaken, photoReminderMinutes, rankPlayers, recomputePlayerStats, smallGroup, syncFingerprint, tinyGroup, withListDefaults } from "./session";
 
 const player = (name: string): Player => makeBlankPlayer(name.toLowerCase(), name, "B", "ready");
 
@@ -2231,35 +2231,10 @@ describe("plannedChoices", () => {
   });
 });
 
-describe("form", () => {
+describe("tier marks and since-tier matches", () => {
   // results for "me", oldest first: W won, L lost, T tied (or no winner)
   const run = (results: string): Match[] =>
     [...results].map((r, i) => completed("f" + i, ["me", "p"], ["x", "y"], r === "W" ? 21 : r === "L" ? 10 : 15, r === "W" ? 10 : r === "L" ? 21 : 15));
-
-  it("a streak is three wins in the last four, a struggle three losses", () => {
-    for (const r of ["WWW", "LWWW", "WWWW"]) expect(formOf("me", undefined, run(r))).toBe("streak");
-    for (const r of ["LLL", "WLLL", "LLLL"]) expect(formOf("me", undefined, run(r))).toBe("struggling");
-  });
-
-  it("two matches, or a mixed record, is no form", () => {
-    for (const r of ["", "W", "WW", "WWLL", "WLWL", "LLW"]) expect(formOf("me", undefined, run(r))).toBeUndefined();
-  });
-
-  it("ties are skipped before taking the last four", () => {
-    expect(formOf("me", undefined, run("WTWW"))).toBe("streak");
-    expect(formOf("me", undefined, run("WWT"))).toBeUndefined();
-    expect(formOf("me", undefined, [completed("n", ["me", "p"], ["x", "y"], 0, 0), ...run("WW")])).toBeUndefined();
-  });
-
-  it("only matches since the tier was set count", () => {
-    expect(formOf("me", 2, run("WWLLL"))).toBe("struggling");
-    expect(formOf("me", 3, run("WWLLL"))).toBeUndefined();
-  });
-
-  it("an unscored or uncounted match is not part of it", () => {
-    const pending: Match = { ...completed("q", ["me", "p"], ["x", "y"], 0, 0), counted: false, scorePending: true };
-    expect(formOf("me", undefined, [pending, ...run("WW")])).toBeUndefined();
-  });
 
   it("matchesSinceTier keeps what came after the tier was set, uncounted matches included", () => {
     const uncounted: Match = { ...completed("u", ["me", "p"], ["x", "y"], 5, 5), counted: false };
@@ -2281,34 +2256,7 @@ describe("form", () => {
     const moved = changeTier(base, [], "me", "A", early, T0 + 3.5 * 60000).players.find((q) => q.id === "me")!;
     const later = [completed(id(4), ["me", "p"], ["x", "y"], 21, 10), completed(id(5), ["me", "p"], ["x", "y"], 21, 10)];
     const scored = { ...completed(id(2), ["me", "p"], ["x", "y"], 21, 10) }; // the score is added afterwards
-    expect(formOf("me", moved, [early[0], scored, early[2], ...later])).toBeUndefined();
     expect(matchesSinceTier("me", moved, [early[0], scored, early[2], ...later]).map((m) => m.id)).toEqual([id(4), id(5)]);
-  });
-
-  it("recomputePlayerStats gives the form, and no form key to anyone without it", () => {
-    const players = ["me", "p", "x", "y"].map((id) => makeBlankPlayer(id, id, "C", "ready"));
-    const out = recomputePlayerStats(players, run("WWW"));
-    expect(out.find((q) => q.id === "me")!.form).toBe("streak");
-    expect(out.find((q) => q.id === "x")!.form).toBe("struggling");
-    const flat = recomputePlayerStats(players, run("WW"));
-    expect("form" in flat.find((q) => q.id === "me")!).toBe(false);
-  });
-
-  it("splitPoints adds half a tier for a streak and takes half off for a struggle", () => {
-    expect(splitPoints({ level: "C" })).toBe(1);
-    expect(splitPoints({ level: "C", form: "streak" })).toBe(1.5);
-    expect(splitPoints({ level: "C", form: "struggling" })).toBe(0.5);
-    expect(splitPoints({ level: "B", tierUnconfirmed: true, form: "streak" })).toBe(1.5);
-  });
-
-  it("a streak player gets the weaker partner and a struggling one the stronger", () => {
-    const T = (id: string, level: SkillLevel, form?: "streak" | "struggling"): Player => ({ ...makeBlankPlayer(id, id, level, "ready"), ...(form ? { form } : {}) });
-    const hot = pickBalancedFoursome([T("a", "A"), T("b", "B"), T("c1", "C", "streak"), T("c2", "C")]);
-    const withHot = [hot.team1, hot.team2].find((t) => t.some((q) => q.id === "c1"))!;
-    expect(withHot.map((q) => q.id)).toContain("b");
-    const cold = pickBalancedFoursome([T("a", "A"), T("b", "B"), T("c1", "C", "struggling"), T("c2", "C")]);
-    const withCold = [cold.team1, cold.team2].find((t) => t.some((q) => q.id === "c1"))!;
-    expect(withCold.map((q) => q.id)).toContain("a");
   });
 
   it("changeTier restarts the count and clears the watch and a hidden suggestion", () => {
@@ -2324,12 +2272,6 @@ describe("form", () => {
     expect("tierSetAt" in fresh).toBe(false);
   });
 
-  it("the match note names a player on a streak", () => {
-    const four = ["Dery", "Ana", "Eko", "Fani"].map((n) => ({ ...makeBlankPlayer(n.toLowerCase(), n, "B", "ready"), ...(n === "Dery" ? { form: "streak" as const } : {}) }));
-    const sug = buildSuggestion(four, [], [], [], 0)!;
-    expect(sug.balanceNote).toContain(copy.reason.form("Dery", "streak"));
-    expect(buildSuggestion(withoutForm(four), [], [], [], 0)!.balanceNote).not.toContain(copy.reason.form("Dery", "streak"));
-  });
 });
 
 describe("tier suggestions and the watch mark", () => {

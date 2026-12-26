@@ -213,19 +213,8 @@ describe("Scores to add", () => {
   });
 });
 
-describe("form tags and keeping an eye on", () => {
+describe("keeping an eye on", () => {
   afterEach(cleanup);
-  const withForm = () => {
-    const base = props();
-    return base.waitingVM.map((w, i) => (i === 0 ? { ...w, form: "streak" as const } : w));
-  };
-
-  it("shows a form tag beside the name, and a watcher who cannot see tiers does not see it", () => {
-    expect(renderText(<SessionTab {...props({ waitingVM: withForm() })} />)).toContain(copy.session.formTag("streak"));
-    expect(renderText(<SessionTab {...props({ waitingVM: withForm() })} readOnly hideTier />)).not.toContain(copy.session.formTag("streak"));
-    expect(renderText(<SessionTab {...props()} />)).not.toContain(copy.session.formTag("streak"));
-  });
-
   it("the row actions offer Keep an eye on, and Stop watching when they already are", () => {
     const onToggleWatch = vi.fn();
     const waitingVM = props().waitingVM.map((w, i) => (i === 0 ? { ...w, onToggleWatch } : w));

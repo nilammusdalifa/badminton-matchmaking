@@ -46,8 +46,6 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
     onToggleHardGames() {},
     hardEvery: 2,
     onSetHardEvery() {},
-    pairByForm: true,
-    onTogglePairByForm() {},
     courtHours: [],
     onSetCourtClosesAt() {},
     onOpenSetup() {},
@@ -104,16 +102,10 @@ describe("ManageTab: how often level rounds happen", () => {
 describe("ManageTab: pair by form", () => {
   afterEach(cleanup);
 
-  it("shows the switch, reflects the setting and calls the toggle", () => {
-    const onTogglePairByForm = vi.fn();
-    render(<ManageTab {...props({ pairByForm: true, onTogglePairByForm })} />);
-    const box = screen.getByRole("checkbox", { name: new RegExp(copy.manage.pairByForm) }) as HTMLInputElement;
-    expect(box.checked).toBe(true);
-    fireEvent.click(box);
-    expect(onTogglePairByForm).toHaveBeenCalledTimes(1);
-    cleanup();
-    render(<ManageTab {...props({ pairByForm: false })} />);
-    expect((screen.getByRole("checkbox", { name: new RegExp(copy.manage.pairByForm) }) as HTMLInputElement).checked).toBe(false);
+  it("has no switch for it any more: pairing by form is always on", () => {
+    render(<ManageTab {...props()} />);
+    expect(screen.queryByRole("checkbox", { name: /pair by form/i })).toBeNull();
+    expect(screen.queryByText(/pair by form/i)).toBeNull();
   });
 });
 

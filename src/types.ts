@@ -32,8 +32,6 @@ export interface Player {
   tierSetAt?: number;
   /** Their counted match count when "Not yet" was tapped on a tier suggestion. Absent means never. */
   suggestHiddenAt?: number;
-  /** Tonight's form (see `formOf`), derived from the matches every time and never saved. */
-  form?: "streak" | "struggling";
   /** True while half the checked-in group or more is new (see `mostlyNew`): then a guessed tier counts in full for team
    * balance. Derived with the stats every time, the same for everyone in the group, and never saved. */
   splitFull?: true;

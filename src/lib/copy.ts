@@ -110,7 +110,6 @@ export const copy = {
     /** " · Tier B" after a name; the middle dot is an escape so a byte-level slip cannot corrupt it. */
     keepWatching: "Keep an eye on",
     stopWatching: "Stop watching",
-    formTag: (kind: "streak" | "struggling") => (kind === "streak" ? "on a streak" : "struggling"),
     nameTier: (level: string) => ` \u00b7 Tier ${level}`,
     /** Joins the parts of one line ("note · reason"). */
     dotJoin: (parts: string[]) => parts.join(" \u00b7 "),
@@ -332,8 +331,6 @@ export const copy = {
     addCourt: "Add a court",
     lockPlanned: "Lock planned matches",
     hardMatches: "Hard matches",
-    pairByForm: "Pair by form",
-    pairByFormHint: "A player on a winning run is paired more demandingly and one on a losing run more kindly, by never more than half a tier.",
     hardEveryTitle: "How often",
     hardEvery: (n: 1 | 2 | 3) => (n === 1 ? "Every round" : n === 2 ? "Every 2nd round" : "Every 3rd round"),
     closingHint: "Set a closing time to get a reminder to pause the court.",
@@ -588,7 +585,6 @@ export const copy = {
     requestedPartners: (a: string, b: string) => `${a} & ${b} requested as partners`,
     othersByWait: "Others chosen by waiting time",
     opponentsClosest: (mine: string, theirs: string) => `Opponents closest in tier (${mine} vs ${theirs})`,
-    form: (name: string, kind: "streak" | "struggling") => (kind === "streak" ? `${name} on a streak` : `${name} struggling`),
     hardMatch: "Hard match",
     noDMatch: "No-D match",
     lowerMatch: "Lower match",

@@ -39,12 +39,6 @@ describe("the note under a match says whether the teams are balanced", () => {
     expect(copy.reason.balanced("No-D match · ", "A+C", "C+C")).toBe("No-D match · Teams balanced by tier (A+C vs C+C)");
   });
 
-  it("keeps the form notes after it", () => {
-    const players = ["B", "B", "B", "D"].map((l, i) => mk("p" + i, l as SkillLevel, i === 0 ? { form: "streak" as const } : {}));
-    const s = buildSuggestion(players, [], [], [], 0)!;
-    expect(s.balanceNote).toMatch(/^Teams are uneven .* · .*streak/);
-  });
-
   it("does not call a match uneven when a host can even it out", () => {
     const players = group("BBBA", (i) => (i === 3 ? { isHost: true } : {}));
     // 4 listed hosts-aside players would be B+B v B+A; the host plays to the team, so there is nothing to call uneven

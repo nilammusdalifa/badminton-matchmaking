@@ -568,22 +568,7 @@ describe("level rounds on the 2 December roster", () => {
   });
 });
 
-describe("pair by form", () => {
-  const ONE_MATCH_MIN = 20; // a match runs 14-23 minutes
-  // results follow hidden skill, so a streak or a struggle means something
-  const night = { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4 as const, misjudge: 0.4 }, skillResults: true as const };
-
-  it("pairing by form does not make matches more lopsided or rotation worse", () => {
-    for (const shuffled of [true, false]) {
-      const off = summarize({ ...night, pairByForm: false }, NIGHTS, shuffled);
-      const on = summarize({ ...night, pairByForm: true }, NIGHTS, shuffled);
-      expect(on.lopsidedShare).toBeLessThanOrEqual(off.lopsidedShare + 0.01);
-      expect(on.gap).toBeLessThanOrEqual(off.gap);
-      expect(on.inARow).toBeLessThanOrEqual(2);
-      expect(on.maxWaitMin).toBeLessThanOrEqual(off.maxWaitMin + ONE_MATCH_MIN);
-    }
-  });
-
+describe("hard matches and the share of them", () => {
   it("at every round no upper player's hard matches pass half of theirs by more than one", () => {
     const roster = { players: 14, levels: [5, 1, 7, 1] as [number, number, number, number], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 1 as const };
     expect(summarize(roster, NIGHTS, true).maxHardOver).toBeLessThanOrEqual(1);
@@ -605,8 +590,7 @@ describe("sim report", () => {
       ["14 players (2 Dec roster), level rounds every round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 1 }],
       ["14 players (2 Dec roster), level rounds every 2nd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 2 }],
       ["14 players (2 Dec roster), level rounds every 3rd round", { players: 14, levels: [5, 1, 7, 1], courts: twoCourts, planAhead: true, hardGames: true, hardEvery: 3 }],
-      ["14 players, results follow skill, pair by form off", { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4, misjudge: 0.4 }, skillResults: true, pairByForm: false }],
-      ["14 players, results follow skill, pair by form on", { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4, misjudge: 0.4 }, skillResults: true, pairByForm: true }],
+      ["14 players, results follow skill", { players: 14, courts: twoCourts, planAhead: true, hardGames: true, skill: { tiers: 4, misjudge: 0.4 }, skillResults: true }],
     ];
     const pct = (x: number) => Math.round(x * 100) + "%";
     const lines = [
@@ -658,7 +642,7 @@ describe("unconfirmed newcomers", () => {
 describe("a group where half or all are new and nobody is confirmed", () => {
   const scorecardTwo = [both("19:00", "22:00"), both("19:00", "22:00")];
   const scorecardThree = [both("19:00", "21:50"), both("19:00", "21:50"), both("19:00", "21:50")];
-  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true };
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, tierResults: true };
   const cases: [string, Partial<Scenario>][] = [
     ["8 on 2 courts", { players: 8, courts: scorecardTwo }],
     ["11 on 2 courts (5A/3B/3C)", { players: 11, courts: scorecardTwo, levels: [5, 3, 3] }],
@@ -679,7 +663,7 @@ describe("a group where half or all are new and nobody is confirmed", () => {
 // player still gets 3 hard games and carries a C/D at most twice (with none planned they carried up to 7 times; organizer chose this).
 describe("8 players with exactly four at A or B and Hard matches on", () => {
   const both2 = [both("19:00", "22:00"), both("19:00", "22:00")];
-  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true, players: 8, courts: both2 };
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, tierResults: true, players: 8, courts: both2 };
   it("2 of each tier: 13 different groups in 17 matches (10 before), the A/B players still get their hard matches", () => {
     const r = summarize({ ...base, levels: [2, 2, 2, 2] } as Scenario, 100, true);
     expect(r.foursomes).toBeGreaterThanOrEqual(13);
@@ -698,7 +682,7 @@ describe("8 players with exactly four at A or B and Hard matches on", () => {
 // about 10% of other mixed matches. A no-D match is now made only from a four that can be split evenly, as listed and as team balance counts.
 describe("no-D matches with few A/B players", () => {
   const both2 = [both("19:00", "22:00"), both("19:00", "22:00")];
-  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true, courts: both2 };
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, tierResults: true, courts: both2 };
   const rosters: [string, number, Scenario["levels"]][] = [
     ["3 A/B of 12 (1A 2B 5C 4D)", 12, [1, 2, 5, 4]],
     ["4 A/B of 12 (2A 2B 4C 4D)", 12, [2, 2, 4, 4]],

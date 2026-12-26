@@ -371,4 +371,20 @@ describe("audit findings", () => {
     const back = renderHook(() => useSessionStore());
     expect(back.result.current.manage.hardNote).toBeNull();
   });
+  it("Pair by form is gone: a session saved with it still opens, Manage has no switch, and a winning run changes nothing about the teams, notes or tags", () => {
+    // four players, p0+p1 have beaten p2+p3 three times
+    const T = Date.UTC(2026, 11, 25, 19, 0, 0);
+    const won = (n: number) => ({ id: "m" + (T + n * 60000), round: 0, num: n, courtId: "1", status: "completed", t1: ["p0", "p1"], t2: ["p2", "p3"], s1: 21, s2: 10, elapsedAtTick0: 0 });
+    for (const pairByForm of [true, false]) {
+      const base = saved(4, { matches: [won(1), won(2), won(3)], completedCount: 3, courts: [{ id: "1", name: "Court 1" }], pairByForm });
+      localStorage.setItem(KEY, JSON.stringify(base));
+      const { result, unmount } = renderHook(() => useSessionStore());
+      const manage = result.current.manage as unknown as Record<string, unknown>;
+      expect("pairByForm" in manage).toBe(false);
+      expect("onTogglePairByForm" in manage).toBe(false);
+      expect(court(result, "Court 1").suggestion!.reason).not.toMatch(/streak|struggling/);
+      expect(result.current.session.waitingVM.some((w) => "form" in w)).toBe(false);
+      unmount();
+    }
+  });
 });

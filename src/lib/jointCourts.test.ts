@@ -23,12 +23,13 @@ function replay(levels: string, rounds: string[]): { players: Player[]; matches:
   return { players: recomputePlayerStats(players, matches), matches };
 }
 
-// three 8-player nights (3 A, 3 B, 2 C) after four rounds, found by playing nights with the old one-court-at-a-time pick:
-// the next pair of matches had a four no split can even out (A+A+A+C style) though two even fours existed
+// three 8-player nights (3 A or B, 3 A or B, 2 C) after four rounds, found by searching random nights for the next pair of matches having
+// a four no split can even out (A+A+A+C style) when picked one court at a time, though two even fours existed. (The first versions of
+// these nights came from games where a streak had moved players half a tier; with that gone they were searched for again.)
 const NIGHTS: { levels: string; rounds: string[] }[] = [
-  { levels: "BCBACABA", rounds: ["p3,p1,p0,p2|p5,p4,p7,p6", "p0,p4,p2,p1|p3,p6,p5,p7", "p0,p1,p6,p4|p3,p7,p5,p2", "p5,p1,p0,p6|p3,p4,p7,p2"] },
-  { levels: "BBCABACA", rounds: ["p3,p2,p0,p1|p5,p6,p7,p4", "p0,p6,p1,p2|p3,p4,p5,p7", "p0,p2,p4,p6|p3,p7,p5,p1", "p5,p2,p0,p4|p3,p6,p7,p1"] },
-  { levels: "BCABBAAC", rounds: ["p2,p1,p0,p3|p5,p7,p6,p4", "p0,p7,p3,p1|p2,p4,p5,p6", "p0,p1,p4,p7|p2,p6,p5,p3", "p5,p1,p0,p4|p2,p7,p6,p3"] },
+  { levels: "BCCBAAAB", rounds: ["p4,p6,p3,p0|p5,p7,p2,p1", "p5,p7,p4,p3|p0,p1,p6,p2", "p4,p0,p1,p6|p7,p3,p2,p5", "p5,p3,p1,p0|p7,p4,p2,p6"] },
+  { levels: "ACCBAABB", rounds: ["p2,p3,p4,p1|p5,p6,p0,p7", "p7,p1,p3,p5|p4,p0,p2,p6", "p4,p7,p6,p1|p5,p3,p0,p2", "p5,p7,p2,p6|p1,p4,p3,p0"] },
+  { levels: "ABCBBACA", rounds: ["p2,p7,p4,p6|p5,p1,p3,p0", "p0,p4,p2,p1|p7,p3,p6,p5", "p2,p7,p6,p1|p3,p0,p4,p5", "p4,p1,p6,p0|p2,p5,p3,p7"] },
 ];
 
 const fourOf = (item: { team1: readonly string[]; team2: readonly string[] }, players: Player[]) => [...item.team1, ...item.team2].map((id) => players.find((p) => p.id === id)!);
@@ -151,9 +152,8 @@ describe("a run of plan slots is only the courts that start together", () => {
     ["p7", "B", 3, 0, 1, 2, 1790774280000], ["p8", "C", 4, 0, 2, 2, 1790774280000], ["p0", "A", 3, 0, 1, 2, 1790774280000],
     ["p2", "A", 3, 0, 1, 2, 1790774280000], ["p4", "B", 3, 0, 1, 2, 1790774280000], ["p11", "C", 4, 0, 2, 2, 1790774280000],
   ];
-  const form: Record<string, Player["form"]> = { p3: "streak", p6: "streak", p5: "struggling", p1: "struggling" };
   const players = levels.map(([id, level, games, skipped, consecutiveGames, maxConsecutive, idleSince]) => ({
-    ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), games, skipped, consecutiveGames, maxConsecutive, idleSince, ...(form[id] ? { form: form[id] } : {}),
+    ...makeBlankPlayer(id, id.toUpperCase(), level, "ready"), games, skipped, consecutiveGames, maxConsecutive, idleSince,
   }));
   const done = (id: string, courtId: string, t1: string[], t2: string[]): Match => ({ id, round: 0, num: 1, courtId, status: "completed", t1: [t1[0], t1[1]], t2: [t2[0], t2[1]], s1: 21, s2: 10, elapsedAtTick0: 0 });
   const matches: Match[] = [

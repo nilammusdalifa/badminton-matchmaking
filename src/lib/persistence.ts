@@ -23,7 +23,7 @@ export interface PersistedState {
   hardGames?: boolean;
   /** How often a hard game is due: 1 (every round), 2 or 3. Missing (saved before it existed) means 2. */
   hardEvery?: number;
-  /** "Pair by form": a streak or a struggle moves a player's team-balance points half a tier. Missing (saved before it existed) means on. */
+  /** Old sessions only: "Pair by form" was a Manage setting and is now always on, so this is no longer read or written. */
   pairByForm?: boolean;
   /** Games to 21 (win by 2, cap 30) or 30 (first to 30). Missing (saved before it existed) means 21. */
   pointsTo?: number;

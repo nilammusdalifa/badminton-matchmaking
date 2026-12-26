@@ -2,7 +2,7 @@ import { describe, it } from "vitest";
 import { summarize, type Scenario } from "./sim/night";
 
 /** The matchmaking scorecard (audit, 2026-12-25): 100 seeded nights per case with the app's
- * default settings (Hard matches every 2nd round, Pair by form, Lock planned matches), results
+ * default settings (Hard matches every 2nd round, Lock planned matches), results
  * that follow true tier, and the roster shuffled each night. Run with SCORECARD=1; it prints a
  * table (and SCORECARD_JSON=path also writes the numbers) so before and after can be compared. */
 const NIGHTS = Number(process.env.SCORECARD_NIGHTS ?? 100);
@@ -10,7 +10,7 @@ const both = (opens: string, closes: string) => ({ opens, closes });
 const two = [both("19:00", "22:00"), both("19:00", "22:00")];
 // 170 minutes of court time
 const three = [both("19:00", "21:50"), both("19:00", "21:50"), both("19:00", "21:50")];
-const defaults: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true };
+const defaults: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, tierResults: true };
 
 export const CASES: [string, Scenario][] = [
   ["8 on 2 courts", { players: 8, courts: two }],

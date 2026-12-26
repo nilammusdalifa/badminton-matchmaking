@@ -362,7 +362,6 @@ export function SessionTab({
                     <span className={styles.queueName}>
                       <span className={styles.queueNameText}>{w.name}</span>
                       {!hideTier && <span className={styles.waitingLevel}>{copy.session.nameTier(w.level)}</span>}
-                      {!hideTier && w.form && <span className={styles.waitingLevel}>{` \u00b7 ${copy.session.formTag(w.form)}`}</span>}
                     </span>
                     {isYou && <span className={styles.youTag}>{copy.session.youTag}</span>}
                   </span>

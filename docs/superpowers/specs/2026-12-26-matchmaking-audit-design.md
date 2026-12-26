@@ -203,3 +203,12 @@ Hard matches and Pair by form on by default, halving for a few new players, the 
   between hard matches (the first one still comes at the start). Manage says so beside the setting, only while it is on and not already every 3rd round. 8 players, 2 of each tier (scorecard defaults): 10 different groups in 17 matches to 13.1 (target about 16: not met; hard off 16.6),
   A/B players still get 3.0 hard games and carry a C/D at most twice. The organizer chose this over planning none (14 groups, but A/B players carried a C/D up to 7 times and got 1.6 hard games, which broke the existing check "upper players don't keep carrying").
   With 9 to 12 players and four A/B the same four repeat 0.1 to 0.9 times a night; the rule does not apply there.
+
+## Follow-up: Pair by form removed (2026-12-26)
+
+The Manage setting "Pair by form" is gone, and with it the feature: no balance nudge (`FORM_NUDGE`, `formOf`, `withoutForm`, `Player.form`), no "on a streak" note under a match (`copy.reason.form`), no queue tag (`copy.session.formTag`),
+no simulator option. Teams are balanced by tier alone (a guessed tier counts as before). Sessions saved with `pairByForm` still open; the value is ignored. Numbers: `docs/qa/scorecard/no-pair-by-form.md`.
+Why: the same nights with form off had fewer uneven matches in every case (8 players 4.9% to 0.0%, 12 on 3 courts 6.5% to 0.5%, 10 players 10.3% to 6.1%, 11 players 9.1% to 5.7%) with the same waits and rotation, and form never made matches
+less lopsided by more than 0.8 points even when tiers were misjudged. Cost: A with C partnerships up to 3 points more common. The Rankings tab's win/loss dots (`recentForm`) are a different thing and stay.
+The three recorded nights in `jointCourts.test.ts` were found with streaks moving points, and no longer showed the problem the shared partition fixes: new nights were searched for (the same four-round 8-player shape) and the tests pass on them and fail with the partition off (10 of 17).
+

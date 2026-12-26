@@ -1,7 +1,7 @@
 import type { Court, Match, Player, QueueItem, SkillLevel } from "../../types";
 import { carriesSinceHard, dCarriesSinceRelief, isHardMatch, isLower, isLowerMatch } from "../hardGames";
 import { queueReasons } from "../queueReasons";
-import { MAX_CONSECUTIVE, applyAfterMatch, applyMatchStart, courtSuggestions, holdOthers, offeredElsewhere, setTier, startsAtSameMoment, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf, withoutForm } from "../session";
+import { MAX_CONSECUTIVE, applyAfterMatch, applyMatchStart, courtSuggestions, holdOthers, offeredElsewhere, setTier, startsAtSameMoment, courtsDueToPause, dropStarted, joinRotation, lockableWaiting, lockedCount, makeBlankPlayer, markReady, openCourts, planQueue, playerPriority, readyPool, recomputePlayerStats, tierPointsOf } from "../session";
 
 /** Plays whole evenings through the app's own matchmaking functions — the
  * same ones the Session tab uses — with random game lengths, and measures how
@@ -41,8 +41,6 @@ export interface Scenario {
   hardGames?: boolean;
   /** How often a hard game (and a lower game) is due: every round, 2nd (default) or 3rd. */
   hardEvery?: 1 | 2 | 3;
-  /** Pair by form (a streak or a struggle moves a player's points half a tier). Default off in the simulations. */
-  pairByForm?: boolean;
   /** With `skill`: team 1 wins with the probability the hidden skills give (the slope the `lopsided` metric uses), and the loser scores 0 to 19 against 21; otherwise team 1 always wins. */
   skillResults?: true;
   /** Team 1 wins with probability 1 / (1 + e^(-0.7 × gap in true tier points)), the loser scoring 0 to 19
@@ -287,7 +285,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
     const fourKey = (s: { four: Player[] }) => s.four.map((p) => p.id).sort().join("|");
     for (;;) {
       // team 1 always wins in these nights, so form would only mislead: it is off unless the scenario asks for it
-      const live = scenario.pairByForm ? recomputePlayerStats(players, matches) : withoutForm(recomputePlayerStats(players, matches));
+      const live = recomputePlayerStats(players, matches);
       // mirrors the store: the plan is always one match per open court; with "Lock planned matches"
       // (planAhead) on, all of it is locked once 8+ players wait, otherwise it is only a live preview
       // (the full plan goes to courtSuggestions either way)

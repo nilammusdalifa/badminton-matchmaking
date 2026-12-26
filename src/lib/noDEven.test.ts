@@ -39,13 +39,6 @@ describe("a no-D match is made only from a four that can be split evenly", () =>
     expect(bestSplitGap(sug.four)).toBeLessThanOrEqual(1);
   });
 
-  it("goes by the listed tiers too: a streak moving two Cs half a tier does not make A+C+C+C even", () => {
-    // with form counted a1+c1 (4) against c2+c3 on a streak (3) is one point apart, but as listed it is 4 against 2
-    const players = [P("a1", "A"), P("c1", "C"), P("c2", "C", { form: "streak" }), P("c3", "C", { form: "streak" }), P("d1", "D"), P("d2", "D"), P("d3", "D"), P("d4", "D")];
-    const sug = buildSuggestion(players, history, [], [], 0, opts)!;
-    expect(sug.noD).toBeFalsy();
-  });
-
   it("applies to a planned match too", () => {
     const players = [P("a1", "A"), P("c1", "C"), P("c2", "C"), P("c3", "C"), P("d1", "D"), P("d2", "D"), P("d3", "D"), P("d4", "D")];
     const plan = planQueue({ players, matches: history, courts: [{ id: "1", name: "Court 1" }], requestedPairs: [], existing: [], now: new Date(2026, 11, 26, 19, 30), enabled: true, hardGames: true });

@@ -50,7 +50,6 @@ export interface WaitingEntry {
    * plain wait (nobody below them is planned). */
   reason: string | null;
   /** Tonight's form, for a small tag beside the name (the organizer's view only). */
-  form?: "streak" | "struggling";
   watching: boolean;
   /** Missing on a device that cannot change tiers (a remote umpire). */
   onToggleWatch?: () => void;
