@@ -4,11 +4,14 @@ Start the emulators first (npm run emulators), then: python3 scripts/check-datab
 """
 import base64
 import json
+import os
 import time
 import urllib.parse
 import urllib.request
 
-BASE = "http://127.0.0.1:9000"
+DB_PORT = os.environ.get("EMULATOR_DB_PORT", "9000")
+AUTH_PORT = os.environ.get("EMULATOR_AUTH_PORT", "9099")
+BASE = f"http://127.0.0.1:{DB_PORT}"
 NS = "demo-smashmatch-default-rtdb"
 S = "sessions/sRULES"
 TS = {".sv": "timestamp"}
@@ -20,7 +23,7 @@ _tokens = {}
 def token(uid):
     """A real anonymous sign-in from the Auth emulator, one per test user."""
     if uid not in _tokens:
-        req = urllib.request.Request("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key",
+        req = urllib.request.Request(f"http://127.0.0.1:{AUTH_PORT}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key",
                                      data=b'{"returnSecureToken":true}', headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req) as r:
             d = json.load(r)

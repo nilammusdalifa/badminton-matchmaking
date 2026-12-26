@@ -7,6 +7,8 @@ import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
 import { useBackup } from "./useBackup";
 import { useOutbox } from "./useOutbox";
+import { useAccount } from "./useAccount";
+import { DELETED_KEEP_MS, recentlyDeleted, restoreDeleted } from "../lib/accountSync";
 import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
 import { nightMatchCount, nightPlayerCount, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
 import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
@@ -373,11 +375,36 @@ export function useSessionStore() {
   // set when another tab of the app has moved the phone to a new link (see the storage listener below)
   const frozenRef = useRef(false);
 
+  // The phone became a different sign-in (the account's, or a new anonymous one after signing out): the live link it had was
+  // started by the old one and is no longer its to write, so tonight carries on under a new link.
+  const rekeyLiveLink = useCallback(() => {
+    const s = stateRef.current;
+    if (isFirstRun(s.players.length, s.courts.length)) return;
+    const sessionId = "s" + Date.now();
+    saveIdentity({ sessionId, sessionPin: s.sessionPin });
+    setState((cur) => ({ ...cur, sessionId, newLinkUrl: shareLinkFor(sessionId) }));
+    showToast(copy.account.linkChanged, 5000);
+  }, [showToast]);
+
+  // The owner's account: signing in with Google, and keeping regulars and past sessions the same on every phone.
+  const account = useAccount({
+    enabled: !isRemoteMode,
+    library: lib.library,
+    libraryRef: lib.libraryRef,
+    update: lib.update,
+    drop: lib.drop,
+    clear: lib.clear,
+    keepIds: () => new Set(stateRef.current.players.map((p) => p.id)),
+    hasLiveNight: () => !isFirstRun(stateRef.current.players.length, stateRef.current.courts.length),
+    onIdentityChanged: rekeyLiveLink,
+  });
+
   // Saving to and listening to the shared copy lives in useLiveSync; the store
   // only says how a synced copy reaches the screen.
   const { authReady, remoteConnected, remoteMissing, sendLatest, takeSyncBase, onUmpireClaimed } = useLiveSync({
     sessionId: state.sessionId,
     sessionPin: state.sessionPin,
+    groupId: account.groupId,
     viewSessionId,
     remoteRole,
     showServerCopy: (next) =>
@@ -1566,6 +1593,46 @@ export function useSessionStore() {
       here: isHere(r),
     }));
   }, [library, isHere]);
+  // ---- the account, and what was deleted -------------------------------------------------
+  const accountVM = {
+    available: account.available,
+    status: account.status,
+    statusText: copy.account.status[account.status],
+    signedIn: account.signedIn,
+    email: account.email,
+    detached: account.detached,
+    busy: account.busy,
+    error: account.error ? (account.error === "auth/popup-blocked" ? copy.account.popupBlocked : copy.account.signInFailed) : null,
+    onDismissError: account.dismissError,
+    switching: account.switching ? { hasLiveNight: account.switching.hasLiveNight } : null,
+    hasLiveNight: !isFirstRun(state.players.length, state.courts.length),
+    onSignIn: account.signIn,
+    onConfirmSwitch: account.confirmSwitch,
+    onCancelSwitch: account.cancelSwitch,
+    onSignOut: account.signOut,
+    onDeleteAll: account.deleteAll,
+    onSaveAgain: account.saveAgain,
+  };
+  const deletedVM = useMemo(() => {
+    const now = Date.now();
+    const gone = recentlyDeleted(library, now);
+    const left = (t: number | null) => Math.max(1, Math.ceil((DELETED_KEEP_MS - (now - (t ?? now))) / 86_400_000));
+    return {
+      count: gone.regulars.length + gone.sessions.length,
+      regulars: gone.regulars.map((r) => ({ id: r.id, name: r.name, tierText: r.tierConfirmed ? r.tier : r.tier + "?", deletedLabel: formatDate(r.deletedAt ?? now), daysLeft: left(r.deletedAt) })),
+      sessions: gone.sessions.map((n) => ({ id: n.id, name: n.name.trim() || copy.past.untitled, dateLabel: formatDate(n.endedAt), deletedLabel: formatDate(n.deletedAt ?? now), daysLeft: left(n.deletedAt) })),
+      /** Brings one back as the newest change to it. A regular whose name someone has taken since stays deleted. */
+      onRestore: (kind: "regular" | "session", id: string): "ok" | "name-taken" | "missing" => {
+        const result = restoreDeleted(libraryRef.current, { kind, id }, Date.now());
+        if (!result.ok) return result.reason;
+        const name = kind === "regular" ? (libraryRef.current.regulars.find((r) => r.id === id)?.name ?? "") : (libraryRef.current.sessions.find((n) => n.id === id)?.name ?? "");
+        updateLibrary(() => result.library);
+        showToast(copy.deleted.restored(name || copy.past.untitled));
+        return "ok";
+      },
+    };
+  }, [library, libraryRef, updateLibrary, showToast]);
+
   // ---- past sessions -----------------------------------------------------------------
   const pastRows = useMemo(
     () =>
@@ -2926,6 +2993,8 @@ export function useSessionStore() {
       onRetry: lib.problem?.startsWith("save-") ? lib.retry : null,
       onDismissNotice: lib.dismiss,
       backup,
+      account: accountVM,
+      deleted: deletedVM,
       past: { rows: pastRows, detail: pastDetail, onDelete: deletePast, onCopyLink: copyPastLink },
       newLink: state.newLinkUrl ? { url: state.newLinkUrl, onCopy: copyNewLink, onDismiss: dismissNewLink } : null,
       picker: { chips: pickerChips, total: pickerChips.length, onPickSetup: pickForSetup, onPickManage: pickForManage },

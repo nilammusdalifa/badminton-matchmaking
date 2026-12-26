@@ -133,10 +133,14 @@ function clean<T>(value: T): T {
  * Order matters: `pin` goes first, while `ownerUid` is still absent, so a
  * brand-new session can stamp both. Swapping them would leave it with no PIN.
  */
-export function pushSessionOwnership(sessionId: string, pin: string, ownerUid: string): void {
+export function pushSessionOwnership(sessionId: string, pin: string, ownerUid: string, groupId?: string | null): void {
   if (!firebaseConfigured || !database) return;
-  set(ref(database, `sessions/${sessionId}/pin`), pin).catch(() => {});
-  set(ref(database, `sessions/${sessionId}/ownerUid`), ownerUid).catch(() => {});
+  const db = database;
+  set(ref(db, `sessions/${sessionId}/pin`), pin).catch(() => {});
+  const owner = set(ref(db, `sessions/${sessionId}/ownerUid`), ownerUid).catch(() => {});
+  // A link made by an owner's account is marked with the account's group, once, after the owner is on it (the rule
+  // checks that the one marking it is the link's owner). Nobody can read the mark; it is for the rules.
+  if (groupId) void owner.then(() => set(ref(db, `sessions/${sessionId}/groupId`), groupId).catch(() => {}));
 }
 
 /**

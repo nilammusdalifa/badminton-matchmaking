@@ -18,6 +18,8 @@ export interface LiveSyncOptions {
   /** This device's own session (the host's), used when not viewing someone else's. */
   sessionId: string;
   sessionPin: string;
+  /** The owner's account group, once signed in: a link this phone owns is marked as made by it. */
+  groupId?: string | null;
   /** The session from `?view=`, or null on the host's own device. */
   viewSessionId: string | null;
   remoteRole: "player" | "umpire" | null;
@@ -31,7 +33,7 @@ export interface LiveSyncOptions {
 }
 
 export function useLiveSync(opts: LiveSyncOptions) {
-  const { sessionId, sessionPin, viewSessionId, remoteRole } = opts;
+  const { sessionId, sessionPin, groupId, viewSessionId, remoteRole } = opts;
   const isRemoteMode = viewSessionId !== null;
   // The callbacks are read through a ref, so the subscriptions below don't
   // restart when the store hands in a new function on a later render.
@@ -162,8 +164,8 @@ export function useLiveSync(opts: LiveSyncOptions) {
   useEffect(() => {
     if (!authReady || isRemoteMode || !firebaseConfigured) return;
     const uid = auth?.currentUser?.uid;
-    if (uid) pushSessionOwnership(sessionId, sessionPin, uid);
-  }, [authReady, isRemoteMode, sessionId, sessionPin]);
+    if (uid) pushSessionOwnership(sessionId, sessionPin, uid, groupId);
+  }, [authReady, isRemoteMode, sessionId, sessionPin, groupId]);
 
   // Pushes refused twice in a row: the remembered claim no longer works. Forget
   // it, send the umpire back to the PIN step, and let the next snapshot win:

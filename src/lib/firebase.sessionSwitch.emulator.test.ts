@@ -17,6 +17,8 @@ import { enqueueOutbox, finalCopy, flushOutbox, readOutbox, resetMemoryOutbox, w
  * the new night, an edit from a phone still on the old link lands on the old link only, and a final copy that
  * couldn't be sent (offline) is kept and delivered later.
  */
+const DB_PORT = Number(process.env.EMULATOR_DB_PORT ?? 9000);
+const AUTH_PORT = Number(process.env.EMULATOR_AUTH_PORT ?? 9099);
 const run = process.env.EMULATOR_TESTS ? describe : describe.skip;
 const tag = Math.random().toString(36).slice(2, 8);
 const OLD = "switch-old-" + tag;
@@ -40,7 +42,7 @@ function memoryStorage() {
 }
 
 run("starting a new session, on the Firebase emulator", () => {
-  const url = "http://127.0.0.1:9000?ns=demo-smashmatch-default-rtdb";
+  const url = `http://127.0.0.1:${DB_PORT}?ns=demo-smashmatch-default-rtdb`;
   const appA = initializeApp({ apiKey: "demo-key", projectId: "demo-smashmatch", databaseURL: url }, "switch-owner-" + tag);
   const appB = initializeApp({ apiKey: "demo-key", projectId: "demo-smashmatch", databaseURL: url }, "switch-umpire-" + tag);
   const authA = getAuth(appA);
@@ -67,10 +69,10 @@ run("starting a new session, on the Firebase emulator", () => {
   };
 
   beforeAll(async () => {
-    connectAuthEmulator(authA, "http://127.0.0.1:9099", { disableWarnings: true });
-    connectAuthEmulator(authB, "http://127.0.0.1:9099", { disableWarnings: true });
-    connectDatabaseEmulator(dbA, "127.0.0.1", 9000);
-    connectDatabaseEmulator(dbB, "127.0.0.1", 9000);
+    connectAuthEmulator(authA, `http://127.0.0.1:${AUTH_PORT}`, { disableWarnings: true });
+    connectAuthEmulator(authB, `http://127.0.0.1:${AUTH_PORT}`, { disableWarnings: true });
+    connectDatabaseEmulator(dbA, "127.0.0.1", DB_PORT);
+    connectDatabaseEmulator(dbB, "127.0.0.1", DB_PORT);
     await signInAnonymously(authA);
     await signInAnonymously(authB);
   });

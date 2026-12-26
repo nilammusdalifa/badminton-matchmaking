@@ -1,0 +1,14 @@
+.panel { composes: sm-panel from global; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.title { font-size: 15px; font-weight: 800; color: var(--sm-text); }
+/* the word is the message; the colour only backs it up */
+.status { align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; background: var(--sm-fill); color: var(--sm-text-2); }
+.saved { background: var(--sm-accent-soft); color: var(--sm-accent-hover); }
+.waiting { background: var(--sm-accent-2-soft); color: var(--color-accent-2-300); }
+.hint { font-size: 14px; color: var(--sm-text-3); overflow-wrap: anywhere; }
+.warn { font-size: 14px; color: var(--color-accent-2-300); }
+.error { font-size: 14px; color: var(--sm-danger-text); }
+.linkBtn { min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--sm-accent); font-weight: 700; font-family: var(--font-body), sans-serif; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.stack { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.dialog { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--sm-border); }
+.dialogTitle { font-size: 15px; font-weight: 800; }

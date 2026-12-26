@@ -41,7 +41,7 @@ describe("copy: house style", () => {
   });
   it("keeps short labels in sentence case", () => {
     // Words that are names of things on screen, not shouting: after the first word they may start with a capital.
-    const names = new Set(["A", "B", "C", "D", "PIN", "Court", "Team", "Manage", "Session", "Keep", "Tier", "Hard", "Then", "Up", "Avg", "I"]);
+    const names = new Set(["A", "B", "C", "D", "PIN", "Court", "Team", "Manage", "Session", "Keep", "Tier", "Hard", "Then", "Up", "Avg", "I", "Google"]);
     const bad = offenders((t) => {
       const words = t.replace(/^\+\s*/, "").split(/\s+/);
       if (words.length < 2 || words.length > 4 || /[.!?:,]/.test(t)) return false;

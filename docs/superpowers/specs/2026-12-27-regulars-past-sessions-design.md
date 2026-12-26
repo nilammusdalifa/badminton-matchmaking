@@ -1,7 +1,7 @@
-# Regulars, past sessions, confirm tiers (phases 1–4)
+# Regulars, past sessions, confirm tiers, account (phases 1–5)
 
-2026-12-27. Branch `claude/regulars-past-sessions`, from main `a2ce5e2`. Phases 5 (Google account) and 6 (one cohost
-with a PIN, database rules) are not built; this note covers what phases 1–4 do and why.
+2026-12-27. Branch `claude/regulars-past-sessions`, from main `a2ce5e2`. Phase 6 (one cohost with a PIN) is not built.
+Phases 1–4 are on the phone only; phase 5 (at the end of this note) saves the same data to the owner's Google account.
 
 ## What changed for the organizer
 
@@ -104,11 +104,88 @@ Not saved to Past sessions: a night with no finished match (nothing to keep). Th
 The emulator tests run with `EMULATOR_TESTS=1` and `npm run emulators` (Java 21 on the PATH). The rules are
 unchanged in phases 1–4.
 
-## Left for phases 5 and 6, and things to decide
+## Left for phase 6, and things to decide
 
-- Phase 5 will need the library's per-item merge to become field-level if two phones may edit the same regular at
-  once (today the newest whole item wins).
+- The library's merge takes the newest whole item (a regular or a past session). If two phones edit the same regular at
+  the same time, one edit is lost; a field-level merge would fix that.
 - `nightsPlayed` counts saved nights where the person finished a match; an old phone with no saved nights shows 0.
 - A summary-only past session has no link and no matches (the old history never kept them).
 - Storage full at the switch: the night is kept in memory and in "Save a backup", and the banner says so; it is not
   on disk until space is freed.
+
+## Phase 5: the owner's account
+
+Without signing in nothing changes: phases 1–4 work and save on the phone. Signing in is for the owner's phone only
+(not for someone watching or scoring a link) and sits in Manage > Account.
+
+### Signing in
+
+`startGoogleSignIn` links Google to the phone's existing anonymous sign-in (`linkWithPopup`), so the user id stays the
+same and the live links this phone already started stay its own. The token is refreshed right after, because the
+database rules read "signed in with Google" from it. If that Google account already belongs to another sign-in (the owner's
+other phone), nothing changes until the person agrees: the dialog says this phone will switch to the account, and when a
+night is going it warns that the live link will change. Agreeing signs in to the existing account
+(`signInWithCredential`) and moves tonight to a new link (`rekeyLiveLink`), because the old link belongs to the old
+user and can no longer be written. Signing out asks what to do with the data on the phone (keep it, or remove it), signs the
+phone in again as a fresh anonymous user so the app keeps working, and moves tonight to a new link for the same reason.
+
+### What is stored
+
+```
+userGroups/{uid}            -> "g…"  (write-once pointer; readable only by that user)
+groups/{groupId}/ownerUid   -> uid   (write-once; the owner must be signed in with Google)
+groups/{groupId}/regulars/{id}   -> a Regular (as in the library)
+groups/{groupId}/sessions/{id}   -> a PastSession
+sessions/{link}/groupId     -> "g…"  (write-once, by the link's owner; nobody can read it)
+```
+
+Only the owner can read or write a group; a player, another Google user, an anonymous phone, or someone with a link
+can't. The owner can't hand the group over or make a group for another user. An item is only overwritten by one with
+the same or a newer `updatedAt`, so a phone that was offline can't undo a newer change; the owner can delete an item or
+the whole group. No email or PIN is stored in the group, and nothing in it is reachable from `sessions/{id}/data`.
+The rules only add nodes: every line that was there before is unchanged (the diff is additions only).
+
+### Keeping both sides the same
+
+The phone always keeps a full copy and works offline. After every change on either side `reconcile` runs: it merges the
+account's copy into the phone's (newest change per item, a delete stays deleted), makes one person of two entries with the
+same name (the one entered first, or the one playing tonight, is kept; the other is merged into it, in the past sessions
+too; every phone makes the same choice, so they converge), drops what was deleted more than 30 days ago, and works out
+what the account lacks. It is idempotent: run on its own result it finds nothing more to do. Derived numbers
+(`nightsPlayed`, `lastPlayedAt`) are never sent as changes. An upload is one write at a time; offline, Firebase holds it and
+the status says "Waiting for internet"; after the app is closed it is simply worked out again from the two copies.
+Status: "Only on this phone" (not signed in, or cut off), "Waiting for internet" (signed in, not yet in step), "Saved to
+your account".
+
+The first sign-in with data on both phones is the same merge. Ids can't clash (they are random) and the same
+person entered on both phones under different ids is one person afterwards.
+
+### Recently deleted, delete all, being cut off
+
+A deleted regular or past session is kept, marked deleted, for 30 days: Manage > Recently deleted lists it with the days
+left and "Bring back" (refused if someone else has taken the name since). A person merged into another is not listed (they
+weren't removed). After 30 days it is dropped from the phone, the disk and the account.
+"Delete all saved data" asks first, deletes the group and the pointer, and empties this phone's library. Another phone of
+the same account notices that the group is gone, keeps its own copy, says so, and does not start saving again until the
+owner chooses "Save this phone's data to your account again" (otherwise it would put the deleted data straight back).
+
+### Tests
+
+| Area | Where |
+| --- | --- |
+| Merge, one person once, 30 days, what to send, convergence of two phones | `accountSync.test.ts` |
+| Sign-in, sign-out, delete all, cut off, status, waiting | `useAccount.test.tsx` |
+| Recently deleted | `useSessionStore.deleted.test.tsx` |
+| Rules: who can read and write, stale writes, write-once, two phones, first sign-in with data on both, offline edits, deletes | `firebase.account.emulator.test.ts` (mutation-checked: weakening any of four rules fails a test) |
+| The real app signed in on the emulator: first sync, merge with the other phone, offline, delete and bring back, delete all, sign out | `useSessionStore.account.emulator.test.tsx` |
+| Existing rules unchanged | `scripts/check-database-rules.py` (ALL PASS on the new rules), the phase 4 emulator tests (also pass on the new rules) |
+
+The emulator tests take `EMULATOR_DB_PORT` / `EMULATOR_AUTH_PORT` (default 9000 / 9099).
+
+### Limits and things to decide
+
+- Google's pop-up is used. In a phone's home-screen (standalone) mode some browsers block pop-ups; the panel says so and
+  nothing breaks. A redirect fallback is not built.
+- Google sign-in has to be switched on in the Firebase console, the app's domain added to its authorized domains, and the
+  rules deployed, before it works for real (steps in the report). Nothing is deployed from this branch.
+- Two nights that happen to share a name and the same date are two nights (they have different ids); only people are joined by name.

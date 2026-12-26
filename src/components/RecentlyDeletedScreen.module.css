@@ -1,0 +1,14 @@
+.screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.head > button { margin-left: -10px; }
+.title { margin: 0; font-family: var(--font-heading); font-size: 21px; color: var(--sm-text); }
+.note { font-size: 14px; color: var(--sm-text-3); }
+.error { font-size: 14px; color: var(--sm-danger-text); }
+.group { composes: sm-panel from global; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.groupTitle { font-size: 15px; font-weight: 800; color: var(--sm-text); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--sm-border-soft); }
+.groupTitle + .row { border-top: 0; }
+.info { min-width: 0; flex: 1 1 160px; }
+.name { font-weight: 800; overflow-wrap: anywhere; }
+.tier { font-weight: 600; font-size: 14px; color: var(--sm-text-3); }
+.meta { font-size: 14px; color: var(--sm-text-3); }

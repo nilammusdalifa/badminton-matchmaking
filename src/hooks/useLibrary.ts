@@ -5,7 +5,8 @@
 // live session and "Save a backup" still have it, and `problem` says what to tell the person.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copy } from "../lib/copy";
-import { emptyLibrary, LIBRARY_KEY, mergeLibraries, openLibrary, parseLibraryValue, recomputeRegularStats, writeLibrary, type Library, type LibraryNotice } from "../lib/library";
+import { purgeDeleted } from "../lib/accountSync";
+import { clearLibraryStorage, emptyLibrary, LIBRARY_KEY, mergeLibraries, openLibrary, parseLibraryValue, recomputeRegularStats, writeLibrary, type Library, type LibraryNotice } from "../lib/library";
 import { migrateSavedState } from "../lib/libraryImport";
 import { load } from "../lib/persistence";
 import { requestPersistentStorage } from "../lib/storagePersist";
@@ -33,15 +34,19 @@ interface Boot {
   legacyHistory: SessionHistoryEntry[];
   /** True when the library key already held a readable library. */
   stored: boolean;
+  /** Deleted more than 30 days ago: gone from memory at once, and from disk with the next save. */
+  dropped: { regulars: string[]; sessions: string[] };
 }
 
 function boot(enabled: boolean): Boot {
-  if (!enabled) return { library: emptyLibrary(), writable: false, replaceUnreadable: false, notice: null, legacyHistory: [], stored: true };
+  if (!enabled) return { library: emptyLibrary(), writable: false, replaceUnreadable: false, notice: null, legacyHistory: [], stored: true, dropped: { regulars: [], sessions: [] } };
   const opened = openLibrary();
   const saved = opened.firstRun ? load() : null;
   const legacyHistory = saved?.history ?? [];
-  const library = opened.firstRun ? recomputeRegularStats(migrateSavedState(opened.library, saved, Date.now())) : opened.library;
-  return { library, writable: opened.writable, replaceUnreadable: opened.replaceUnreadable, notice: opened.notice, legacyHistory, stored: !opened.firstRun && opened.notice === null };
+  const migrated = opened.firstRun ? recomputeRegularStats(migrateSavedState(opened.library, saved, Date.now())) : opened.library;
+  // what was deleted more than 30 days ago is gone for good
+  const { library, purged } = purgeDeleted(migrated, Date.now());
+  return { library, writable: opened.writable, replaceUnreadable: opened.replaceUnreadable, notice: opened.notice, legacyHistory, stored: !opened.firstRun && opened.notice === null && library === opened.library, dropped: purged };
 }
 
 /** `enabled` is false on a device that only watches or scores someone else's session: it has no library of its own. */
@@ -55,6 +60,7 @@ export function useLibrary(enabled: boolean) {
   const onDisk = useRef<Library | null>(start.stored ? start.library : null);
   const [stored, setStored] = useState(start.stored);
   const writable = useRef(start.writable);
+  const dropping = useRef({ regulars: new Set(start.dropped.regulars), sessions: new Set(start.dropped.sessions) });
   const replaceUnreadable = useRef(start.replaceUnreadable);
 
   /** Changes the library in memory; the effect below saves it. */
@@ -67,8 +73,9 @@ export function useLibrary(enabled: boolean) {
 
   const save = useCallback((lib: Library) => {
     if (!writable.current) return;
-    const result = writeLibrary(lib, { replaceUnreadable: replaceUnreadable.current });
+    const result = writeLibrary(lib, { replaceUnreadable: replaceUnreadable.current, drop: dropping.current });
     if (result.ok) {
+      dropping.current = { regulars: new Set(), sessions: new Set() };
       onDisk.current = lib;
       replaceUnreadable.current = false;
       setStored(true);
@@ -84,6 +91,22 @@ export function useLibrary(enabled: boolean) {
   }, [enabled, library, save]);
 
   const dismiss = useCallback(() => setProblem(null), []);
+
+  /** What was deleted more than 30 days ago is gone for good: out of memory now, off the disk with the next save. */
+  const drop = useCallback((ids: { regulars: string[]; sessions: string[] }) => {
+    for (const id of ids.regulars) dropping.current.regulars.add(id);
+    for (const id of ids.sessions) dropping.current.sessions.add(id);
+  }, []);
+
+  /** Empties the library on this phone (sign out and remove, or delete all saved data). */
+  const clear = useCallback(() => {
+    const empty = emptyLibrary();
+    libraryRef.current = empty;
+    dropping.current = { regulars: new Set(), sessions: new Set() };
+    if (writable.current && clearLibraryStorage().ok) onDisk.current = empty;
+    else onDisk.current = null;
+    setLibrary(empty);
+  }, []);
 
   /** Tries the last change again (after the person made room). */
   const retry = useCallback(() => {
@@ -121,6 +144,8 @@ export function useLibrary(enabled: boolean) {
     library,
     libraryRef,
     update,
+    drop,
+    clear,
     problem,
     retry,
     dismiss,

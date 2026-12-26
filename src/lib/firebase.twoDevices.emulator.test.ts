@@ -13,6 +13,8 @@ import { applyMatchStart, makeBlankPlayer, markReady, setTier, takeRequests } fr
  * made-up session id and removes it afterwards. One sign-in (one uid) stands in for both devices: the merge and
  * the revision check are what is exercised here, not who is allowed to write.
  */
+const DB_PORT = Number(process.env.EMULATOR_DB_PORT ?? 9000);
+const AUTH_PORT = Number(process.env.EMULATOR_AUTH_PORT ?? 9099);
 const run = process.env.EMULATOR_TESTS ? describe : describe.skip;
 const SESSION = "audit-two-devices-" + Math.random().toString(36).slice(2, 8);
 const T0 = 1_798_000_000_000;
@@ -53,7 +55,7 @@ const started = (n: number, courtId: string, four: string[], extra: Partial<Matc
 });
 
 run("two devices on the Firebase emulator", () => {
-  const app = initializeApp({ apiKey: "demo-key", projectId: "demo-smashmatch", databaseURL: "http://127.0.0.1:9000?ns=demo-smashmatch-default-rtdb" }, "two-devices");
+  const app = initializeApp({ apiKey: "demo-key", projectId: "demo-smashmatch", databaseURL: `http://127.0.0.1:${DB_PORT}?ns=demo-smashmatch-default-rtdb` }, "two-devices");
   const auth = getAuth(app);
   const db = getDatabase(app);
   const server = async () => (await get(ref(db, `sessions/${SESSION}/data`))).val() as FirebasePayload;
@@ -66,8 +68,8 @@ run("two devices on the Firebase emulator", () => {
   }
 
   beforeAll(async () => {
-    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-    connectDatabaseEmulator(db, "127.0.0.1", 9000);
+    connectAuthEmulator(auth, `http://127.0.0.1:${AUTH_PORT}`, { disableWarnings: true });
+    connectDatabaseEmulator(db, "127.0.0.1", DB_PORT);
     await signInAnonymously(auth);
     const uid = auth.currentUser!.uid;
     // the session's owner is this sign-in, with a made-up PIN

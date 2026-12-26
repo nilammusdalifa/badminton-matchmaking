@@ -52,8 +52,11 @@ export const database: Database | null = app ? getDatabase(app) : null;
  * PINs and the lockout can be exercised without touching real data. Never in a
  * production build: `import.meta.env.DEV` is false there. */
 if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATOR && auth && database) {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  connectDatabaseEmulator(database, "127.0.0.1", 9000);
+  // the usual ports, unless another emulator already holds them (VITE_EMULATOR_AUTH_PORT / VITE_EMULATOR_DB_PORT)
+  const authPort = Number(import.meta.env.VITE_EMULATOR_AUTH_PORT) || 9099;
+  const databasePort = Number(import.meta.env.VITE_EMULATOR_DB_PORT) || 9000;
+  connectAuthEmulator(auth, `http://127.0.0.1:${authPort}`, { disableWarnings: true });
+  connectDatabaseEmulator(database, "127.0.0.1", databasePort);
 }
 
 let anonymousAuthPromise: Promise<string> | null = null;

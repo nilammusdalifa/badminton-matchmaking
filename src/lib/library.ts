@@ -32,6 +32,9 @@ export interface Regular {
   updatedAt: number;
   /** Set when deleted. The item stays, so a sync can't bring it back. */
   deletedAt: number | null;
+  /** Set when this entry was merged into another (the same person entered twice): the id kept. Such an entry is not
+   * offered in "Recently deleted". */
+  mergedInto?: string;
 }
 
 /** A player as they were on a night. */
@@ -138,7 +141,7 @@ const str = (x: unknown, fallback = ""): string => (typeof x === "string" ? x : 
 const num = (x: unknown, fallback = 0): number => (typeof x === "number" && Number.isFinite(x) ? x : fallback);
 const numOrNull = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 
-function parseRegular(x: unknown): Regular | null {
+export function parseRegular(x: unknown): Regular | null {
   if (!isObject(x) || typeof x.id !== "string" || !x.id || typeof x.name !== "string" || typeof x.tier !== "string" || !LEVELS.includes(x.tier)) return null;
   const updatedAt = num(x.updatedAt);
   return {
@@ -154,6 +157,7 @@ function parseRegular(x: unknown): Regular | null {
     createdAt: num(x.createdAt, updatedAt),
     updatedAt,
     deletedAt: numOrNull(x.deletedAt),
+    ...(typeof x.mergedInto === "string" && x.mergedInto ? { mergedInto: x.mergedInto } : {}),
   };
 }
 
@@ -204,7 +208,7 @@ function parseSummary(x: unknown): PastSummary | undefined {
   };
 }
 
-function parsePastSession(x: unknown): PastSession | null {
+export function parsePastSession(x: unknown): PastSession | null {
   if (!isObject(x) || typeof x.id !== "string" || !x.id || !Array.isArray(x.players) || !Array.isArray(x.matches)) return null;
   const players = x.players.map(parsePastPlayer);
   const matches = x.matches.map(parsePastMatch);
@@ -294,12 +298,18 @@ function isQuotaError(err: unknown): boolean {
 
 /** Saves the library, merged with whatever is saved now (another tab may have added to it), so nothing saved
  * is ever left out. Never overwrites a copy it can't read or one a newer app wrote. */
-export function writeLibrary(library: Library, opts: { storage?: StorageLike; replaceUnreadable?: boolean } = {}): SaveResult {
+export function writeLibrary(library: Library, opts: { storage?: StorageLike; replaceUnreadable?: boolean; drop?: { regulars: Iterable<string>; sessions: Iterable<string> } } = {}): SaveResult {
   const storage = opts.storage ?? localStorage;
   const disk = readLibrary(storage);
   if (disk.status === "newer" || (disk.status === "unreadable" && !opts.replaceUnreadable)) return { ok: false, reason: "blocked" };
   if (disk.status === "unavailable") return { ok: false, reason: "unavailable" };
-  const merged = disk.status === "ok" ? mergeLibraries(disk.library, library) : library;
+  let merged = disk.status === "ok" ? mergeLibraries(disk.library, library) : library;
+  if (opts.drop) {
+    // items deleted for good (30 days passed): taken out of what is on disk too, which a merge alone would keep
+    const regulars = new Set(opts.drop.regulars);
+    const sessions = new Set(opts.drop.sessions);
+    merged = { ...merged, regulars: merged.regulars.filter((r) => !regulars.has(r.id)), sessions: merged.sessions.filter((s) => !sessions.has(s.id)) };
+  }
   try {
     storage.setItem(LIBRARY_KEY, JSON.stringify(merged));
     return { ok: true };
@@ -347,6 +357,16 @@ export function openLibrary(storage: StorageLike = localStorage): OpenedLibrary 
     return { ...base, notice: "unreadable-blocked" };
   }
   return { ...base, writable: true, notice: "unreadable-kept", replaceUnreadable: true };
+}
+
+/** Empties the library on this phone: what was on disk is replaced, not merged. */
+export function clearLibraryStorage(storage: StorageLike = localStorage): SaveResult {
+  try {
+    storage.setItem(LIBRARY_KEY, JSON.stringify(emptyLibrary()));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: isQuotaError(err) ? "full" : "unavailable" };
+  }
 }
 
 // ---- merging copies --------------------------------------------------------
@@ -510,6 +530,6 @@ export function mergeRegulars(lib: Library, keepId: string, removeId: string, no
   const together = lib.sessions.some((s) => s.matches.some((m) => [...m.t1, ...m.t2].includes(keepId) && [...m.t1, ...m.t2].includes(removeId)));
   if (together) return { ok: false, reason: "same-match" };
   const sessions = lib.sessions.map((s) => renamePlayerIn(s, removeId, keepId, keep.name, now) ?? s);
-  const regulars = lib.regulars.map((r) => (r.id === removeId ? { ...r, deletedAt: now, updatedAt: now } : r));
+  const regulars = lib.regulars.map((r) => (r.id === removeId ? { ...r, deletedAt: now, updatedAt: now, mergedInto: keepId } : r));
   return { ok: true, library: recomputeRegularStats({ ...lib, regulars, sessions }) };
 }

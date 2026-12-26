@@ -14,6 +14,8 @@ import { makeBlankPlayer, markReady } from "../lib/session";
  * and a second sign-in (an umpire's phone on the old link) driven by plain Firebase calls. Skipped unless
  * EMULATOR_TESTS=1, with `npm run emulators` running (Java 21 on the PATH). Every link is made up.
  */
+const DB_PORT = Number(process.env.EMULATOR_DB_PORT ?? 9000);
+const AUTH_PORT = Number(process.env.EMULATOR_AUTH_PORT ?? 9099);
 const run = process.env.EMULATOR_TESTS ? describe : describe.skip;
 
 const tag = Math.random().toString(36).slice(2, 8);
@@ -35,7 +37,7 @@ const night = () => ({
 });
 
 run("the app on the Firebase emulator: starting a new session", () => {
-  const url = "http://127.0.0.1:9000?ns=demo-smashmatch-default-rtdb";
+  const url = `http://127.0.0.1:${DB_PORT}?ns=demo-smashmatch-default-rtdb`;
   const other = initializeApp({ apiKey: "demo-key", projectId: "demo-smashmatch", databaseURL: url }, "store-umpire-" + tag);
   const otherAuth = getAuth(other);
   const otherDb = getDatabase(other);
@@ -50,8 +52,10 @@ run("the app on the Firebase emulator: starting a new session", () => {
     vi.stubEnv("VITE_FIREBASE_DATABASE_URL", url);
     vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "demo-smashmatch");
     vi.stubEnv("VITE_FIREBASE_EMULATOR", "1");
-    connectAuthEmulator(otherAuth, "http://127.0.0.1:9099", { disableWarnings: true });
-    connectDatabaseEmulator(otherDb, "127.0.0.1", 9000);
+    vi.stubEnv("VITE_EMULATOR_DB_PORT", String(DB_PORT));
+    vi.stubEnv("VITE_EMULATOR_AUTH_PORT", String(AUTH_PORT));
+    connectAuthEmulator(otherAuth, `http://127.0.0.1:${AUTH_PORT}`, { disableWarnings: true });
+    connectDatabaseEmulator(otherDb, "127.0.0.1", DB_PORT);
     await signInAnonymously(otherAuth);
     ({ useSessionStore } = await import("./useSessionStore"));
     ({ database: appDb } = await import("../lib/firebase"));

@@ -1,0 +1,249 @@
+// The owner's account on this phone: signing in with Google, signing out, and keeping the library and the account the same.
+//
+// The phone always keeps a full copy and works without a connection; every change is sent when it can be. Each time the
+// account or the library changes, `reconcile` merges the account's copy in and works out what to send (see accountSync.ts),
+// so the same code runs for the first sign-in with data on both sides, an offline edit and a delete.
+import type { AuthCredential, User } from "firebase/auth";
+import { onIdTokenChanged } from "firebase/auth";
+import { onValue, ref } from "firebase/database";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { clearAccountMeta, loadAccountMeta, saveAccountMeta, type AccountMeta } from "../lib/accountMeta";
+import { deleteAccount, ensureGroup, isGoogleUser, signInToExisting, signOutAccount, startGoogleSignIn, subscribeAccount, writeAccountItems } from "../lib/accountFirebase";
+import { parseRemoteLibrary, reconcile } from "../lib/accountSync";
+import { auth, database, firebaseConfigured } from "../lib/firebase";
+import type { Library } from "../lib/library";
+
+export type AccountStatus = "local" | "waiting" | "saved";
+
+export interface AccountOptions {
+  /** Only the owner's own phone has an account (not someone watching or scoring a link). */
+  enabled: boolean;
+  library: Library;
+  libraryRef: { current: Library };
+  update: (change: (lib: Library) => Library) => void;
+  /** Takes ids out for good (deleted more than 30 days ago). */
+  drop: (ids: { regulars: string[]; sessions: string[] }) => void;
+  clear: () => void;
+  /** Who is playing tonight: they stay when two entries share a name. */
+  keepIds: () => Set<string>;
+  /** Whether this phone has a night going, which the person is warned about when switching accounts. */
+  hasLiveNight: () => boolean;
+  /** The phone is now a different Firebase user: the live link it had can no longer be written to. */
+  onIdentityChanged: () => void;
+}
+
+export function useAccount(opts: AccountOptions) {
+  const { enabled } = opts;
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const active = enabled && firebaseConfigured && !!auth && !!database;
+  const [user, setUser] = useState<User | null>(auth?.currentUser ?? null);
+  // linking Google changes the user in place (same object), so a change of sign-in is announced by this counter
+  const [, setSignInVersion] = useState(0);
+  const [meta, setMeta] = useState<AccountMeta | null>(() => loadAccountMeta());
+  const [connected, setConnected] = useState(false);
+  const [synced, setSynced] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<{ credential: AuthCredential; hasLiveNight: boolean } | null>(null);
+  const remoteRef = useRef<ReturnType<typeof parseRemoteLibrary> | null>(null);
+  const uploadingRef = useRef(false);
+  const againRef = useRef(false);
+  const groupRef = useRef<string | null>(null);
+  const ensuringRef = useRef(false);
+
+  useEffect(() => {
+    if (!active || !auth) return;
+    try {
+      return onIdTokenChanged(auth, (u) => {
+        setUser(u);
+        setSignInVersion((n) => n + 1);
+      });
+    } catch {
+      return; // not a Firebase sign-in we can watch (a stand-in in a test): no account
+    }
+  }, [active]);
+  useEffect(() => {
+    if (!active || !database) return;
+    try {
+      return onValue(ref(database, ".info/connected"), (s) => setConnected(s.val() === true));
+    } catch {
+      return; // not a Firebase database we can watch: never "Saved"
+    }
+  }, [active]);
+
+  const google = active && isGoogleUser(user);
+  const uid = user?.uid ?? null;
+  const mine = meta && uid && meta.uid === uid ? meta : null;
+  const detached = !!mine?.detached;
+  const groupId = google && mine && !mine.detached ? mine.groupId : null;
+  groupRef.current = groupId;
+
+  const remember = useCallback((next: AccountMeta | null) => {
+    if (next) saveAccountMeta(next);
+    else clearAccountMeta();
+    setMeta(next);
+  }, []);
+
+  // signed in with Google: find or make the group
+  useEffect(() => {
+    if (!google || !uid || !database || groupId || detached || ensuringRef.current) return;
+    ensuringRef.current = true;
+    ensureGroup(database, uid)
+      .then((gid) => remember({ uid, groupId: gid, detached: false }))
+      .catch(() => undefined) // offline: tried again when the connection returns, or on the next start
+      .finally(() => {
+        ensuringRef.current = false;
+      });
+  }, [google, uid, groupId, detached, remember, connected]);
+
+  /** Merges the account's copy in and sends what it lacks. One send at a time; a change made meanwhile is sent after. */
+  const sync = useCallback(() => {
+    const gid = groupRef.current;
+    const remote = remoteRef.current;
+    if (!gid || !remote || !database) return;
+    if (uploadingRef.current) {
+      againRef.current = true;
+      return;
+    }
+    const o = optsRef.current;
+    const out = reconcile(o.libraryRef.current, remote, Date.now(), o.keepIds());
+    if (JSON.stringify(out.library) !== JSON.stringify(o.libraryRef.current)) {
+      o.drop(out.remove);
+      o.update(() => out.library);
+    }
+    const work = out.upload.regulars.length + out.upload.sessions.length + out.remove.regulars.length + out.remove.sessions.length;
+    if (work === 0) {
+      setPending(false);
+      return;
+    }
+    uploadingRef.current = true;
+    setPending(true);
+    writeAccountItems(database, gid, out.upload, out.remove)
+      .catch(() => {
+        // refused (another phone saved a newer copy meanwhile) or not reachable: the account's next copy is merged in and tried again
+      })
+      .finally(() => {
+        uploadingRef.current = false;
+        if (againRef.current) {
+          againRef.current = false;
+          sync();
+        } else setPending(false);
+      });
+  }, []);
+
+  // the account's copy, live
+  useEffect(() => {
+    if (!groupId || !database) return;
+    remoteRef.current = null;
+    setSynced(false);
+    return subscribeAccount(
+      database,
+      groupId,
+      (data) => {
+        remoteRef.current = parseRemoteLibrary(data.regulars, data.sessions);
+        setSynced(true);
+        sync();
+      },
+      () => {
+        // the account's data was deleted from another phone: this phone keeps its copy and stops saving to it until asked
+        const u = auth?.currentUser;
+        if (u) remember({ uid: u.uid, groupId: null, detached: true });
+      },
+    );
+  }, [groupId, sync, remember]);
+
+  // this phone's changes
+  const { library } = opts;
+  useEffect(() => {
+    if (groupId) sync();
+  }, [library, groupId, sync]);
+
+  const status: AccountStatus = !google || detached ? "local" : groupId && synced && !pending && connected ? "saved" : "waiting";
+
+  const signIn = useCallback(async () => {
+    if (!auth || busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await startGoogleSignIn(auth);
+    setBusy(false);
+    setSignInVersion((n) => n + 1);
+    if (result.status === "already-used") {
+      if (result.credential) setSwitching({ credential: result.credential, hasLiveNight: optsRef.current.hasLiveNight() });
+      else setError("failed");
+    } else if (result.status === "failed") setError(result.code);
+  }, [busy]);
+
+  const confirmSwitch = useCallback(async () => {
+    if (!auth || !switching) return;
+    setBusy(true);
+    const ok = await signInToExisting(auth, switching.credential);
+    setBusy(false);
+    setSwitching(null);
+    if (!ok) {
+      setError("failed");
+      return;
+    }
+    // the phone is now the account's user: a link it started under the old sign-in is no longer its to write
+    optsRef.current.onIdentityChanged();
+  }, [switching]);
+  const cancelSwitch = useCallback(() => setSwitching(null), []);
+
+  /** Signs out. `keep`: the regulars and past sessions stay on this phone; otherwise they are removed from it. */
+  const signOutNow = useCallback(
+    async (keep: boolean) => {
+      if (!auth || busy) return;
+      setBusy(true);
+      const ok = await signOutAccount(auth);
+      setBusy(false);
+      if (!ok) {
+        setError("failed");
+        return;
+      }
+      remember(null);
+      remoteRef.current = null;
+      if (!keep) optsRef.current.clear();
+      optsRef.current.onIdentityChanged();
+    },
+    [busy, remember],
+  );
+
+  /** Deletes everything the account holds (and, here, the phone's copy). Other phones keep their own copies, cut off. */
+  const deleteAll = useCallback(async () => {
+    if (!database || !uid || !groupId || busy) return;
+    setBusy(true);
+    try {
+      await deleteAccount(database, uid, groupId);
+      remember({ uid, groupId: null, detached: true });
+      optsRef.current.clear();
+    } catch {
+      setError("failed");
+    }
+    setBusy(false);
+  }, [uid, groupId, busy, remember]);
+
+  /** After being cut off: save this phone's copy to the account again, as a new group. */
+  const saveAgain = useCallback(() => {
+    if (uid) remember({ uid, groupId: null, detached: false });
+  }, [uid, remember]);
+
+  return {
+    available: active,
+    status,
+    signedIn: google,
+    email: google ? (user?.email ?? null) : null,
+    groupId,
+    detached: google && detached,
+    busy,
+    error,
+    dismissError: () => setError(null),
+    switching,
+    signIn,
+    confirmSwitch,
+    cancelSwitch,
+    signOut: signOutNow,
+    deleteAll,
+    saveAgain,
+  };
+}
