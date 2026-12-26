@@ -21,6 +21,8 @@ type SessionTabProps = SessionStore["session"] & {
   /** Who this viewer says they are ("Who are you?"); highlights them in the queue. */
   youId?: string | null;
   onSetYou?: (id: string | null) => void;
+  /** The link of a session just started: shown at the top with a copy button until dismissed. */
+  newLink?: SessionStore["library"]["newLink"];
 };
 
 export function SessionTab({
@@ -50,6 +52,7 @@ export function SessionTab({
   onConfirmAllTiers,
   confirmTiers = [],
   onConfirmListed = () => {},
+  newLink = null,
   scoresToAdd,
   hideTier,
   readOnly,
@@ -245,6 +248,23 @@ export function SessionTab({
   return (
     <div className={styles.layout}>
       <div className={styles.mainCol}>
+      {!readOnly && newLink && (
+        <section className={styles.newLinkCard} aria-labelledby="new-link-title">
+          <div className={styles.newLinkTitle} id="new-link-title">
+            {copy.newLink.title}
+          </div>
+          <div className={styles.newLinkBody}>{copy.newLink.body}</div>
+          <div className={styles.newLinkUrl}>{newLink.url}</div>
+          <div className={styles.newLinkActions}>
+            <button type="button" className="sm-btn sm-btn-primary sm-btn-small" onClick={newLink.onCopy}>
+              {copy.newLink.copy}
+            </button>
+            <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={newLink.onDismiss}>
+              {copy.common.done}
+            </button>
+          </div>
+        </section>
+      )}
       {!readOnly && <ConfirmTiersCard rows={confirmTiers} onConfirmAll={onConfirmListed} />}
       <div className={styles.section}>
         <div className={styles.titleRow}>

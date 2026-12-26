@@ -37,8 +37,9 @@ const eq = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 function syncView(s: Partial<PersistedState> & { rev?: number }): unknown {
   const rest = { ...s };
   delete rest.rev;
-  // an old copy may still carry `history`; it is not part of the shared session any more
+  // an old copy may still carry `history`, and a phone's own save carries its `sessionId`: neither is part of the shared session
   delete rest.history;
+  delete rest.sessionId;
   const lists = withListDefaults(rest);
   return { ...lists, matches: lists.matches.map((m) => (m.status === "in_progress" ? { ...m, s1: 0, s2: 0, serve: undefined } : m)) };
 }
@@ -195,6 +196,7 @@ export function mergeSessions(baseIn: PersistedState | null, mineIn: PersistedSt
   };
   // The summary list isn't shared any more: a server copy that still has one loses it with the next save.
   delete merged.history;
+  delete merged.sessionId;
   for (const key of Object.keys(merged) as (keyof PersistedState)[]) if (merged[key] === undefined) delete merged[key];
   return { merged, dropped };
 }

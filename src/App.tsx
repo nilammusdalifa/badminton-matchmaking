@@ -114,6 +114,7 @@ function App() {
             {...store.session}
             hideTier={isReadOnlyPlayer}
             readOnly={isReadOnlyPlayer}
+            newLink={store.library.newLink}
             onSeeAllMatches={() => store.tabs.setActiveTab("matches")}
             rankings={store.rankings.rankingsVM}
             onSeeRankings={() => store.tabs.setActiveTab("rankings")}

@@ -30,6 +30,9 @@ export interface PersistedState {
   pairByForm?: boolean;
   /** Games to 21 (win by 2, cap 30) or 30 (first to 30). Missing (saved before it existed) means 21. */
   pointsTo?: number;
+  /** The live link this night belongs to. Only in this phone's own save, never sent: it is saved together with the
+   * night, so a second tab of the app sees at once when the night moved to a new link (see `withoutLocalFields`). */
+  sessionId?: string;
 }
 
 /** Identity for this device's own session — stable across refreshes so the
@@ -126,10 +129,12 @@ export function parsePersisted(raw: string | null): PersistedState | null {
   }
 }
 
-/** A saved session without the old summary list (see `PersistedState.history`). */
-export function withoutHistory(state: PersistedState): Omit<PersistedState, "history"> {
+/** A saved session as it is shared and shown: without the old summary list (see `PersistedState.history`) and without
+ * the phone's own `sessionId`. */
+export function withoutLocalFields(state: PersistedState): Omit<PersistedState, "history" | "sessionId"> {
   const rest = { ...state };
   delete rest.history;
+  delete rest.sessionId;
   return rest;
 }
 

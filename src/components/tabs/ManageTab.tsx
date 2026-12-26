@@ -3,6 +3,7 @@ import { LevelPicker } from "../LevelPicker";
 import { ShareNodesIcon } from "../icons";
 import { PlayerAddForm } from "../PlayerAddForm";
 import { RegularPicker } from "../RegularPicker";
+import { PastSessionsScreen } from "../PastSessionsScreen";
 import { RegularsScreen } from "../RegularsScreen";
 import { copy } from "../../lib/copy";
 import type { SkillLevel } from "../../types";
@@ -56,7 +57,7 @@ export function ManageTab({
 }: ManageTabProps) {
   const restoreInput = useRef<HTMLInputElement>(null);
   // Manage has sub-screens (Regulars, later Past sessions); the roster and settings are the main one
-  const [screen, setScreen] = useState<"main" | "regulars">("main");
+  const [screen, setScreen] = useState<"main" | "regulars" | "past">("main");
 
   // One roster row is open for editing at a time; its draft lives here so
   // typing doesn't touch the session until Save.
@@ -70,6 +71,7 @@ export function ManageTab({
   const [addOpen, setAddOpen] = useState(false);
 
   if (screen === "regulars" && library && isOwner) return <RegularsScreen regulars={library.regulars} onBack={() => setScreen("main")} />;
+  if (screen === "past" && library && isOwner) return <PastSessionsScreen past={library.past} onBack={() => setScreen("main")} />;
 
   return (
     <>
@@ -381,6 +383,18 @@ export function ManageTab({
           <div className={styles.shareRow}>
             <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setScreen("regulars")}>
               {copy.regulars.open} ({library.regulars.rows.length})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isOwner && library && (
+        <div className={styles.panel}>
+          <div className={styles.panelTitle}>{copy.past.open}</div>
+          <div className={styles.panelHint}>{copy.past.openHint}</div>
+          <div className={styles.shareRow}>
+            <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setScreen("past")}>
+              {copy.past.openCount(library.past.rows.length)}
             </button>
           </div>
         </div>

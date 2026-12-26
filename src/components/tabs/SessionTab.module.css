@@ -453,3 +453,19 @@
 .finalName { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .finalRecord { flex-shrink: 0; font-family: var(--sm-font-mono); font-size: 14px; color: var(--sm-text-2); }
 .finalRecord strong { color: var(--sm-accent-hover); }
+
+/* the link of a session just started, with a copy button */
+.newLinkCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--sm-accent-soft);
+  border: 1px solid var(--sm-accent);
+  border-radius: var(--sm-radius-card);
+  min-width: 0;
+}
+.newLinkTitle { font-weight: 800; font-size: 15px; }
+.newLinkBody { font-size: 14px; color: var(--sm-text-2); }
+.newLinkUrl { font-size: 14px; color: var(--sm-text-3); overflow-wrap: anywhere; font-family: var(--sm-font-mono); }
+.newLinkActions { display: flex; flex-wrap: wrap; gap: 8px; }

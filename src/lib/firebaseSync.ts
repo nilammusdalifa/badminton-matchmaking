@@ -101,6 +101,22 @@ export async function pushSessionMergedTo(db: Database, sessionId: string, base:
   }
 }
 
+/** Asks the server itself (not this phone's cache) whether a session is marked ended: true, false, or null when it can't
+ * be read (offline, no such session). Used to be sure a night's final copy has really arrived before it stops waiting. */
+export async function confirmSessionEndedOn(db: Database, sessionId: string): Promise<boolean | null> {
+  try {
+    const snap = await get(ref(db, `sessions/${sessionId}/data/sessionEnded`));
+    return snap.exists() ? snap.val() === true : false;
+  } catch {
+    return null;
+  }
+}
+
+export function confirmSessionEnded(sessionId: string): Promise<boolean | null> {
+  if (!firebaseConfigured || !database) return Promise.resolve(null);
+  return confirmSessionEndedOn(database, sessionId);
+}
+
 /** Firebase rejects `undefined` values outright; a JSON round-trip drops them. */
 function clean<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));

@@ -89,6 +89,13 @@ export function useLiveSync(opts: LiveSyncOptions) {
   // yet" (true even for a null payload — a genuinely new/missing session is
   // also a real answer, not something to keep waiting on).
   const hasHydratedRef = useRef(false);
+  // A new session is a new link. Everything above belongs to one link: `activeIdRef` says which, and `epochRef` goes
+  // up every time the link changes, so a save or a snapshot still on its way from the old link finds the epoch has
+  // moved on and does nothing (see the reset effect below).
+  const activeIdRef = useRef(sessionId);
+  const epochRef = useRef(0);
+  const isRemoteModeRef = useRef(isRemoteMode);
+  isRemoteModeRef.current = isRemoteMode;
 
   /** Remembers what the server now holds (and, for the host, saves it on the phone). */
   const setSyncBase = useCallback(
@@ -129,6 +136,23 @@ export function useLiveSync(opts: LiveSyncOptions) {
       .then(() => setAuthReady(true))
       .catch(() => setAuthReady(true)); // don't block the app forever — local-only mode still works
   }, []);
+
+  // The host moved to a new link (a new session): start over for it. The last synced copy, its rev, the save queue and
+  // hydration all belonged to the old link, so none of them may be used for the new one: the new link is read from the
+  // server first (or from the copy this phone kept for it), and nothing is sent to it before that. This runs before
+  // the subscriptions below start, so the old one is stopped and the new one begins from a clean slate.
+  useEffect(() => {
+    if (isRemoteMode || activeIdRef.current === sessionId) return;
+    activeIdRef.current = sessionId;
+    epochRef.current += 1;
+    const meta = loadSyncMeta(sessionId);
+    baseRef.current = meta?.base ?? null;
+    baseRevRef.current = meta?.baseRev ?? 0;
+    persistedRef.current = null;
+    pushingRef.current = false;
+    pendingPushRef.current = false;
+    hasHydratedRef.current = false;
+  }, [isRemoteMode, sessionId]);
 
   // Stamp this device's own session's pin/ownerUid to Firebase once auth is
   // ready, so the security rules have something to resolve a share link
@@ -194,7 +218,9 @@ export function useLiveSync(opts: LiveSyncOptions) {
   // rev newer than what this device has authored gets merged in.
   useEffect(() => {
     if (isRemoteMode || !authReady || !firebaseConfigured) return;
+    const epoch = epochRef.current;
     const unsubscribe = subscribeToRemoteSession(sessionId, (payload) => {
+      if (epoch !== epochRef.current) return; // a snapshot of the old link, arriving after the move
       hasHydratedRef.current = true;
       if (payload && payload.rev > baseRevRef.current) noticeDropsRef.current(applyRemoteUpdate(payload));
       else {
@@ -228,7 +254,9 @@ export function useLiveSync(opts: LiveSyncOptions) {
     }
     pushingRef.current = true;
     const gen = umpireGenRef.current;
+    const epoch = epochRef.current;
     void pushSessionMerged(target, baseRef.current, baseRevRef.current, mine).then((result) => {
+      if (epoch !== epochRef.current) return; // the answer to a save to the old link: nothing here belongs to it
       pushingRef.current = false;
       if (isRemoteMode) onUmpirePushResult(result.ok ? { ok: true } : { ok: false, code: result.code }, gen);
       if (result.ok && result.committed && result.committed.rev >= baseRevRef.current) {
@@ -253,11 +281,17 @@ export function useLiveSync(opts: LiveSyncOptions) {
     if (dropped.length) optsRef.current.showToast(copy.toast.matchClash(copy.courtName(dropped[0].courtId)), 4000);
   };
 
-  /** Records this device's latest copy (from the store's persistence effect) and sends it if it changed. */
-  const sendLatest = useCallback((persisted: PersistedState) => {
+  /** Records this device's latest copy (from the store's persistence effect) and sends it if it changed. `forSessionId`
+   * is the link the copy belongs to: a copy made for another link than the one this hook is on is not recorded, so a
+   * night can never be sent to the wrong link. */
+  const sendLatest = useCallback((persisted: PersistedState, forSessionId?: string) => {
+    if (!isRemoteModeRef.current && forSessionId !== undefined && forSessionId !== activeIdRef.current) return;
     persistedRef.current = persisted;
     syncNowRef.current();
   }, []);
 
-  return { authReady, remoteConnected, remoteMissing, sendLatest, onUmpireClaimed };
+  /** What this device last knew the server held for its current link, to build a final copy on when the link is left. */
+  const takeSyncBase = useCallback(() => ({ sessionId: activeIdRef.current, base: baseRef.current, baseRev: baseRevRef.current }), []);
+
+  return { authReady, remoteConnected, remoteMissing, sendLatest, takeSyncBase, onUmpireClaimed };
 }

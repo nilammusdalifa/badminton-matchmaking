@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
 import { firebaseConfigured } from "../lib/firebase";
 import { claimUmpireAccess, fetchSessionLabel } from "../lib/firebaseSync";
-import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutHistory, type PersistedState } from "../lib/persistence";
+import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutLocalFields, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
 import { useBackup } from "./useBackup";
-import { addPastSession, addRegular, archiveRegular, deleteRegular, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
-import { snapshotNight } from "../lib/pastSession";
+import { useOutbox } from "./useOutbox";
+import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
+import { nightMatchCount, nightPlayerCount, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
+import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
   applyLiveScore,
@@ -91,7 +93,6 @@ import {
   recomputePlayerStats,
   resetPlayersForNewSession,
   resumeCourt,
-  reverseCounterSnapshot,
   teamNames,
   withListDefaults,
 } from "../lib/session";
@@ -124,8 +125,9 @@ import type {
   ConfirmTierEntry,
 } from "../types.viewmodel";
 
-/** The live session as it was when New Session emptied everything, kept so
- * closing the wizard can put it back. Never persisted or synced. */
+/** The live night as it was when New Session emptied the screen for the new one. While the wizard is open this is still
+ * the night that is saved on the phone and sent to its link (see `nightState`), so closing the wizard, or a reload, brings
+ * it back with its old link. */
 interface SetupBackup {
   players: Player[];
   matches: Match[];
@@ -138,8 +140,6 @@ interface SetupBackup {
   requestedPairs: [string, string][];
   queue: QueueItem[];
   photoReminderShown: boolean;
-  /** The history entry written when it was emptied; removed again on restore. */
-  archivedId: string;
 }
 
 interface AppState {
@@ -202,6 +202,8 @@ interface AppState {
   requestA: string;
   requestB: string;
   shareRankingsOpen: boolean;
+  /** The live link of a session just started, shown with a copy button because the old link no longer follows new nights. */
+  newLinkUrl: string | null;
   /** This device's own identity for live sharing — stable across refreshes
    * (see LocalSessionIdentity), never overwritten by remote data. */
   sessionId: string;
@@ -266,7 +268,49 @@ function initialState(): AppState {
     requestA: "",
     requestB: "",
     shareRankingsOpen: false,
+    newLinkUrl: null,
   };
+}
+
+/** The link people open to watch a session live. */
+function shareLinkFor(sessionId: string): string {
+  return `${window.location.origin}${window.location.pathname}?view=${sessionId}`;
+}
+
+/** The night a phone saves and sends: the one on screen, or while the New session wizard is open the one it put away. */
+function nightState(s: AppState): AppState {
+  return s.setupBackup ? { ...s, ...s.setupBackup } : s;
+}
+
+/** The shared copy of a night, as it is saved and sent. */
+function persistedOf(s: AppState): PersistedState {
+  return {
+    players: s.players,
+    matches: s.matches,
+    courts: s.courts,
+    completedCount: s.completedCount,
+    totalEstimate: s.totalEstimate,
+    sessionName: s.sessionName,
+    sessionSchedule: s.sessionSchedule,
+    sessionEnded: s.sessionEnded,
+    sessionResultMode: s.sessionResultMode,
+    requestedPairs: s.requestedPairs,
+    photoReminderShown: s.photoReminderShown,
+    queue: s.queue,
+    planAhead: s.planAhead,
+    hardGames: s.hardGames,
+    hardEvery: s.hardEvery,
+    pointsTo: s.pointsTo,
+  };
+}
+
+/** A copy that arrived from the server (or another tab) put on screen. While the wizard is open it belongs to the night
+ * that was put away, not to the new night being set up, so it goes there and the draft is left as it is. */
+function withSharedCopy(s: AppState, next: PersistedState): AppState {
+  const shared = withListDefaults(withoutLocalFields(next));
+  if (!s.setupBackup) return { ...s, ...shared };
+  const { players, matches, courts, completedCount, sessionName, sessionSchedule, sessionEnded, sessionResultMode, requestedPairs, queue, photoReminderShown, ...settings } = shared;
+  return { ...s, ...settings, setupBackup: { players, matches, courts, completedCount, sessionName, sessionSchedule, sessionEnded, sessionResultMode, requestedPairs, queue, photoReminderShown } };
 }
 
 /** `picked`: the umpire picked the server at this score (see swapReceiversInSteps). */
@@ -285,8 +329,13 @@ export function useSessionStore() {
   const [state, setState] = useState<AppState>(() => {
     const persisted = load();
     if (!persisted) return initialState();
+    const base = initialState();
+    // the night is saved together with the link it belongs to, so the two always agree, even if the app was closed
+    // right when a new session moved to a new link
+    const sessionId = typeof persisted.sessionId === "string" && persisted.sessionId ? persisted.sessionId : base.sessionId;
+    if (sessionId !== base.sessionId) saveIdentity({ sessionId, sessionPin: base.sessionPin });
     // the old summary list is not part of the session any more (see `PersistedState.history`)
-    return { ...initialState(), ...withoutHistory(persisted) };
+    return { ...base, ...withoutLocalFields(persisted), sessionId };
   });
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const shareCardRef = useRef<HTMLDivElement>(null);
@@ -321,17 +370,20 @@ export function useSessionStore() {
   // the latest state, for actions that must read it outside a state update
   const stateRef = useRef(state);
   stateRef.current = state;
+  // set when another tab of the app has moved the phone to a new link (see the storage listener below)
+  const frozenRef = useRef(false);
 
   // Saving to and listening to the shared copy lives in useLiveSync; the store
   // only says how a synced copy reaches the screen.
-  const { authReady, remoteConnected, remoteMissing, sendLatest, onUmpireClaimed } = useLiveSync({
+  const { authReady, remoteConnected, remoteMissing, sendLatest, takeSyncBase, onUmpireClaimed } = useLiveSync({
     sessionId: state.sessionId,
     sessionPin: state.sessionPin,
     viewSessionId,
     remoteRole,
     showServerCopy: (next) =>
       setState((s) => {
-        const merged = { ...s, ...withListDefaults(withoutHistory(next)) };
+        if (s.setupBackup) return withSharedCopy(s, next);
+        const merged = { ...s, ...withListDefaults(withoutLocalFields(next)) };
         // A scorekeeper sheet left open on a match another device just changed
         // must show the merged points — otherwise its next +1 or Undo would
         // write the old ones back over them.
@@ -342,7 +394,7 @@ export function useSessionStore() {
         }
         return merged;
       }),
-    showSavedCopy: (next) => setState((s) => ({ ...s, ...withListDefaults(withoutHistory(next)) })),
+    showSavedCopy: (next) => setState((s) => withSharedCopy(s, next)),
     showToast,
     onUmpireDropped: () => {
       setRemoteRole(null);
@@ -350,6 +402,9 @@ export function useSessionStore() {
       setRemotePinError(copy.gate.pinChanged);
     },
   });
+
+  // Final copies of nights that moved to a new link, waiting to reach their old link
+  const sendOutbox = useOutbox(!isRemoteMode, authReady);
 
   // Name the session on the join screen: one read on mount, before a role is
   // chosen. Public data, so it doesn't wait for auth. Any failure leaves the
@@ -422,32 +477,21 @@ export function useSessionStore() {
   // database.rules.json), and an Umpire mirrors straight back to the same
   // Firebase session it's editing instead.
   useEffect(() => {
-    const persisted: PersistedState = {
-      players: state.players,
-      matches: state.matches,
-      courts: state.courts,
-      completedCount: state.completedCount,
-      totalEstimate: state.totalEstimate,
-      sessionName: state.sessionName,
-      sessionSchedule: state.sessionSchedule,
-      sessionEnded: state.sessionEnded,
-      sessionResultMode: state.sessionResultMode,
-      requestedPairs: state.requestedPairs,
-      photoReminderShown: state.photoReminderShown,
-      queue: state.queue,
-      planAhead: state.planAhead,
-      hardGames: state.hardGames,
-      hardEvery: state.hardEvery,
-      pointsTo: state.pointsTo,
-    };
-    // The old summary list stays in the local save only until the library holds it; it is never sent to Firebase.
-    if (!isRemoteMode) save(lib.legacyHistoryPending ? { ...persisted, history: lib.legacyHistoryPending } : persisted);
-    sendLatest(persisted);
+    // another tab moved this phone to a new link: this tab is out of date and must not save or send anything
+    if (frozenRef.current) return;
+    const s = stateRef.current;
+    // while the New session wizard is open, what is saved and sent is still the night it put away
+    const persisted = persistedOf(nightState(s));
+    // The phone's own save also carries the link and, until the library holds it, the old summary list; neither is sent to Firebase.
+    if (!isRemoteMode) save({ ...persisted, sessionId: s.sessionId, ...(lib.legacyHistoryPending ? { history: lib.legacyHistoryPending } : {}) });
+    sendLatest(persisted, s.sessionId);
+    // the fields that make up a night (and the wizard's backup of one), not the whole state: the clock ticks every second
   }, [
     isRemoteMode,
     sendLatest,
     remoteRole,
     state.sessionId,
+    state.setupBackup,
     state.players,
     state.matches,
     state.courts,
@@ -467,7 +511,6 @@ export function useSessionStore() {
     state.pointsTo,
   ]);
 
-
   // The app open in two tabs on this device: when the other tab saves, adopt
   // what it saved, so this tab's next save builds on it instead of silently
   // overwriting it. The browser fires `storage` only in the tabs that didn't
@@ -479,7 +522,19 @@ export function useSessionStore() {
       if (e.key !== STORAGE_KEY) return;
       const persisted = parsePersisted(e.newValue);
       if (!persisted) return;
-      setState((s) => ({ ...s, ...withoutHistory(persisted) }));
+      // The other tab started a new session, so the night now saved belongs to another link. Nothing of this tab may be
+      // saved or sent from here on: it would put the old night on the new link, or the new night on the old one. Reload
+      // to start from what is saved.
+      if (persisted.sessionId && persisted.sessionId !== stateRef.current.sessionId) {
+        frozenRef.current = true;
+        try {
+          window.location.reload();
+        } catch {
+          // a page that can't reload stays frozen
+        }
+        return;
+      }
+      setState((s) => withSharedCopy(s, persisted));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -1511,6 +1566,77 @@ export function useSessionStore() {
       here: isHere(r),
     }));
   }, [library, isHere]);
+  // ---- past sessions -----------------------------------------------------------------
+  const pastRows = useMemo(
+    () =>
+      pastSessionsByDate(library).map((n) => ({
+        id: n.id,
+        name: n.name.trim() || copy.past.untitled,
+        dateLabel: formatDate(n.endedAt),
+        playersCount: nightPlayerCount(n),
+        matchesCount: nightMatchCount(n),
+        winner: nightWinners(n).join(" & ") || null,
+        summaryOnly: n.kind === "summary",
+      })),
+    [library],
+  );
+  /** One night opened: final rankings and every match, nothing to edit. */
+  const pastDetail = useCallback(
+    (id: string) => {
+      const n = library.sessions.find((x) => x.id === id && x.deletedAt === null);
+      if (!n) return null;
+      const nameOf = (pid: string) => n.players.find((p) => p.id === pid)?.name ?? "?";
+      const courtName = (cid: string) => n.courts.find((c) => c.id === cid)?.name ?? copy.courtName(cid);
+      const scoreOf = (m: (typeof n.matches)[number]) =>
+        m.scorePending ? copy.past.scoreNeeded : m.resultMode === "score" ? `${m.s1}–${m.s2}` : m.resultMode === "none" ? copy.past.played : copy.past.won(m.s1 > m.s2 ? m.t1.map(nameOf).join(" & ") : m.t2.map(nameOf).join(" & "));
+      return {
+        id: n.id,
+        name: n.name.trim() || copy.past.untitled,
+        schedule: n.schedule,
+        dateLabel: formatDate(n.endedAt),
+        summaryOnly: n.kind === "summary",
+        erasedCopy: n.savedFrom === "erase",
+        rankings:
+          n.kind === "summary"
+            ? (n.summary?.topRankings ?? []).map((t) => ({ rank: t.rank as number | null, name: t.name, record: `${t.wins}–${t.losses}`, ranked: true }))
+            : nightStandings(n).rows.map((r) => ({ rank: r.rank, name: r.player.name, record: `${r.player.wins}–${r.player.losses}`, ranked: r.rank !== null })),
+        matches: n.matches
+          .filter((m) => m.status === "completed")
+          .map((m) => ({ id: m.id, num: m.num, courtName: courtName(m.courtId), team1: m.t1.map(nameOf).join(" & "), team2: m.t2.map(nameOf).join(" & "), score: scoreOf(m) })),
+        canCopyLink: firebaseConfigured && n.sessionId !== null && !n.linkMoved,
+        linkMoved: !!n.linkMoved,
+      };
+    },
+    [library],
+  );
+  const deletePast = useCallback(
+    (id: string) => {
+      updateLibrary((l) => deletePastSession(l, id, Date.now()));
+      showToast(copy.past.deleted);
+    },
+    [updateLibrary, showToast],
+  );
+  const copyPastLink = useCallback(
+    (id: string) => {
+      const n = libraryRef.current.sessions.find((x) => x.id === id);
+      if (!n || !n.sessionId || n.linkMoved) return;
+      navigator.clipboard
+        .writeText(shareLinkFor(n.sessionId))
+        .then(() => showToast(copy.toast.linkCopied))
+        .catch(() => showToast(copy.toast.copyFailed));
+    },
+    [libraryRef, showToast],
+  );
+  const copyNewLink = useCallback(() => {
+    const url = stateRef.current.newLinkUrl;
+    if (!url) return;
+    navigator.clipboard
+      .writeText(url)
+      .then(() => showToast(copy.toast.linkCopied))
+      .catch(() => showToast(copy.toast.copyFailed));
+  }, [showToast]);
+  const dismissNewLink = useCallback(() => setState((s) => ({ ...s, newLinkUrl: null })), []);
+
   /** Rename, change the tier (which confirms it), host and rankings. Someone playing tonight is changed tonight too. */
   const saveRegular = useCallback(
     (id: string, patch: { name: string; tier: SkillLevel; isHost: boolean; inRankings: boolean }): "ok" | "name-taken" | "empty" => {
@@ -1691,7 +1817,7 @@ export function useSessionStore() {
   // entering `state.sessionPin`. Requires Firebase to actually be configured
   // (see firebaseConfigured); this device's own session id/pin still exist
   // without it, they just wouldn't resolve to anything live.
-  const shareUrl = `${window.location.origin}${window.location.pathname}?view=${viewSessionId ?? state.sessionId}`;
+  const shareUrl = shareLinkFor(viewSessionId ?? state.sessionId);
   const copyShareLink = useCallback(() => {
     navigator.clipboard
       .writeText(shareUrl)
@@ -1938,6 +2064,13 @@ export function useSessionStore() {
   const confirmActionRun = useCallback(() => {
     const now = Date.now();
     const deleting = state.confirmAction === "deleteMatch" ? state.matches.find((m) => m.id === state.pendingDeleteMatchId) : undefined;
+    // Erasing the results keeps a copy of the night in Past sessions first, when at least one match was finished.
+    // The link stays the same and goes on to show the new results, so the copy can't offer it (`linkMoved`).
+    if (state.confirmAction === "reset" && state.matches.some((m) => m.status === "completed")) {
+      const s0 = stateRef.current;
+      const ended = endNightState(s0.players, s0.matches);
+      updateLibrary((l) => addPastSession(l, snapshotNight({ state: { ...s0, players: ended.players, matches: ended.matches }, sessionId: s0.sessionId, now, savedFrom: "erase", linkMoved: true })));
+    }
     setState((s) => {
       if (s.confirmAction === "end") {
         // Any match still in progress at end-of-session never counted toward
@@ -1948,16 +2081,23 @@ export function useSessionStore() {
         // Reversed newest-first so a nested unwind (two courts starting
         // close together, each recording the other's players in its own
         // snapshot) restores correctly.
-        const stillActive = [...s.matches].reverse().filter((m) => m.status === "in_progress");
-        const players = stillActive.reduce((acc, m) => reverseCounterSnapshot(acc, m.counterSnapshot), s.players);
-        return { ...s, players, matches: s.matches.filter((m) => m.status !== "in_progress"), sessionEnded: true, confirmAction: null };
+        const ended = endNightState(s.players, s.matches);
+        return { ...s, players: ended.players, matches: ended.matches, sessionEnded: true, confirmAction: null };
       }
       if (s.confirmAction === "reset") {
         return {
           ...s,
           matches: [],
           players: resetPlayersForNewSession(s.players),
+          // "Kept open for 1 more match" belonged to the matches that were just erased
+          courts: s.courts.map((c) => {
+            const next = { ...c };
+            delete next.keepOpenFor;
+            delete next.keepOpenBase;
+            return next;
+          }),
           completedCount: 0,
+          sessionEnded: false,
           requestedPairs: [],
           suggestSeed: {},
           photoReminderShown: false,
@@ -1993,7 +2133,7 @@ export function useSessionStore() {
     });
     if (state.confirmAction === "reset") showToast(copy.toast.sessionReset);
     if (deleting) showToast(deleting.status === "in_progress" ? copy.toast.matchCancelled : copy.toast.matchDeleted);
-  }, [state.confirmAction, state.matches, state.pendingDeleteMatchId, showToast]);
+  }, [state.confirmAction, state.matches, state.pendingDeleteMatchId, showToast, updateLibrary]);
 
   const openSetup = useCallback(() => {
     if (!isOwner) return;
@@ -2006,13 +2146,9 @@ export function useSessionStore() {
       setState((cur) => ({ ...cur, ...open, sessionEnded: false, setupBackup: null }));
       return;
     }
-    // New Session starts from nothing — roster, courts, name and schedule
-    // too; only the share link and PIN carry over. The outgoing session is
-    // saved to Past sessions right away (so it survives a reload mid-wizard) and also kept
-    // in setupBackup, so closing the wizard puts it back.
-    const now = Date.now();
-    const archivedId = "n" + now.toString(36);
-    updateLibrary((l) => addPastSession(l, snapshotNight({ state: s, sessionId: s.sessionId, now, savedFrom: "new", id: archivedId })));
+    // New Session starts from nothing: roster, courts, name and schedule too. Only the PIN carries over; the link doesn't
+    // (see `finishSetup`). Until Start is pressed nothing is saved or sent for the new night: the night put away in
+    // setupBackup is still what the phone saves and what its link shows, so closing the wizard, or a reload, brings it back.
     setState((cur) => ({
       ...cur,
       ...open,
@@ -2028,7 +2164,6 @@ export function useSessionStore() {
         requestedPairs: cur.requestedPairs,
         queue: cur.queue,
         photoReminderShown: cur.photoReminderShown,
-        archivedId,
       },
       players: [],
       matches: [],
@@ -2048,18 +2183,15 @@ export function useSessionStore() {
       requestA: "",
       requestB: "",
     }));
-  }, [isOwner, updateLibrary]);
-  const closeSetup = useCallback(() => {
-    const b = stateRef.current.setupBackup;
-    if (b) updateLibrary((l) => ({ ...l, sessions: l.sessions.filter((x) => x.id !== b.archivedId) }));
-    setState((s) => {
-      const closed = { ...s, setupOpen: false, setupStep: 0 as const, setupName: "", setupSchedule: "", setupBackup: null };
-      if (!s.setupBackup) return closed;
-      const { archivedId, ...saved } = s.setupBackup;
-      void archivedId;
-      return { ...closed, ...saved };
-    });
-  }, [updateLibrary]);
+  }, [isOwner]);
+  const closeSetup = useCallback(
+    () =>
+      setState((s) => {
+        const closed = { ...s, setupOpen: false, setupStep: 0 as const, setupName: "", setupSchedule: "", setupBackup: null };
+        return s.setupBackup ? { ...closed, ...s.setupBackup } : closed;
+      }),
+    [],
+  );
   const setupNext = useCallback(
     () =>
       setState((s) => {
@@ -2079,27 +2211,55 @@ export function useSessionStore() {
   // for matches started from now on; each match keeps the rule it started with
   const setPointsTo = useCallback((to: PointsTo) => setState((s) => ({ ...s, pointsTo: to })), []);
   const finishSetup = useCallback(() => {
+    const s = stateRef.current;
     // A 4-digit PIN from before is replaced by a 6-digit one when the next
     // session starts. The ownership effect pushes it to Firebase, which the
     // rules allow for the owner.
-    const freshPin = needsPinUpgrade(state.sessionPin) ? generateSessionPin() : null;
-    if (freshPin) saveIdentity({ sessionId: state.sessionId, sessionPin: freshPin });
-    setState((s) => ({
-      ...s,
-      ...(freshPin ? { sessionPin: freshPin } : {}),
+    const freshPin = needsPinUpgrade(s.sessionPin) ? generateSessionPin() : null;
+    const sessionPin = freshPin ?? s.sessionPin;
+    let sessionId = s.sessionId;
+    const b = s.setupBackup;
+    if (b && !isRemoteMode) {
+      // A new session is a new night with its own live link; the old night keeps its link and shows its final result there.
+      const now = Date.now();
+      const final = finalCopy(persistedOf({ ...s, ...b }));
+      // 1. keep the night in Past sessions (the phone's own library), with every match
+      if (final.matches.length > 0) {
+        updateLibrary((l) =>
+          addPastSession(l, snapshotNight({ state: { players: final.players, matches: final.matches, courts: final.courts, sessionName: final.sessionName, sessionSchedule: final.sessionSchedule, sessionResultMode: final.sessionResultMode, pointsTo: final.pointsTo }, sessionId: s.sessionId, now, savedFrom: "new" })),
+        );
+      }
+      // 2. queue its final copy for the old link, built on what this phone last knew the server held. It stays in the
+      //    outbox until Firebase has accepted it, so being offline right now, or closing the app, loses nothing.
+      //    (Without live sharing set up there is no link to send it to.)
+      if (firebaseConfigured) {
+        const known = takeSyncBase();
+        const sameLink = known.sessionId === s.sessionId;
+        enqueueOutbox({ sessionId: s.sessionId, base: sameLink ? known.base : null, baseRev: sameLink ? known.baseRev : 0, final, queuedAt: now });
+      }
+      // 3. the new night gets a new link
+      sessionId = "s" + now;
+    }
+    saveIdentity({ sessionId, sessionPin });
+    setState((cur) => ({
+      ...cur,
+      sessionId,
+      sessionPin,
+      newLinkUrl: sessionId !== cur.sessionId ? shareLinkFor(sessionId) : cur.newLinkUrl,
       setupOpen: false,
       setupStep: 0,
       setupName: "",
       setupSchedule: "",
       setupBackup: null,
       sessionEnded: false,
-      sessionName: s.setupName.trim() ? s.setupName.trim() : s.sessionName,
-      sessionSchedule: s.setupSchedule.trim() ? s.setupSchedule.trim() : s.sessionSchedule,
-      sessionResultMode: s.setupResultMode,
-      pointsTo: pointsToOf(s.setupPointsTo),
+      sessionName: cur.setupName.trim() ? cur.setupName.trim() : cur.sessionName,
+      sessionSchedule: cur.setupSchedule.trim() ? cur.setupSchedule.trim() : cur.sessionSchedule,
+      sessionResultMode: cur.setupResultMode,
+      pointsTo: pointsToOf(cur.setupPointsTo),
     }));
+    if (sessionId !== s.sessionId) sendOutbox();
     showToast(copy.toast.newSessionStarted);
-  }, [showToast, state.sessionId, state.sessionPin]);
+  }, [isRemoteMode, showToast, takeSyncBase, updateLibrary, sendOutbox]);
   // openSetup clears sessionEnded itself, after keeping the ended night in
   // setupBackup, so closing the wizard goes back to Session complete instead
   // of reopening that night as live.
@@ -2766,6 +2926,8 @@ export function useSessionStore() {
       onRetry: lib.problem?.startsWith("save-") ? lib.retry : null,
       onDismissNotice: lib.dismiss,
       backup,
+      past: { rows: pastRows, detail: pastDetail, onDelete: deletePast, onCopyLink: copyPastLink },
+      newLink: state.newLinkUrl ? { url: state.newLinkUrl, onCopy: copyNewLink, onDismiss: dismissNewLink } : null,
       picker: { chips: pickerChips, total: pickerChips.length, onPickSetup: pickForSetup, onPickManage: pickForManage },
       regulars: { rows: regularRows, onSave: saveRegular, onArchive: archiveRegularRow, onDelete: deleteRegularRow, onMerge: mergeRegularRows },
     },
@@ -2949,7 +3111,9 @@ export function useSessionStore() {
           ? (activeMatchesCount > 0 ? copy.confirm.endInProgressBody(activeMatchesCount) : copy.confirm.endBody) +
             (pendingScoresCount > 0 ? " " + copy.confirm.endPending(pendingScoresCount) : "")
           : state.confirmAction === "reset"
-            ? copy.confirm.resetBody
+            ? state.matches.some((m) => m.status === "completed")
+              ? copy.confirm.resetSavesBody
+              : copy.confirm.resetBody
             : pendingDeleteMatch?.status === "in_progress"
               ? copy.confirm.cancelMatchBody(pendingDeleteCourtName)
               : copy.confirm.deleteBody,

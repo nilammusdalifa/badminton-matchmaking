@@ -1,0 +1,44 @@
+.screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.head > button { margin-left: -10px; }
+.title { margin: 0; font-family: var(--font-heading); font-size: 21px; color: var(--sm-text); overflow-wrap: anywhere; }
+.meta { font-size: 14px; color: var(--sm-text-3); }
+.tag { padding: 2px 10px; border-radius: 999px; background: var(--sm-fill); font-size: 14px; font-weight: 700; color: var(--sm-text-2); }
+.note { font-size: 14px; color: var(--sm-text-3); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+/* the whole row is the tap target */
+.row {
+  composes: sm-panel from global;
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  font-family: var(--font-body), sans-serif;
+  color: var(--sm-text);
+  cursor: pointer;
+}
+.rowTop { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.rowName { font-weight: 800; font-size: 16px; overflow-wrap: anywhere; }
+.rowDate { font-size: 14px; color: var(--sm-text-3); }
+.rowLine { font-size: 14px; color: var(--sm-text-2); }
+.rowWinner { font-size: 14px; color: var(--sm-text-3); }
+.panel { composes: sm-panel from global; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.panelTitle { font-size: 15px; font-weight: 800; color: var(--sm-text); }
+.rankList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rankRow { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 8px 0; border-top: 1px solid var(--sm-border-soft); }
+.rankRow:first-child { border-top: 0; }
+.unranked { color: var(--sm-text-3); }
+.rank { font-weight: 800; color: var(--sm-text-3); }
+.rankName { overflow-wrap: anywhere; font-weight: 700; }
+.record { font-size: 14px; color: var(--sm-text-3); }
+.matchList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.matchRow { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--sm-border-soft); }
+.matchRow:first-child { border-top: 0; }
+.matchHead { font-size: 14px; color: var(--sm-text-3); }
+.matchTeams { font-weight: 700; overflow-wrap: anywhere; }
+.vs { font-weight: 400; color: var(--sm-text-3); }
+.matchScore { font-size: 14px; color: var(--sm-text-2); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--sm-border); }
