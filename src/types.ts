@@ -79,9 +79,10 @@ export interface Player {
   oppEdge: number;
   avgWait: number;
   maxConsecutive: number;
-  /** A host sits out the first round (one match on every open court), then
-   * joins the rotation normally. Saved with the player, so it carries over
-   * to the next session. Missing means not a host. */
+  /** A host is on standby: they stay out of the rotation and play when a court is a player short, or so
+   * the others get a rest (when fewer than four of the others are rested). In a match they play to the
+   * people they are with and against, so team balance doesn't count their tier (`teamGap`). Saved with the
+   * player, so it carries over to the next session. Missing means not a host. */
   isHost?: boolean;
   /** False for a player who plays but shouldn't compete for a place (a host,
    * a guest). Saved with the player. Missing means counted. */

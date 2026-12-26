@@ -583,6 +583,18 @@ export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed" | "form"
   return base + (p.form === "streak" ? FORM_NUDGE : p.form === "struggling" ? -FORM_NUDGE : 0);
 }
 
+/** How many tier points apart two teams are, as team balance counts them (`splitPoints`). A host plays to
+ * whoever they are with and against, within their own level: each team's total is a range, from the host
+ * playing as a D to playing at their level, and the gap is the distance between the two ranges (0 when
+ * they overlap). With no host in the four the ranges are single numbers, so it is just the difference. */
+export function teamGap(team1: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[], team2: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[]): number {
+  const range = (team: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[]) =>
+    team.reduce(([lo, hi], p) => [lo + (p.isHost ? 0 : splitPoints(p)), hi + splitPoints(p)], [0, 0]);
+  const [lo1, hi1] = range(team1);
+  const [lo2, hi2] = range(team2);
+  return Math.max(0, lo1 - hi2, lo2 - hi1);
+}
+
 /** How far form moves a player's points in team balance: half a tier. Enough to decide between
  * splits that are already close (a winning run gets a weaker partner, a losing run a stronger
  * one), too little to turn A+A against C+C around. */
@@ -757,9 +769,9 @@ function pointsById(byId: Map<string, Player>, id: string): number {
  * apart), counting matches on court and planned ones in `matches`. */
 function unevenPlayers(players: Player[], matches: Match[]): Set<string> {
   const byId = new Map(players.map((p) => [p.id, p] as const));
-  const points = (team: readonly string[]) => team.reduce((sum, id) => sum + pointsById(byId, id), 0);
+  const team = (ids: readonly string[]) => ids.map((id) => byId.get(id) ?? { level: undefined as unknown as SkillLevel });
   const out = new Set<string>();
-  for (const m of matches) if (Math.abs(points(m.t1) - points(m.t2)) >= 2) for (const id of [...m.t1, ...m.t2]) out.add(id);
+  for (const m of matches) if (teamGap(team(m.t1), team(m.t2)) >= 2) for (const id of [...m.t1, ...m.t2]) out.add(id);
   return out;
 }
 
@@ -803,8 +815,7 @@ export function pickBalancedFoursome(
     [[a, c], [b, d]],
     [[a, b], [c, d]],
   ];
-  const skillGap = (t1: [Player, Player], t2: [Player, Player]) =>
-    Math.abs(splitPoints(t1[0]) + splitPoints(t1[1]) - (splitPoints(t2[0]) + splitPoints(t2[1])));
+  const skillGap = (t1: [Player, Player], t2: [Player, Player]) => teamGap(t1, t2);
   const repeatCount = (t1: [Player, Player], t2: [Player, Player]) =>
     (partnerCount.get(pairKey(t1[0].id, t1[1].id)) || 0) + (partnerCount.get(pairKey(t2[0].id, t2[1].id)) || 0);
   const matchupRepeats = (t1: [Player, Player], t2: [Player, Player]) => matchupCount.get(matchupKey([t1[0].id, t1[1].id], [t2[0].id, t2[1].id])) || 0;
@@ -825,8 +836,7 @@ export function pickBalancedFoursome(
 function freshSplits(four: Player[], matchupCount: Map<string, number>): number {
   const [a, b, c, d] = [...four].sort((x, y) => splitPoints(y) - splitPoints(x));
   const splits: [Player, Player][][] = [[[a, d], [b, c]], [[a, c], [b, d]], [[a, b], [c, d]]];
-  const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
-  const gaps = splits.map(([t1, t2]) => Math.abs(points(t1) - points(t2)));
+  const gaps = splits.map(([t1, t2]) => teamGap(t1, t2));
   const bestGap = Math.min(...gaps);
   return splits.filter(([t1, t2], i) => gaps[i] <= bestGap + 1 && !matchupCount.get(matchupKey([t1[0].id, t1[1].id], [t2[0].id, t2[1].id]))).length;
 }
@@ -835,8 +845,8 @@ function freshSplits(four: Player[], matchupCount: Map<string, number>): number 
  * into two pairs can reach: 0 when they can be split evenly (A+C vs B+B),
  * 2 for groups no split can even out (A+A+A+C, A+C+C+C). */
 export function bestSplitGap(four: Player[]): number {
-  const [a, b, c, d] = four.map(splitPoints);
-  return Math.min(Math.abs(a + b - c - d), Math.abs(a + c - b - d), Math.abs(a + d - b - c));
+  const [a, b, c, d] = four;
+  return Math.min(teamGap([a, b], [c, d]), teamGap([a, c], [b, d]), teamGap([a, d], [b, c]));
 }
 
 /** What a match picked by hand costs, next to the app's pick (`baseline`, the
@@ -885,15 +895,21 @@ export function handPickWarnings(
   };
   const chosenPts = pair(chosen.t1, chosen.t2);
   const sameFour = !!base4 && base4.every((id) => four.includes(id));
+  const gapOf = (t1: readonly string[], t2: readonly string[]) => teamGap(t1.map((id) => byId.get(id) ?? { level: undefined as unknown as SkillLevel }), t2.map((id) => byId.get(id) ?? { level: undefined as unknown as SkillLevel }));
+  const chosenGap = gapOf(chosen.t1, chosen.t2);
   let even: [number, number];
-  if (sameFour) even = pair(baseline!.t1, baseline!.t2);
-  else {
+  let evenGap: number;
+  if (sameFour) {
+    even = pair(baseline!.t1, baseline!.t2);
+    evenGap = gapOf(baseline!.t1, baseline!.t2);
+  } else {
     const fourPlayers = four.map((id) => byId.get(id)).filter((p): p is Player => !!p);
     if (fourPlayers.length < 4) return out;
     const best = pickBalancedFoursome(fourPlayers);
     even = pair(best.team1.map((p) => p.id), best.team2.map((p) => p.id));
+    evenGap = teamGap(best.team1, best.team2);
   }
-  if (chosenPts[0] - chosenPts[1] > even[0] - even[1]) out.push({ kind: "uneven", chosen: chosenPts, even });
+  if (chosenGap > evenGap) out.push({ kind: "uneven", chosen: chosenPts, even });
   return out;
 }
 
@@ -1085,9 +1101,8 @@ export function pickFour(
       const split = pickBalancedFoursome(four, opts.partner, opts.matchup, opts.uneven);
       const repeats =
         (opts.partner?.get(pairKey(split.team1[0].id, split.team1[1].id)) || 0) + (opts.partner?.get(pairKey(split.team2[0].id, split.team2[1].id)) || 0);
-      const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
       const unsplittable = !opts.avoidAC && bestSplitGap(four) >= 2;
-      const gap = Math.abs(points(split.team1) - points(split.team2));
+      const gap = teamGap(split.team1, split.team2);
       const ahead = opts.lookahead ? freshAhead(pool, four, split, meet, singleCourt, extraReady, opts, gap) : 0;
       return { four, familiarity, cost, unsplittable, repeats, gap: opts.avoidAC ? 0 : gap, ahead };
     })
@@ -1198,7 +1213,7 @@ const LEVEL_GAME_LEAD = 0.25;
  * - resting: one of them is resting.
  * - playing: one of them is on a court.
  * - skipping: one of them has Skip next on.
- * - host: one of them is a host on standby (hosts play only when a court is a player short).
+ * - host: one of them is a host on standby (hosts play only when a court is a player short, or so the others get a rest).
  * - streak: one of them played two in a row and enough rested players are free to fill the match.
  * - dueFirst: more than two other players are due to play (they have waited longest), so they go first.
  * A request jumps the normal order otherwise, but never causes a third match in a row while rested players are
@@ -1232,8 +1247,19 @@ function requestBlocker(pair: readonly [string, string], players: Player[], matc
 export function requestStatus(pair: readonly [string, string], players: Player[], matches: Match[]): RequestWait | null {
   let pool = readyPool(players, matches);
   const others = pool.filter((p) => !p.isHost);
-  if (others.length >= 4) pool = others;
+  if (others.length >= 4) pool = [...others, ...hostRelief(pool)];
   return requestBlocker(pair, players, matches, pool, 0);
+}
+
+/** Hosts who step in so the others get a rest. A host is on standby, but when fewer than four of the others are
+ * rested (everyone else would play a third in a row, as with 8 others on 2 courts) the places they can't fill go to
+ * rested hosts, one for each, the longest waiting first; `pickFour` then plays every rested player. With four rested
+ * others it is nobody, and a host on two in a row doesn't step in either. */
+function hostRelief(pool: Player[]): Player[] {
+  const restedOthers = pool.filter((p) => !p.isHost && p.consecutiveGames < MAX_CONSECUTIVE).length;
+  const places = Math.max(0, 4 - restedOthers);
+  if (places === 0) return [];
+  return playerPriority(pool.filter((p) => p.isHost && p.consecutiveGames < MAX_CONSECUTIVE)).slice(0, places);
 }
 
 export function buildSuggestion(
@@ -1270,10 +1296,10 @@ function suggest(
   // (judged on everyone free, not on what other courts have already taken, so a court's offer doesn't change when another starts)
   if (pool.length < 4 && readyPool(players, matches).length < 4 && !matches.some((m) => m.status === "in_progress"))
     pool = [...pool, ...players.filter((p) => p.status === "ready" && isSkipping(p, matches) && !excludeIds.includes(p.id))];
-  // Hosts are on standby all night: they play only when four others can't fill the court,
-  // so a court never sits empty for a host.
+  // Hosts are on standby all night: they play when four others can't fill the court, so a court never
+  // sits empty for a host, and when fewer than four others are rested, so the others get a rest (`hostRelief`).
   const others = pool.filter((p) => !p.isHost);
-  if (others.length >= 4) pool = others;
+  if (others.length >= 4) pool = [...others, ...hostRelief(pool)];
   if (pool.length < 4) return null;
   const ordered = playerPriority(pool);
   const counts = pairCounts(matches);
@@ -1479,8 +1505,7 @@ export function regroupFours(fours: Player[][], ctx: FourContext, avoidAC: boole
     if (!got) {
       const split = pickBalancedFoursome(four, ctx.partner, ctx.matchup, ctx.uneven);
       const repeats = (ctx.partner.get(pairKey(split.team1[0].id, split.team1[1].id)) || 0) + (ctx.partner.get(pairKey(split.team2[0].id, split.team2[1].id)) || 0);
-      const points = (team: [Player, Player]) => splitPoints(team[0]) + splitPoints(team[1]);
-      const realizedGap = Math.abs(points(split.team1) - points(split.team2));
+      const realizedGap = teamGap(split.team1, split.team2);
       got = [
         groupCost(four, ctx.meet, 0, 0, avoidAC).cost + (avoidAC ? 0 : REGROUP_GAP_WEIGHT * Math.max(0, realizedGap - 1)),
         !avoidAC && bestSplitGap(four) >= 2 ? 1 : 0,

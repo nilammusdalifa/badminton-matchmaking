@@ -153,3 +153,32 @@ start at the same moment are split again as one partition (`regroupFours` in `se
   by a search of 400 mid-night states; dropped.
 - **Observed, not changed.** The plan's item for the third free court can repeat players of the first (`planQueue` waits to mix with a planned match), as it did before;
   `courtSuggestions` skips such an item and picks fresh for that court.
+
+## Follow-up: hosts as fillers (2026-12-26)
+
+A real night (Go Badmin, 2026-12-23: 11 players, two hosts, Court 2 open only from 21:00, one player gone at 21:00) showed what standby does with
+exactly 8 others for 2 courts: those 8 play every match, up to 17 in a row over three hours, and the two hosts sit out. A host's job is to fill
+a short court and to keep the rotation good, and they play to whoever they are with and against, so:
+
+- **A host adapts in a match.** `teamGap` counts each team's tier points as a range: a host from playing as a D up to their own level. The gap is the distance between the
+  ranges (0 when they overlap); with no host it is the plain difference, so nothing changes for anyone else (the scorecard is unchanged to the digit).
+  `bestSplitGap`, `pickBalancedFoursome`, `freshSplits`, the pick's tie-breaks, the partition cost, `unevenPlayers` and the hand-pick "uneven" warning all use it.
+  A host never plays *above* their own level, so a C host doesn't even out A+A against C+C.
+- **A host steps in so the others rest.** When fewer than four of the others are rested (`consecutiveGames` under `MAX_CONSECUTIVE`), the places those four can't
+  fill go to rested hosts, one each, the longest waiting first (`hostRelief`); `pickFour` then plays every rested player. With four rested others it is nobody
+  (standby as before), and a host on two in a row doesn't step in. The setup text and the waiting-list reason say so.
+- **Measured** (200 nights of 3 hours, 2 courts, hosts flagged, tier-following results; hosts counted as adapting, hosts' games and most matches in a row):
+
+  | Others | Host games | Most in a row | Foursome variety (worst night) | Uneven |
+  |---|---|---|---|---|
+  | 7 | 12.3 to 12.5 | 14 to 13 | 0.69 to 0.84 | 9.0% to 12.2% |
+  | 8 | 0 to 10.5 | 17 to 5 | 0.06 to 0.29 | 0.0% to 6.0% |
+  | 9 | 0 to 6.2 | 13 to 4 | 0.92 to 0.39 | 2.3% to 10.4% |
+  | 10 | 0 to 1.3 | 5 to 3 | 0.64 to 0.75 | 4.9% to 5.7% |
+  | 14 | 0 | 2 | 1.00 | unchanged |
+
+  Uneven here is judged with a host at the average level of the other three, stricter than the ranges the pick uses, so it is where hosts cost something: the others get
+  1 to 3 fewer games, and with 9 others the worst night has less variety. The real roster (hosts on, Mario leaving at 21:00, 500 nights): most in a row 6 to 5, hosts 2.4 games each, uneven 2.6% to 3.8%.
+- **Known exception, more visible.** The "avoidable third in a row" counter rises where hosts now step in (rule 4 of `pickFour`, no exact repeats, takes a third in a row for variety, and the
+  pool a host joins is within its 6-player limit). Not changed.
+- **Not done.** A host is not rotated in when four or more others are rested (they stay on standby, as the setup text and the tests always said).

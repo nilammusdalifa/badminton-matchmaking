@@ -139,6 +139,14 @@ describe("hosts on a 16-player night", () => {
     expect(r.gap).toBeLessThanOrEqual(2);
   });
 
+  // 8 others on 2 courts all play every match, so someone played ten and more in a row; the hosts now step in so they get a rest
+  it("10 players with 2 hosts on 2 courts: the hosts step in so the 8 others get a rest", () => {
+    const r = summarize({ players: 10, courts: twoCourts, hosts: { count: 2, mode: "flag" } }, NIGHTS, false);
+    expect(r.hostGames).toBeGreaterThan(0);
+    expect(r.hostGames).toBeLessThan(r.otherGames);
+    expect(r.inARow).toBeLessThanOrEqual(5);
+  });
+
   it("9 players with 2 hosts on 2 courts: the hosts fill the short court, and play less than the others", () => {
     const r = summarize({ players: 9, courts: twoCourts, hosts: { count: 2, mode: "flag" } }, NIGHTS, false);
     expect(r.hostGames).toBeGreaterThan(0);
