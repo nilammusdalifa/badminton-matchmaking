@@ -334,4 +334,20 @@ describe("audit findings", () => {
     expect(over.result.current.matches.matchLogVM.find((m) => m.status === "in_progress")!.notFinished).toBe(true);
     expect(over.result.current.rankings.rankingsVM.some((r) => r.behind)).toBe(false);
   });
+  it("QA TC-43: once the night is over the Fewest matches row shows the average only, no behind count or warning marks", () => {
+    const T = Date.UTC(2026, 11, 25, 19, 0, 0);
+    const done = (n: number, four: string[]) => ({ id: "m" + (T + n * 60000), round: 0, num: n, courtId: "1", status: "completed", t1: [four[0], four[1]], t2: [four[2], four[3]], s1: 21, s2: 10, elapsedAtTick0: 0 });
+    const matches = [done(1, ["p0", "p1", "p2", "p3"]), done(2, ["p0", "p1", "p2", "p3"]), done(3, ["p0", "p1", "p2", "p3"]), { ...done(4, ["p4", "p5", "p6", "p7"]), courtId: "2", status: "in_progress", s1: 0, s2: 0 }];
+    const base = saved(8, { matches });
+    localStorage.setItem(KEY, JSON.stringify({ ...base, sessionEnded: false }));
+    const live = renderHook(() => useSessionStore());
+    expect(live.result.current.session.gamesPlayedVM.behind).toBeGreaterThan(0);
+    expect(live.result.current.session.gamesPlayedVM.rows.some((r) => r.warn)).toBe(true);
+    live.unmount();
+    localStorage.setItem(KEY, JSON.stringify({ ...base, sessionEnded: true }));
+    const over = renderHook(() => useSessionStore());
+    expect(over.result.current.session.gamesPlayedVM.average).toBeGreaterThan(0);
+    expect(over.result.current.session.gamesPlayedVM.behind).toBe(0);
+    expect(over.result.current.session.gamesPlayedVM.rows.some((r) => r.warn)).toBe(false);
+  });
 });

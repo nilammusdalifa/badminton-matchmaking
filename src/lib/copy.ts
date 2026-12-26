@@ -598,6 +598,8 @@ export const copy = {
     newGroup: "New group",
     backToBack: (name: string) => `${name} is playing back-to-back`,
     balanced: (prefix: string, a: string, b: string) => `${prefix}Teams balanced by tier (${a} vs ${b})`,
+    /** The teams, as listed, are 2 or more tier points apart. */
+    uneven: (prefix: string, a: string, b: string) => `${prefix}Teams are uneven (${a} vs ${b})`,
     setByUmpire: "Set by the umpire",
     fewPlayers: (ready: number, courts: number) => `Only ${ready} players ready. Consider ${courtCount(courts)} for now.`,
   },

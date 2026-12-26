@@ -2504,8 +2504,8 @@ export function useSessionStore() {
   // Everyone on the roster by games played, fewest first, so a player who is
   // being left behind is easy to spot: ⚠ marks 2+ games below the busiest.
   const gamesPlayedVM = useMemo<GamesPlayedVM>(
-    () => buildGamesPlayed(livePlayers, new Set(livePlayers.filter((p) => isPlaying(p.id)).map((p) => p.id))),
-    [livePlayers, isPlaying],
+    () => buildGamesPlayed(livePlayers, new Set(livePlayers.filter((p) => isPlaying(p.id)).map((p) => p.id)), nightOver),
+    [livePlayers, isPlaying, nightOver],
   );
 
   const expectedCount = useMemo(() => state.players.filter((p) => p.status === "expected").length, [state.players]);

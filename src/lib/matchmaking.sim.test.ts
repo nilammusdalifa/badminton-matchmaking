@@ -652,3 +652,43 @@ describe("unconfirmed newcomers", () => {
     expect(trusted.filter((m) => m.gap >= 3).length).toBeGreaterThanOrEqual(180);
   });
 });
+
+// TC-41 / TC-08: every player added starts as new (tier a guess) and a new tier counts as half for balance. When half the
+// group or more is new that halves every gap, so listed tiers (here the right ones) count in full instead.
+describe("a group where half or all are new and nobody is confirmed", () => {
+  const scorecardTwo = [both("19:00", "22:00"), both("19:00", "22:00")];
+  const scorecardThree = [both("19:00", "21:50"), both("19:00", "21:50"), both("19:00", "21:50")];
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true };
+  const cases: [string, Partial<Scenario>][] = [
+    ["8 on 2 courts", { players: 8, courts: scorecardTwo }],
+    ["11 on 2 courts (5A/3B/3C)", { players: 11, courts: scorecardTwo, levels: [5, 3, 3] }],
+    ["12 on 2 courts", { players: 12, courts: scorecardTwo }],
+    ["16 on 2 courts", { players: 16, courts: scorecardTwo }],
+    ["12 on 3 courts", { players: 12, courts: scorecardThree }],
+  ];
+  for (const [label, scenario] of cases)
+    for (const share of [0.5, 1])
+      it(`${label}, ${share * 100}% new, never confirmed: 10% or less of the matches are uneven`, () => {
+        const r = summarize({ ...base, ...scenario, unconfirmed: { share, confirm: "never" } } as Scenario, 100, true);
+        expect(r.unevenShare).toBeLessThanOrEqual(0.1);
+      });
+});
+
+// TC-45 (finding 8): with 2 to 5 A/B players, 19% to 50% of no-D matches (a C who carried a D twice is due one) were uneven, against
+// about 10% of other mixed matches. A no-D match is now made only from a four that can be split evenly, as listed and as team balance counts.
+describe("no-D matches with few A/B players", () => {
+  const both2 = [both("19:00", "22:00"), both("19:00", "22:00")];
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true, courts: both2 };
+  const rosters: [string, number, Scenario["levels"]][] = [
+    ["3 A/B of 12 (1A 2B 5C 4D)", 12, [1, 2, 5, 4]],
+    ["4 A/B of 12 (2A 2B 4C 4D)", 12, [2, 2, 4, 4]],
+    ["2 A/B of 12 (2A 6C 4D)", 12, [2, 0, 6, 4]],
+    ["5 A/B of 11 (5A 3C 3D)", 11, [5, 0, 3, 3]],
+  ];
+  for (const [label, players, levels] of rosters)
+    it(`${label}: no-D matches are no more uneven than the other mixed matches`, () => {
+      const r = summarize({ ...base, players, levels } as Scenario, 100, true);
+      expect(r.reliefShare).toBeGreaterThan(0);
+      expect(r.reliefUnevenShare).toBeLessThanOrEqual(r.otherUnevenShare);
+    });
+});

@@ -34,6 +34,9 @@ export interface Player {
   suggestHiddenAt?: number;
   /** Tonight's form (see `formOf`), derived from the matches every time and never saved. */
   form?: "streak" | "struggling";
+  /** True while half the checked-in group or more is new (see `mostlyNew`): then a guessed tier counts in full for team
+   * balance. Derived with the stats every time, the same for everyone in the group, and never saved. */
+  splitFull?: true;
   /** Every completed match they played, whether or not its result counts:
    * rotation (who is due next) works from this. */
   games: number;

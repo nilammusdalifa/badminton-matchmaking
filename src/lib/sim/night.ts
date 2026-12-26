@@ -52,6 +52,9 @@ export interface Scenario {
    * steps lower (at random, never below D). The organizer sets their true tier after their first finished
    * match ("first"), or never ("never"). */
   newcomers?: { count: number; confirm: "first" | "never" };
+  /** A share of the group (rounded up, so 0.5 is half or more) is new: tier marked as a guess, though the listed tier
+   * is the true one. The organizer confirms them after their first finished match ("first"), or never ("never"). */
+  unconfirmed?: { share: number; confirm: "first" | "never" };
 }
 
 const clock = (min: number) => new Date(2026, 8, 30, Math.floor(min / 60), min % 60, 0, 0);
@@ -191,8 +194,14 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       return { ...p, level: names[listed], tierUnconfirmed: true as const };
     });
   }
+  const unconfirmedIds = new Set<string>();
   const truePts = (team: readonly string[]) => team.reduce((sum, id) => sum + tierPointsOf(trueLevel.get(id)), 0);
   if (shuffleRoster) players = players.map((p) => ({ p, k: random() })).sort((a, b) => a.k - b.k).map((x) => x.p);
+  if (scenario.unconfirmed) {
+    const count = Math.ceil(players.length * scenario.unconfirmed.share);
+    players = players.map((p, i) => (i < count ? { ...p, tierUnconfirmed: true as const } : p));
+    for (const p of players.slice(0, count)) unconfirmedIds.add(p.id);
+  }
 
   let courts: Court[] = scenario.courts.map((c, i) => ({ id: String(i + 1), name: "Court " + (i + 1), closesAt: c.closes }));
   const opens = scenario.courts.map((c) => minutes(c.opens));
@@ -264,6 +273,8 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
         // the organizer watched a newcomer's first match and sets their true tier
         if (scenario.newcomers?.confirm === "first")
           for (const id of [...m.t1, ...m.t2]) if (newIds.has(id) && players.find((p) => p.id === id)?.tierUnconfirmed) players = setTier(players, id, trueLevel.get(id)!, matches);
+        if (scenario.unconfirmed?.confirm === "first")
+          for (const id of [...m.t1, ...m.t2]) if (unconfirmedIds.has(id) && players.find((p) => p.id === id)?.tierUnconfirmed) players = setTier(players, id, trueLevel.get(id)!, matches);
       }
     }
     // courts that have reached closing time pause themselves

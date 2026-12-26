@@ -182,3 +182,23 @@ a short court and to keep the rotation good, and they play to whoever they are w
 - **Known exception, more visible.** The "avoidable third in a row" counter rises where hosts now step in (rule 4 of `pickFour`, no exact repeats, takes a third in a row for variety, and the
   pool a host joins is within its 6-player limit). Not changed.
 - **Not done.** A host is not rotated in when four or more others are rested (they stay on standby, as the setup text and the tests always said).
+
+## Follow-up: small fixes (2026-12-26)
+
+Branch `claude/matchmaking-small-fixes`, from main at `dd8b24a`. Numbers: `docs/qa/scorecard/small-fixes.md` (decisions already made were not reopened: about 10% uneven stays for 10 and 11 players, `BALANCE_WEIGHT` unchanged,
+Hard matches and Pair by form on by default, halving for a few new players, the 10-minute wait to mix, the third-in-a-row rule).
+
+- **TC-41, TC-08: a mostly new group counts listed tiers.** `splitPoints` halved a guessed tier all night, so with most of the group new every gap halved too and a 2-point mismatch read as 1.
+  `mostlyNew(players)` (half or more of the checked-in non-host players are new) is worked out once in `recomputePlayerStats` and stored on every player as the derived `splitFull`
+  (never saved, like `form`); `splitPoints` reads it, so the pick, the split, `regroupFours`, the plan and the warnings all see one answer. Below half nothing changes. `matchLevel` is untouched: a guessed tier is still neither upper nor lower, so
+  hard matches still need confirmed tiers. Never confirmed, listed tiers right: 8, 11, 12 and 16 players on 2 courts and 12 on 3 courts at 50% and 100% new went from 7% to 23% uneven to 2% to 9% (all under 10%).
+  The "2 newcomers" results and every confirmed column are unchanged. The simulator has an `unconfirmed` scenario (share of the group, confirmed never or after the first match) and the scorecard a table for it.
+- **TC-42: the note says uneven when it is.** `suggestionFor` compares the two teams by the tiers on the card (listed, not halved, form left out; a host adapts, see `teamGap`): 2 or more points apart reads
+  "Teams are uneven (B+D vs B+B)", otherwise "Teams balanced by tier (...)" as before. A hard, lower or no-D label and the form notes stay as they were. Planned matches, a court's own offer and held offers all come from `suggestionFor`,
+  so they say the same. (A plan saved before this keeps the text it was saved with.)
+- **TC-43: a finished night shows no behind count.** `buildGamesPlayed(players, playing, nightOver)` returns 0 behind and no warning marks once `nightOver` (ended, or the schedule passed); the average and the list stay.
+- **TC-45: a no-D match is made only from a four that splits evenly.** After `pickFour` picks the four for a no-D game, a four with `bestSplitGap` 2 or more, or whose listed tiers cannot be split within one point, is replaced by the best other four that holds the due C (and everyone forced),
+  or the game is skipped and the pick is an ordinary match. The listed-tier check matters: form moves a C half a tier, which hid A+C+C+C (16% and 31% still uneven in two rosters without it). No-D matches uneven: 23% to 3%, 19% to 1%, 45% to 0%, 52% to 0% (rosters with 2 to 5 A/B).
+- **TC-44 is held.** The rule asked for (no hard or lower matches with 8 or fewer players and exactly four confirmed A/B) fixes the repeated four (10 to 16.6 different groups, scorecard defaults) but breaks the existing check
+  "8 players 2A/2B/2C/2D on 2 courts with hard games: upper players don't keep carrying": A/B players then carry a C/D up to 7 times (1 now) and get 1.6 hard games each (4.5 now; the limits are at most 2 and at least 3). Numbers and the every-3rd-round
+  alternative (13 groups, carries 2, 3 hard games each) are in `small-fixes.md`. Waiting for a decision; nothing for it is in this branch.

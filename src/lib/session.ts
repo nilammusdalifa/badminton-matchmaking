@@ -573,13 +573,22 @@ export function tierPointsOf(level: SkillLevel | undefined): number {
   return (level ? LEVEL_RANK[level] : undefined) ?? 2;
 }
 
+/** Half the checked-in group or more is new (tier still a guess), hosts left out. Then guesses count in full for team
+ * balance (`splitPoints`): with a few new players halving guards against an over-rated guest, but when most of the
+ * group is new it halves nearly everyone, so every gap halves too and a 2-point mismatch looks like 1 (TC-41). */
+export function mostlyNew(players: readonly Pick<Player, "status" | "isHost" | "tierUnconfirmed">[]): boolean {
+  const here = players.filter((p) => !p.isHost && (p.status === "ready" || p.status === "paused"));
+  return here.length > 0 && here.filter((p) => p.tierUnconfirmed).length * 2 >= here.length;
+}
+
 /** Tier points as team balance counts them. A tier that's still a guess
  * (`tierUnconfirmed`) counts halfway to D: overclaims are common and big, so a
  * newcomer's first match stays reasonable whichever way the guess is wrong.
- * Rankings keep the listed tier (`tierPointsOf`). */
-export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed" | "form">): number {
+ * Not when most of the group is new (`splitFull`, set for everyone by `recomputePlayerStats`): then the
+ * listed tier counts. Rankings keep the listed tier (`tierPointsOf`). */
+export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed" | "form" | "splitFull">): number {
   const points = tierPointsOf(p.level);
-  const base = p.tierUnconfirmed ? points / 2 : points;
+  const base = p.tierUnconfirmed && !p.splitFull ? points / 2 : points;
   return base + (p.form === "streak" ? FORM_NUDGE : p.form === "struggling" ? -FORM_NUDGE : 0);
 }
 
@@ -587,9 +596,13 @@ export function splitPoints(p: Pick<Player, "level" | "tierUnconfirmed" | "form"
  * whoever they are with and against, within their own level: each team's total is a range, from the host
  * playing as a D to playing at their level, and the gap is the distance between the two ranges (0 when
  * they overlap). With no host in the four the ranges are single numbers, so it is just the difference. */
-export function teamGap(team1: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[], team2: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[]): number {
-  const range = (team: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost">[]) =>
-    team.reduce(([lo, hi], p) => [lo + (p.isHost ? 0 : splitPoints(p)), hi + splitPoints(p)], [0, 0]);
+export function teamGap(
+  team1: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost" | "splitFull">[],
+  team2: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost" | "splitFull">[],
+  points: (p: Pick<Player, "level" | "tierUnconfirmed" | "form" | "splitFull">) => number = splitPoints,
+): number {
+  const range = (team: readonly Pick<Player, "level" | "tierUnconfirmed" | "form" | "isHost" | "splitFull">[]) =>
+    team.reduce(([lo, hi], p) => [lo + (p.isHost ? 0 : points(p)), hi + points(p)], [0, 0]);
   const [lo1, hi1] = range(team1);
   const [lo2, hi2] = range(team2);
   return Math.max(0, lo1 - hi2, lo2 - hi1);
@@ -1374,6 +1387,10 @@ function suggest(
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });
+      // A no-D game is for a C's sake, so it has to be one the teams can even out (TC-45): with few A/B players the D-free pool is Cs plus one or
+      // two upper players, and A+C+C+C splits 4 against 2 (19% to 50% of them were uneven). Another four with the due C is taken if one splits
+      // evenly; otherwise there is no no-D game this time and the pick below is a normal match.
+      if (four && pick.kind === "mid" && !evenNoD(four)) four = evenNoDFour(pick.forced, pick.candidates, pool, meet, options.singleCourt ? SINGLE_COURT_WAIT_WEIGHT : 1);
       // A level game takes its four from one half of the room, so that half must not get
       // ahead: if the four already have more games than the room's average (by more than
       // LEVEL_GAME_LEAD), the round stays mixed and the level game comes at the next chance.
@@ -1398,6 +1415,29 @@ function suggest(
   if (!four) return null;
   const suggestion = suggestionFor(four, { players, matches, meet, partner, matchup, uneven, reasonStats: options.reasonStats }, hardNote, reliefKind);
   return { suggestion, plain: reliefKind === null, avoidAC };
+}
+
+/** Whether a no-D game's four can be split evenly: by the points team balance uses (`bestSplitGap`, form counted) and by the
+ * listed tiers, which is what the card shows and what "uneven" means (a streak moving a C half a tier must not hide A+C+C+C). */
+function evenNoD(four: Player[]): boolean {
+  const [a, b, c, d] = four;
+  const listed = Math.min(teamGap([a, b], [c, d], (p) => tierPointsOf(p.level)), teamGap([a, c], [b, d], (p) => tierPointsOf(p.level)), teamGap([a, d], [b, c], (p) => tierPointsOf(p.level)));
+  return bestSplitGap(four) < 2 && listed < 2;
+}
+
+/** The best four for a no-D game that holds everyone in `forced` and can be split evenly (`bestSplitGap` 1 or less), by the
+ * pick's own cost; null when there is none. */
+function evenNoDFour(forced: Player[], candidates: Player[], pool: Player[], meet: Map<string, number>, waitWeight: number): Player[] | null {
+  const rest = candidates.filter((p) => !forced.some((f) => f.id === p.id)).slice(0, CANDIDATE_WINDOW);
+  const minGames = Math.min(...pool.map(rotationGames));
+  let best: { four: Player[]; cost: number } | null = null;
+  for (const combo of combinations(rest, 4 - forced.length)) {
+    const four = [...forced, ...combo];
+    if (!evenNoD(four)) continue;
+    const { cost } = groupCost(four, meet, minGames, waitWeight);
+    if (!best || cost < best.cost) best = { four, cost };
+  }
+  return best?.four ?? null;
 }
 
 /** What `suggestionFor` reads besides the four: the world they are picked in (`players`, `matches`), the counts of
@@ -1436,7 +1476,9 @@ function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
   const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
   const formNote = four.flatMap((p) => (p.form ? [copy.reason.form(p.name, p.form)] : []));
-  const balanceNote = copy.reason.balanced(hardNote ?? "", levels(split.team1), levels(split.team2)) + (formNote.length ? " \u00b7 " + formNote.join(" \u00b7 ") : "");
+  // by the tiers on the card (listed, not halved for a guess, form left out), so what it says is what the umpire reads
+  const unevenTeams = teamGap(split.team1, split.team2, (p) => tierPointsOf(p.level)) >= 2;
+  const balanceNote = copy.reason[unevenTeams ? "uneven" : "balanced"](hardNote ?? "", levels(split.team1), levels(split.team2)) + (formNote.length ? " \u00b7 " + formNote.join(" \u00b7 ") : "");
   // `hard` is the all-A/B game, `lower` the all-C/D one beside it, `noD` the D-free one for a C who carried a D; each only when true
   return {
     team1: split.team1,
@@ -1585,7 +1627,9 @@ export function isBehind(p: Pick<Player, "status" | "games" | "isHost" | "credit
   return most - rotationGames(p) >= 2 && p.status !== "left" && !p.isHost;
 }
 
-export function buildGamesPlayed(players: Player[], playingIds: Set<string>): GamesPlayedVM {
+/** The Session tab's Fewest matches list. Once the night is over (`nightOver`) it keeps the average and the list but says
+ * nobody is behind and marks no one: the night can't be caught up (TC-43; Rankings already did this). */
+export function buildGamesPlayed(players: Player[], playingIds: Set<string>, nightOver = false): GamesPlayedVM {
   const where = (p: Player) =>
     playingIds.has(p.id)
       ? copy.status.where.onCourt
@@ -1603,7 +1647,7 @@ export function buildGamesPlayed(players: Player[], playingIds: Set<string>): Ga
   for (const p of [...here].sort((a, b) => a.games - b.games || a.name.localeCompare(b.name))) {
     byCount.set(p.games, [...(byCount.get(p.games) ?? []), p]);
   }
-  const behind = (p: Player) => isBehind(p, most);
+  const behind = (p: Player) => !nightOver && isBehind(p, most);
   const rows: GamesPlayedRow[] = [];
   for (const [games, members] of byCount) {
     if (members.length === 1 || members.some(behind)) {
@@ -2294,6 +2338,7 @@ export function recomputePlayerStats(players: Player[], matches: Match[]): Playe
   const partner = new Map<string, Map<string, PartnerStat>>();
   const opp = new Map<string, Map<string, OppStat>>();
   const bump = (m: Map<string, number>, id: string, by: number) => m.set(id, (m.get(id) || 0) + by);
+  const newGroup = mostlyNew(players);
   const tierOf = new Map(players.map((p) => [p.id, tierPointsOf(p.level)]));
   const teamPoints = (ids: readonly [string, string]) => (tierOf.get(ids[0]) ?? 2) + (tierOf.get(ids[1]) ?? 2);
 
@@ -2423,6 +2468,8 @@ export function recomputePlayerStats(players: Player[], matches: Match[]): Playe
     // derived every time and only present when there is some, never `undefined`
     if (form) derived.form = form;
     else delete derived.form;
+    if (newGroup) derived.splitFull = true;
+    else delete derived.splitFull;
     return derived;
   });
 }
