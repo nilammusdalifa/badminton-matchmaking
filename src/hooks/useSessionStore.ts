@@ -2,8 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
 import { firebaseConfigured } from "../lib/firebase";
 import { claimUmpireAccess, fetchSessionLabel } from "../lib/firebaseSync";
-import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, type PersistedState } from "../lib/persistence";
+import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutHistory, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
+import { problemText, useLibrary } from "./useLibrary";
+import { useBackup } from "./useBackup";
+import { addPastSession } from "../lib/library";
+import { snapshotNight } from "../lib/pastSession";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
   applyLiveScore,
@@ -23,7 +27,6 @@ import {
   buildCounterSnapshot,
   cancelMatchPlayers,
   canRemovePlayer,
-  buildSessionSummary,
   courtSuggestions,
   dropStarted,
   planQueue,
@@ -99,7 +102,7 @@ import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGame
 import { queueReasons } from "../lib/queueReasons";
 import { SHARE_CARD_W } from "../lib/shareCard";
 import { prepareSharePhoto } from "../lib/sharePhoto";
-import type { Court, HandPick, MadeBy, Match, PauseReason, Player, QueueItem, ResultMode, SessionHistoryEntry, SkillLevel, Suggestion, Tab } from "../types";
+import type { Court, HandPick, MadeBy, Match, PauseReason, Player, QueueItem, ResultMode, SkillLevel, Suggestion, Tab } from "../types";
 import type {
   CourtViewModel,
   EditablePlayerOption,
@@ -151,7 +154,6 @@ interface AppState {
   sessionSchedule: string;
   sessionEnded: boolean;
   sessionResultMode: ResultMode;
-  history: SessionHistoryEntry[];
   photoReminderShown: boolean;
   /** The locked part of the plan (see `planQueue`, `lockedCount`): the next
    * matches, started exactly as shown. Empty while the plan is only a preview. */
@@ -228,7 +230,6 @@ function initialState(): AppState {
     sessionSchedule: "",
     sessionEnded: false,
     sessionResultMode: "score",
-    history: [],
     photoReminderShown: false,
     queue: [],
     planAhead: true,
@@ -282,7 +283,9 @@ const clearSkip = (p: Player): Player => {
 export function useSessionStore() {
   const [state, setState] = useState<AppState>(() => {
     const persisted = load();
-    return persisted ? { ...initialState(), ...persisted } : initialState();
+    if (!persisted) return initialState();
+    // the old summary list is not part of the session any more (see `PersistedState.history`)
+    return { ...initialState(), ...withoutHistory(persisted) };
   });
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const shareCardRef = useRef<HTMLDivElement>(null);
@@ -308,6 +311,15 @@ export function useSessionStore() {
     toastTimer.current = setTimeout(() => setState((s) => ({ ...s, toastMsg: null })), durationMs);
   }, []);
 
+  // The phone's own library (regulars and past sessions): never part of the live session or sent to Firebase.
+  // A device that only watches or scores someone else's session has none.
+  const lib = useLibrary(!isRemoteMode);
+  const updateLibrary = lib.update;
+  const backup = useBackup(lib.library, updateLibrary, showToast);
+  // the latest state, for actions that must read it outside a state update
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   // Saving to and listening to the shared copy lives in useLiveSync; the store
   // only says how a synced copy reaches the screen.
   const { authReady, remoteConnected, remoteMissing, sendLatest, onUmpireClaimed } = useLiveSync({
@@ -317,7 +329,7 @@ export function useSessionStore() {
     remoteRole,
     showServerCopy: (next) =>
       setState((s) => {
-        const merged = { ...s, ...withListDefaults(next) };
+        const merged = { ...s, ...withListDefaults(withoutHistory(next)) };
         // A scorekeeper sheet left open on a match another device just changed
         // must show the merged points — otherwise its next +1 or Undo would
         // write the old ones back over them.
@@ -328,7 +340,7 @@ export function useSessionStore() {
         }
         return merged;
       }),
-    showSavedCopy: (next) => setState((s) => ({ ...s, ...withListDefaults(next) })),
+    showSavedCopy: (next) => setState((s) => ({ ...s, ...withListDefaults(withoutHistory(next)) })),
     showToast,
     onUmpireDropped: () => {
       setRemoteRole(null);
@@ -419,7 +431,6 @@ export function useSessionStore() {
       sessionEnded: state.sessionEnded,
       sessionResultMode: state.sessionResultMode,
       requestedPairs: state.requestedPairs,
-      history: state.history,
       photoReminderShown: state.photoReminderShown,
       queue: state.queue,
       planAhead: state.planAhead,
@@ -427,7 +438,8 @@ export function useSessionStore() {
       hardEvery: state.hardEvery,
       pointsTo: state.pointsTo,
     };
-    if (!isRemoteMode) save(persisted);
+    // The old summary list stays in the local save only until the library holds it; it is never sent to Firebase.
+    if (!isRemoteMode) save(lib.legacyHistoryPending ? { ...persisted, history: lib.legacyHistoryPending } : persisted);
     sendLatest(persisted);
   }, [
     isRemoteMode,
@@ -444,8 +456,8 @@ export function useSessionStore() {
     state.sessionEnded,
     state.sessionResultMode,
     state.requestedPairs,
-    state.history,
     state.photoReminderShown,
+    lib.legacyHistoryPending,
     state.queue,
     state.planAhead,
     state.hardGames,
@@ -465,7 +477,7 @@ export function useSessionStore() {
       if (e.key !== STORAGE_KEY) return;
       const persisted = parsePersisted(e.newValue);
       if (!persisted) return;
-      setState((s) => ({ ...s, ...persisted }));
+      setState((s) => ({ ...s, ...withoutHistory(persisted) }));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -1796,74 +1808,69 @@ export function useSessionStore() {
 
   const openSetup = useCallback(() => {
     if (!isOwner) return;
+    const s = stateRef.current;
+    if (s.setupOpen) return;
+    const open = { setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
+    // Nothing set up yet: there is nothing to put away.
+    // (Not ended either, so the wizard shows instead of the Session complete screen.)
+    if (isFirstRun(s.players.length, s.courts.length)) {
+      setState((cur) => ({ ...cur, ...open, sessionEnded: false, setupBackup: null }));
+      return;
+    }
+    // New Session starts from nothing — roster, courts, name and schedule
+    // too; only the share link and PIN carry over. The outgoing session is
+    // saved to Past sessions right away (so it survives a reload mid-wizard) and also kept
+    // in setupBackup, so closing the wizard puts it back.
+    const now = Date.now();
+    const archivedId = "n" + now.toString(36);
+    updateLibrary((l) => addPastSession(l, snapshotNight({ state: s, sessionId: s.sessionId, now, savedFrom: "new", id: archivedId })));
+    setState((cur) => ({
+      ...cur,
+      ...open,
+      setupBackup: {
+        players: cur.players,
+        matches: cur.matches,
+        courts: cur.courts,
+        completedCount: cur.completedCount,
+        sessionName: cur.sessionName,
+        sessionSchedule: cur.sessionSchedule,
+        sessionEnded: cur.sessionEnded,
+        sessionResultMode: cur.sessionResultMode,
+        requestedPairs: cur.requestedPairs,
+        queue: cur.queue,
+        photoReminderShown: cur.photoReminderShown,
+        archivedId,
+      },
+      players: [],
+      matches: [],
+      courts: [],
+      completedCount: 0,
+      sessionName: copy.defaultSessionName,
+      sessionSchedule: "",
+      sessionEnded: false,
+      sessionResultMode: "score",
+      requestedPairs: [],
+      queue: [],
+      suggestSeed: {},
+      photoReminderShown: false,
+      scorekeeperMatchId: null,
+      editCourtId: null,
+      editQueueIndex: null,
+      requestA: "",
+      requestB: "",
+    }));
+  }, [isOwner, updateLibrary]);
+  const closeSetup = useCallback(() => {
+    const b = stateRef.current.setupBackup;
+    if (b) updateLibrary((l) => ({ ...l, sessions: l.sessions.filter((x) => x.id !== b.archivedId) }));
     setState((s) => {
-      if (s.setupOpen) return s;
-      const open = { ...s, setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
-      // Nothing set up yet: there is nothing to put away.
-      // (Not ended either, so the wizard shows instead of the Session complete screen.)
-      if (isFirstRun(s.players.length, s.courts.length)) return { ...open, sessionEnded: false, setupBackup: null };
-      // New Session starts from nothing — roster, courts, name and schedule
-      // too; only the share link and PIN carry over. The outgoing session is
-      // archived right away (so it survives a reload mid-wizard) and also kept
-      // in setupBackup, so closing the wizard puts it back.
-      const archivedId = "s" + Date.now();
-      const summary = buildSessionSummary({
-        id: archivedId,
-        name: s.sessionName,
-        schedule: s.sessionSchedule,
-        completedCount: s.completedCount,
-        courtsCount: s.courts.length,
-        players: recomputePlayerStats(s.players, s.matches),
-        resultMode: s.sessionResultMode,
-      });
-      return {
-        ...open,
-        setupBackup: {
-          players: s.players,
-          matches: s.matches,
-          courts: s.courts,
-          completedCount: s.completedCount,
-          sessionName: s.sessionName,
-          sessionSchedule: s.sessionSchedule,
-          sessionEnded: s.sessionEnded,
-          sessionResultMode: s.sessionResultMode,
-          requestedPairs: s.requestedPairs,
-          queue: s.queue,
-          photoReminderShown: s.photoReminderShown,
-          archivedId,
-        },
-        players: [],
-        matches: [],
-        courts: [],
-        completedCount: 0,
-        sessionName: copy.defaultSessionName,
-        sessionSchedule: "",
-        sessionEnded: false,
-        sessionResultMode: "score",
-        requestedPairs: [],
-        queue: [],
-        suggestSeed: {},
-        photoReminderShown: false,
-        scorekeeperMatchId: null,
-        editCourtId: null,
-        editQueueIndex: null,
-        requestA: "",
-        requestB: "",
-        history: [...s.history, summary],
-      };
+      const closed = { ...s, setupOpen: false, setupStep: 0 as const, setupName: "", setupSchedule: "", setupBackup: null };
+      if (!s.setupBackup) return closed;
+      const { archivedId, ...saved } = s.setupBackup;
+      void archivedId;
+      return { ...closed, ...saved };
     });
-  }, [isOwner]);
-  const closeSetup = useCallback(
-    () =>
-      setState((s) => {
-        const b = s.setupBackup;
-        const closed = { ...s, setupOpen: false, setupStep: 0 as const, setupName: "", setupSchedule: "", setupBackup: null };
-        if (!b) return closed;
-        const { archivedId, ...saved } = b;
-        return { ...closed, ...saved, history: s.history.filter((h) => h.id !== archivedId) };
-      }),
-    [],
-  );
+  }, [updateLibrary]);
   const setupNext = useCallback(
     () =>
       setState((s) => {
@@ -2563,6 +2570,13 @@ export function useSessionStore() {
       chooseRole: chooseRemoteRole,
       submitPin: submitUmpirePin,
       back: backToRoleChoice,
+    },
+
+    library: {
+      notice: lib.problem ? problemText(lib.problem) : null,
+      onRetry: lib.problem?.startsWith("save-") ? lib.retry : null,
+      onDismissNotice: lib.dismiss,
+      backup,
     },
 
     header: {

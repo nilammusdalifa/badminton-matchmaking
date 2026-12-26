@@ -270,3 +270,21 @@
 .requestWaiting {
   color: var(--sm-warning, var(--sm-text-2));
 }
+
+.restoreBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--sm-border);
+}
+.restoreList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--sm-text);
+}

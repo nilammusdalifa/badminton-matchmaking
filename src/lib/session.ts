@@ -311,10 +311,10 @@ export function liveScoreFor(matches: Match[], matchId: string | null): { s1: nu
  * simply lacks a list that was just emptied (last partner request removed,
  * session reset, only match cancelled). Merging that snapshot over local
  * state must reset those lists, not keep the stale copy. */
-export function withListDefaults<T extends { players?: Player[]; matches?: Match[]; courts?: Court[]; requestedPairs?: [string, string][]; history?: SessionHistoryEntry[]; queue?: QueueItem[] }>(
+export function withListDefaults<T extends { players?: Player[]; matches?: Match[]; courts?: Court[]; requestedPairs?: [string, string][]; queue?: QueueItem[] }>(
   payload: T,
-): T & { players: Player[]; matches: Match[]; courts: Court[]; requestedPairs: [string, string][]; history: SessionHistoryEntry[]; queue: QueueItem[] } {
-  return { players: [], matches: [], courts: [], requestedPairs: [], history: [], queue: [], ...payload };
+): T & { players: Player[]; matches: Match[]; courts: Court[]; requestedPairs: [string, string][]; queue: QueueItem[] } {
+  return { players: [], matches: [], courts: [], requestedPairs: [], queue: [], ...payload };
 }
 
 /** True when another roster entry already uses this name (trimmed,

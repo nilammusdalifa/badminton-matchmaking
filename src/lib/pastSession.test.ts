@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import type { Match, Player } from "../types";
+import { makeBlankPlayer } from "./session";
+import { nightMatches, nightPlayers, nightStandings, nightWinners, snapshotNight } from "./pastSession";
+
+const T0 = 1_798_000_000_000;
+const player = (id: string, name: string, level: Player["level"], extra: Partial<Player> = {}): Player => ({ ...makeBlankPlayer(id, name, level, "ready"), ...extra });
+const done = (n: number, t1: [string, string], t2: [string, string], s1: number, s2: number, extra: Partial<Match> = {}): Match => ({
+  id: "m" + (T0 + n * 600_000), round: 0, num: n, courtId: "1", status: "completed", t1, t2, s1, s2, elapsedAtTick0: 0, madeBy: "app", pointsTo: 21, ...extra,
+});
+
+const state = () => ({
+  players: [
+    player("a", "Andi", "A", { isHost: true, inRankings: false }),
+    player("b", "Budi", "B", { tierUnconfirmed: true }),
+    player("c", "Citra", "C"),
+    player("d", "Dewi", "C"),
+    player("e", "Eko", "B", { status: "expected" }),
+  ],
+  matches: [done(1, ["a", "b"], ["c", "d"], 21, 15), done(2, ["a", "c"], ["b", "d"], 12, 21, { counted: false, endedEarly: true, madeBy: "edited" })],
+  courts: [{ id: "1", name: "Court 1" }],
+  sessionName: "Wednesday",
+  sessionSchedule: "Wed 19:00-22:00",
+  sessionResultMode: "score" as const,
+  pointsTo: 30,
+});
+
+describe("snapshotNight", () => {
+  const now = T0 + 5 * 3_600_000;
+  const night = snapshotNight({ state: state(), sessionId: "s77", now, savedFrom: "new" });
+
+  it("keeps the link, name, schedule, rules and courts", () => {
+    expect(night).toMatchObject({ sessionId: "s77", name: "Wednesday", schedule: "Wed 19:00-22:00", resultMode: "score", pointsTo: 30, kind: "full", savedFrom: "new", deletedAt: null });
+    expect(night.courts).toEqual([{ id: "1", name: "Court 1" }]);
+    expect(night.id).toMatch(/^n/);
+  });
+
+  it("lists who was there, with the tier that night and whether it was confirmed, and leaves out someone who never came", () => {
+    expect(night.players.map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+    expect(night.players.find((p) => p.id === "b")).toMatchObject({ tier: "B", confirmed: false, host: false });
+    expect(night.players.find((p) => p.id === "a")).toMatchObject({ confirmed: true, host: true, inRankings: false });
+  });
+
+  it("keeps every match with teams by id, score, status, start time, points to and who made it", () => {
+    expect(night.matches).toHaveLength(2);
+    expect(night.matches[0]).toMatchObject({ id: "m" + (T0 + 600_000), num: 1, courtId: "1", status: "completed", t1: ["a", "b"], t2: ["c", "d"], s1: 21, s2: 15, startedAt: T0 + 600_000, endedAt: null, pointsTo: 21, resultMode: "score", madeBy: "app" });
+    expect(night.matches[1]).toMatchObject({ madeBy: "edited", counted: false, endedEarly: true });
+  });
+
+  it("starts at the first match and ends when the night last had activity, else when it was saved", () => {
+    expect(night.startedAt).toBe(T0 + 600_000);
+    expect(night.endedAt).toBe(T0 + 1_200_000); // the last match started; nobody was stamped free later
+    expect(snapshotNight({ state: { ...state(), matches: [] }, sessionId: "s77", now, savedFrom: "new" }).endedAt).toBe(now);
+    const stamped = snapshotNight({ state: { ...state(), players: state().players.map((p) => ({ ...p, idleSince: T0 + 2_000_000 })) }, sessionId: "s77", now, savedFrom: "erase", linkMoved: true });
+    expect(stamped.endedAt).toBe(T0 + 2_000_000);
+    expect(stamped).toMatchObject({ savedFrom: "erase", linkMoved: true });
+  });
+
+  it("is plain data: nothing the browser can't save, no player stats", () => {
+    expect(JSON.parse(JSON.stringify(night))).toEqual(night);
+    expect(JSON.stringify(night)).not.toContain("recentForm");
+  });
+});
+
+describe("reading a saved night back", () => {
+  const night = snapshotNight({ state: state(), sessionId: "s77", now: T0 + 5 * 3_600_000, savedFrom: "new" });
+
+  it("rebuilds players and matches the rankings can read", () => {
+    expect(nightMatches(night).map((m) => m.num)).toEqual([1, 2]);
+    const players = nightPlayers(night);
+    expect(players.find((p) => p.id === "c")).toMatchObject({ games: 2 });
+    expect(players.find((p) => p.id === "b")).toMatchObject({ tierUnconfirmed: true });
+  });
+
+  it("names the winners: first place, hosts left out, none when no one has enough games", () => {
+    const standings = nightStandings(night);
+    expect(standings.rows.length).toBe(4);
+    expect(nightWinners(night)).toEqual([]); // two games each: too few to rank
+    const many = snapshotNight({
+      state: { ...state(), matches: [1, 2, 3, 4].map((n) => done(n, ["b", "c"], ["d", "a"], 21, 10)) },
+      sessionId: "s77", now: T0 + 5 * 3_600_000, savedFrom: "new",
+    });
+    expect(nightWinners(many).length).toBeGreaterThan(0);
+    expect(nightWinners(many)).not.toContain("Andi");
+  });
+
+  it("has no winner for a night that recorded no results", () => {
+    const none = snapshotNight({ state: { ...state(), sessionResultMode: "none" as const }, sessionId: "s77", now: T0, savedFrom: "new" });
+    expect(nightWinners(none)).toEqual([]);
+  });
+});

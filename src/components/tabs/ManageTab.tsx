@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LevelPicker } from "../LevelPicker";
 import { ShareNodesIcon } from "../icons";
 import { PlayerAddForm } from "../PlayerAddForm";
@@ -7,7 +7,7 @@ import type { SkillLevel } from "../../types";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./ManageTab.module.css";
 
-type ManageTabProps = SessionStore["manage"];
+type ManageTabProps = SessionStore["manage"] & { library?: SessionStore["library"] };
 
 export function ManageTab({
   courtsCount,
@@ -50,10 +50,9 @@ export function ManageTab({
   shareUrl,
   sessionPin,
   onCopyShareLink,
+  library,
 }: ManageTabProps) {
-
-  // One roster row is open for editing at a time; its draft lives here so
-  // typing doesn't touch the session until Save.
+  const restoreInput = useRef<HTMLInputElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftLevel, setDraftLevel] = useState<SkillLevel>("B");
@@ -357,6 +356,67 @@ export function ManageTab({
             </>
         )}
       </div>
+      )}
+
+      {isOwner && library && (
+        <div className={styles.panel}>
+          <div className={styles.panelTitle}>{copy.library.backupTitle}</div>
+          <div className={styles.panelHint}>{copy.library.backupHint}</div>
+          <div className={styles.shareRow}>
+            <button className="sm-btn sm-btn-primary sm-btn-small" onClick={() => void library.backup.save()}>
+              {copy.library.saveBackup}
+            </button>
+            <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => restoreInput.current?.click()}>
+              {copy.library.restoreBackup}
+            </button>
+            <input
+              ref={restoreInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              aria-label={copy.library.restoreBackup}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void library.backup.chooseFile(file);
+              }}
+            />
+          </div>
+          {library.backup.pending && (
+            <div className={styles.restoreBox} role="group" aria-label={copy.library.restoreTitle}>
+              <div className={styles.panelTitle}>{copy.library.restoreTitle}</div>
+              <div className={styles.panelHint}>{library.backup.pending.fileName}</div>
+              <ul className={styles.restoreList}>
+                {library.backup.pending.nothing ? (
+                  <li>{copy.library.restoreNothing}</li>
+                ) : (
+                  [
+                    library.backup.pending.plan.regulars.added > 0 && copy.library.restoreWillAdd(library.backup.pending.plan.regulars.added),
+                    library.backup.pending.plan.regulars.updated > 0 && copy.library.restoreWillUpdate(library.backup.pending.plan.regulars.updated),
+                    library.backup.pending.plan.regulars.removed > 0 && copy.library.restoreWillRemove(library.backup.pending.plan.regulars.removed),
+                    library.backup.pending.plan.regulars.sameByName > 0 && copy.library.restoreSameByName(library.backup.pending.plan.regulars.sameByName),
+                    library.backup.pending.plan.sessions.added > 0 && copy.library.restoreWillAddNights(library.backup.pending.plan.sessions.added),
+                    library.backup.pending.plan.sessions.updated > 0 && copy.library.restoreWillUpdateNights(library.backup.pending.plan.sessions.updated),
+                    library.backup.pending.plan.sessions.removed > 0 && copy.library.restoreWillRemoveNights(library.backup.pending.plan.sessions.removed),
+                  ]
+                    .filter((line): line is string => typeof line === "string")
+                    .map((line) => <li key={line}>{line}</li>)
+                )}
+                {library.backup.pending.skipped > 0 && <li>{copy.library.restoreSkipped(library.backup.pending.skipped)}</li>}
+              </ul>
+              <div className={styles.editActions}>
+                {!library.backup.pending.nothing && (
+                  <button className="sm-btn sm-btn-primary sm-btn-small" onClick={library.backup.confirm}>
+                    {copy.library.restoreNow}
+                  </button>
+                )}
+                <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={library.backup.cancel}>
+                  {library.backup.pending.nothing ? copy.common.close : copy.common.cancel}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {isOwner && (

@@ -13,7 +13,10 @@ export interface PersistedState {
   sessionEnded: boolean;
   sessionResultMode: ResultMode;
   requestedPairs: [string, string][];
-  history: SessionHistoryEntry[];
+  /** Old saves only: the summary list that "New session" used to keep. It now lives in the phone's library (see
+   * `library.ts`) as "summary only" past sessions, so it is no longer written to a live session or sent to Firebase.
+   * Read once, on the first run, and only kept in the local save until the library has really been saved. */
+  history?: SessionHistoryEntry[];
   photoReminderShown: boolean;
   /** The locked part of the plan (Up next, Then): one match per open court. */
   queue: QueueItem[];
@@ -121,6 +124,13 @@ export function parsePersisted(raw: string | null): PersistedState | null {
   } catch {
     return null;
   }
+}
+
+/** A saved session without the old summary list (see `PersistedState.history`). */
+export function withoutHistory(state: PersistedState): Omit<PersistedState, "history"> {
+  const rest = { ...state };
+  delete rest.history;
+  return rest;
 }
 
 export function save(state: PersistedState): void {

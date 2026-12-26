@@ -130,10 +130,12 @@ describe("mergeSessions", () => {
     expect(pairs).toEqual(["a+b", "e+f", "g+h"]);
   });
 
-  it("keeps history entries from both sides", () => {
+  it("no longer carries the old history list: it lives in the phone's library, not in a shared session", () => {
     const h = (id: string) => ({ id, name: id, schedule: "", endedAt: "", completedCount: 0, playersCount: 0, courtsCount: 0, topRankings: [] });
     const merged = mergeSessions(doc(), doc({ history: [h("s1")] }), doc({ history: [h("s2")] })).merged;
-    expect(merged.history.map((x) => x.id)).toEqual(["s2", "s1"]);
+    expect(merged).not.toHaveProperty("history");
+    // and a copy that still has one counts as the same session as one without
+    expect(sameSync(doc({ history: [h("s1")] }), doc())).toBe(true);
   });
 
   it("with no common copy, keeps everything from both sides and the other side's settings", () => {

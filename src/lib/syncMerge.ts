@@ -7,7 +7,7 @@
  * device's copy now, `theirs` is the server's copy now. Players, matches and
  * courts are matched up by id; a field only one side changed takes that
  * side's value. */
-import type { Court, Match, Player, SessionHistoryEntry } from "../types";
+import type { Court, Match, Player } from "../types";
 import type { PersistedState } from "./persistence";
 import { matchStartedAt, withListDefaults } from "./session";
 
@@ -37,6 +37,8 @@ const eq = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 function syncView(s: Partial<PersistedState> & { rev?: number }): unknown {
   const rest = { ...s };
   delete rest.rev;
+  // an old copy may still carry `history`; it is not part of the shared session any more
+  delete rest.history;
   const lists = withListDefaults(rest);
   return { ...lists, matches: lists.matches.map((m) => (m.status === "in_progress" ? { ...m, s1: 0, s2: 0, serve: undefined } : m)) };
 }
@@ -167,14 +169,12 @@ export function mergeSessions(baseIn: PersistedState | null, mineIn: PersistedSt
   const courts = mergeById<Court>(base?.courts ?? null, mine.courts, theirs.courts, (b, m, t) => (b ? mergeFields(b, m, t) : t));
   const allMatches = mergeById<Match>(base?.matches ?? null, mine.matches, theirs.matches, mergeMatch);
   const { kept, dropped } = settleLiveClashes(allMatches);
-  const history = mergeById<SessionHistoryEntry>(base?.history ?? null, mine.history, theirs.history, (_b, _m, t) => t);
 
   const merged: PersistedState = {
     ...theirs,
     players,
     matches: renumber(kept),
     courts,
-    history,
     requestedPairs: mergePairs(base?.requestedPairs ?? null, mine.requestedPairs, theirs.requestedPairs),
     // Counted from the merged list, never added up from both sides: adding
     // would count a device's own save twice when it comes back to it.
@@ -193,6 +193,8 @@ export function mergeSessions(baseIn: PersistedState | null, mineIn: PersistedSt
     pairByForm: scalar("pairByForm"),
     pointsTo: scalar("pointsTo"),
   };
+  // The summary list isn't shared any more: a server copy that still has one loses it with the next save.
+  delete merged.history;
   for (const key of Object.keys(merged) as (keyof PersistedState)[]) if (merged[key] === undefined) delete merged[key];
   return { merged, dropped };
 }

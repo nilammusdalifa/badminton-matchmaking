@@ -66,6 +66,22 @@ function App() {
 
       <Header {...store.header} readOnly={isReadOnlyPlayer} mode={headerMode} />
 
+      {!remote.isRemoteMode && store.library.notice && (
+        <div className={styles.photoBanner} role="status">
+          <span>{store.library.notice}</span>
+          <span className={styles.bannerActions}>
+            {store.library.onRetry && (
+              <button className={styles.photoBannerBtn} onClick={store.library.onRetry}>
+                {copy.library.tryAgain}
+              </button>
+            )}
+            <button className={styles.photoBannerBtn} onClick={store.library.onDismissNotice}>
+              {copy.common.done}
+            </button>
+          </span>
+        </div>
+      )}
+
       {store.photoReminder && (
         <div className={styles.photoBanner}>
           <span>{copy.banner.photo(store.photoReminder.minutesLeft)}</span>
@@ -109,7 +125,7 @@ function App() {
         {store.tabs.active === "rankings" && (
           <RankingsTab {...store.rankings} hideTier={isReadOnlyPlayer} ended={sessionOver} youId={isReadOnlyPlayer ? youId : null} />
         )}
-        {store.tabs.active === "manage" && !isReadOnlyPlayer && <ManageTab {...store.manage} />}
+        {store.tabs.active === "manage" && !isReadOnlyPlayer && <ManageTab {...store.manage} library={store.library} />}
       </div>
 
       <BottomNav active={store.tabs.active} onChange={store.tabs.setActiveTab} hideManage={isReadOnlyPlayer} />
