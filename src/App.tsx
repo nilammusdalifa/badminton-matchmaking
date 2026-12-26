@@ -136,6 +136,8 @@ function App() {
           <EditMatchModal {...store.editMatch} />
           <SetupWizardModal
             {...store.setup}
+            regularChips={store.library.picker.chips}
+            onPickRegular={store.library.picker.onPickSetup}
             finish={() => {
               store.setup.finish();
               // Straight to the courts: that's where the night starts.

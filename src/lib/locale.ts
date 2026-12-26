@@ -40,6 +40,11 @@ export function formatClock(ms: number): string {
   return new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
 }
 
+/** "Wed 23 Dec 2026": the date of an instant, in the app's locale and zone. */
+export function formatDate(ms: number): string {
+  return new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(ms));
+}
+
 /** Waits and match times people can read at a glance: "45 min", "1h 20m". A
  * wait past three hours isn't a wait any more (the player left, or it's a
  * leftover from another day), so it has no figure at all: null. */

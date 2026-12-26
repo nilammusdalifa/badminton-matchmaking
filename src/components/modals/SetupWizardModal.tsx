@@ -1,11 +1,14 @@
+import { useState } from "react";
+import { LevelPicker } from "../LevelPicker";
 import { PlayerAddForm } from "../PlayerAddForm";
+import { RegularPicker, type RegularChip } from "../RegularPicker";
 import { copy } from "../../lib/copy";
 import { formatSchedule } from "../../lib/locale";
 import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./SetupWizardModal.module.css";
 
-type SetupProps = SessionStore["setup"];
+type SetupProps = SessionStore["setup"] & { regularChips?: RegularChip[]; onPickRegular?: (id: string) => void };
 
 export function SetupWizardModal({
   open,
@@ -34,7 +37,11 @@ export function SetupWizardModal({
   setNewPlayerLevel,
   onAddPlayer,
   onAddPlayers,
-  rosterNames,
+  rosterPlayers,
+  onSavePlayer,
+  onRemovePlayer,
+  regularChips = [],
+  onPickRegular = () => {},
   onAddCourt,
   onRemoveCourt,
   courtHours,
@@ -45,6 +52,10 @@ export function SetupWizardModal({
   onSetPointsTo,
 }: SetupProps) {
   const { ref, titleId } = useDialog(open, close);
+  // one added player is open for fixing at a time; the draft lives here until Save
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [draftLevel, setDraftLevel] = useState<"A" | "B" | "C" | "D">("B");
   if (!open) return null;
   return (
     <div className={`sm-backdrop ${styles.backdrop}`}>
@@ -92,8 +103,10 @@ export function SetupWizardModal({
 
         {step === 1 && (
           <div className={styles.step}>
-            <div className={styles.stepTitle}>{copy.setup.playersStep(playersCount)}</div>
-            <div className={styles.stepHint}>{copy.setup.checkInHint}</div>
+            <div className={styles.stepTitle}>{copy.regulars.title}</div>
+            <div className={styles.stepHint}>{regularChips.length > 0 ? copy.regulars.hint : copy.setup.checkInHint}</div>
+            {regularChips.length > 0 && <RegularPicker chips={regularChips} mode="setup" onPick={onPickRegular} />}
+            <div className={styles.stepSub}>{regularChips.length > 0 ? copy.regulars.orAddNew : copy.setup.playersStep(playersCount)}</div>
             <PlayerAddForm
               newPlayerName={newPlayerName}
               newPlayerLevel={newPlayerLevel}
@@ -103,14 +116,67 @@ export function SetupWizardModal({
               onAddPlayers={onAddPlayers}
               addLabel={copy.manage.addPlayer}
             />
-            {rosterNames.length > 0 && (
+            {rosterPlayers.length > 0 && (
               <div className={styles.rosterChips} aria-label={copy.setup.playersAdded}>
-                {rosterNames.map((p, i) => (
-                  <span className={styles.rosterChip} key={i}>
-                    {p.name} <span className={styles.rosterChipTier}>{p.level}</span>
-                  </span>
+                {rosterPlayers.map((p) => (
+                  <button
+                    type="button"
+                    className={styles.rosterChip}
+                    key={p.id}
+                    aria-expanded={editingId === p.id}
+                    aria-label={copy.regulars.tapToEdit(p.name)}
+                    onClick={() => {
+                      if (editingId === p.id) {
+                        setEditingId(null);
+                        return;
+                      }
+                      setEditingId(p.id);
+                      setDraftName(p.name);
+                      setDraftLevel(p.level);
+                    }}
+                  >
+                    {p.name} <span className={styles.rosterChipTier}>{p.tierText}</span>
+                  </button>
                 ))}
               </div>
+            )}
+            {editingId && rosterPlayers.some((p) => p.id === editingId) && (
+              <form
+                className={styles.editCard}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (draftName.trim() && onSavePlayer(editingId, draftName, draftLevel)) setEditingId(null);
+                }}
+              >
+                <input
+                  className={styles.input}
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  aria-label={copy.manage.nameFor(rosterPlayers.find((p) => p.id === editingId)?.name ?? "")}
+                  autoCapitalize="words"
+                  autoComplete="off"
+                />
+                <LevelPicker value={draftLevel} onChange={setDraftLevel} />
+                <div className={styles.editActions}>
+                  <button type="submit" className="sm-btn sm-btn-primary sm-btn-small" disabled={!draftName.trim()}>
+                    {copy.manage.save}
+                  </button>
+                  <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setEditingId(null)}>
+                    {copy.manage.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="sm-btn sm-btn-danger sm-btn-small"
+                    onClick={() => {
+                      onRemovePlayer(editingId);
+                      setEditingId(null);
+                    }}
+                  >
+                    {copy.common.remove}
+                  </button>
+                </div>
+              </form>
             )}
           </div>
         )}

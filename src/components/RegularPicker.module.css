@@ -1,0 +1,59 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--sm-border);
+  background: var(--sm-scrim);
+  color: var(--sm-text);
+  font-family: var(--font-body), sans-serif;
+}
+.count {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sm-text-3);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* big enough for a thumb, and a long name wraps rather than pushing the row wider than a 320px screen */
+.chip {
+  min-height: 48px;
+  max-width: 100%;
+  gap: 8px;
+  padding: 6px 16px;
+  text-align: left;
+  font-size: 16px;
+}
+.chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.chipName {
+  overflow-wrap: anywhere;
+}
+.chipTier {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sm-text-3);
+}
+.empty {
+  font-size: 14px;
+  color: var(--sm-text-3);
+}

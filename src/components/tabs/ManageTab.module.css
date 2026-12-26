@@ -288,3 +288,9 @@
   font-size: 14px;
   color: var(--sm-text);
 }
+
+.addLabel {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--sm-text-2);
+}

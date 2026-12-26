@@ -6,7 +6,7 @@ import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdenti
 import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
 import { useBackup } from "./useBackup";
-import { addPastSession } from "../lib/library";
+import { addPastSession, addRegular, archiveRegular, deleteRegular, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
 import { snapshotNight } from "../lib/pastSession";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
@@ -95,7 +95,7 @@ import {
   teamNames,
   withListDefaults,
 } from "../lib/session";
-import { formatAgo } from "../lib/locale";
+import { formatAgo, formatDate } from "../lib/locale";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
 import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGames";
@@ -315,6 +315,7 @@ export function useSessionStore() {
   // A device that only watches or scores someone else's session has none.
   const lib = useLibrary(!isRemoteMode);
   const updateLibrary = lib.update;
+  const libraryRef = lib.libraryRef;
   const backup = useBackup(lib.library, updateLibrary, showToast);
   // the latest state, for actions that must read it outside a state update
   const stateRef = useRef(state);
@@ -1268,6 +1269,59 @@ export function useSessionStore() {
     setState((s) => ({ ...s, newPlayerName: e.target.value }));
   }, []);
   const setNewPlayerLevel = useCallback((level: SkillLevel) => setState((s) => ({ ...s, newPlayerLevel: level })), []);
+  /** A saved regular as a player for tonight: their own id, their tier (a guess until it is confirmed), host and rankings. */
+  const playerFromRegular = (r: Regular, status: "ready" | "expected"): Player => ({
+    ...makeBlankPlayer(r.id, r.name, r.tier, status === "ready" ? "expected" : status),
+    ...(r.tierConfirmed ? {} : { tierUnconfirmed: true as const }),
+    ...(r.isHost ? { isHost: true } : {}),
+    ...(r.inRankings ? {} : { inRankings: false }),
+  });
+  /** Adds people to tonight. Each is a saved regular (picked) or a name: a name that matches a regular (case and extra
+   * spaces ignored) is that regular, not a second person; any other name becomes a new regular, with a guessed tier.
+   * Someone already on the roster is skipped. A device that only scores someone else's night has no regulars. */
+  const addPeople = useCallback(
+    (entries: ({ regular: Regular } | { name: string })[], status: "ready" | "expected") => {
+      const s = stateRef.current;
+      const now = Date.now();
+      let l = libraryRef.current;
+      const present = new Set(s.players.map((p) => normalizeName(p.name)));
+      const people: Player[] = [];
+      let skipped = 0;
+      let matched = 0;
+      for (const entry of entries) {
+        const typed = "name" in entry ? tidyName(entry.name) : entry.regular.name;
+        const key = normalizeName(typed);
+        if (!key) continue;
+        if (present.has(key)) {
+          skipped += 1;
+          continue;
+        }
+        present.add(key);
+        const found = "regular" in entry ? entry.regular : isRemoteMode ? undefined : findRegularByName(l, typed);
+        if (found) {
+          if (s.players.some((p) => p.id === found.id)) {
+            skipped += 1;
+            continue;
+          }
+          matched += 1;
+          if (found.archived) l = updateRegular(l, found.id, { archived: false }, now);
+          people.push(playerFromRegular(found, status));
+        } else {
+          const id = newId(isRemoteMode ? "p" : "r", now);
+          // a new person's tier is a guess until the umpire keeps or changes it
+          if (!isRemoteMode) l = addRegular(l, { id, name: typed, tier: s.newPlayerLevel, tierConfirmed: false }, now);
+          people.push({ ...makeBlankPlayer(id, typed, s.newPlayerLevel, status === "ready" ? "expected" : status), tierUnconfirmed: true as const });
+        }
+      }
+      if (l !== libraryRef.current) updateLibrary(() => l);
+      setState((cur) => {
+        const players = [...cur.players, ...people];
+        return { ...cur, players: status === "ready" && people.length ? joinRotation(players, cur.matches, people.map((p) => p.id), now) : players, newPlayerName: "" };
+      });
+      return { added: people.length, skipped, matched };
+    },
+    [isRemoteMode, libraryRef, updateLibrary],
+  );
   const addPlayer = useCallback(
     (status: "ready" | "expected") => {
       const name = state.newPlayerName.trim();
@@ -1280,52 +1334,37 @@ export function useSessionStore() {
         showToast(copy.toast.onRoster(name));
         return;
       }
-      const now = Date.now();
-      // a new player's tier is a guess until the umpire keeps or changes it
-      const blank = { ...makeBlankPlayer("p" + now, name, state.newPlayerLevel, status === "ready" ? "expected" : status), tierUnconfirmed: true as const };
-      setState((s) => {
-        const players = [...s.players, blank];
-        return { ...s, players: status === "ready" ? joinRotation(players, s.matches, [blank.id], now) : players, newPlayerName: "" };
-      });
-      showToast(status === "expected" ? copy.toast.addedExpected(name) : copy.toast.addedRoster(name));
+      const { matched } = addPeople([{ name }], status);
+      const regular = matched > 0 ? findRegularByName(libraryRef.current, name) : undefined;
+      showToast(regular ? copy.toast.usedRegular(regular.name) : status === "expected" ? copy.toast.addedExpected(name) : copy.toast.addedRoster(name));
     },
-    [state.newPlayerName, state.newPlayerLevel, state.players, showToast],
+    [state.newPlayerName, state.players, addPeople, libraryRef, showToast],
   );
   const addPlayers = useCallback(
     (names: string[], status: "ready" | "expected") => {
-      const trimmed = names.map((n) => n.trim()).filter(Boolean);
-      if (trimmed.length === 0) return;
-      const existing = new Set(state.players.map((p) => p.name.toLowerCase()));
-      const seenInBatch = new Set<string>();
-      const toAdd: string[] = [];
-      let skipped = 0;
-      for (const name of trimmed) {
-        const key = name.toLowerCase();
-        if (existing.has(key) || seenInBatch.has(key)) {
-          skipped += 1;
-          continue;
-        }
-        seenInBatch.add(key);
-        toAdd.push(name);
-      }
-      const now = Date.now();
-      setState((s) => {
-        const newPlayers = toAdd.map((name, i) => ({ ...makeBlankPlayer("p" + now + "_" + i, name, s.newPlayerLevel, status === "ready" ? "expected" : status), tierUnconfirmed: true as const }));
-        const players = [...s.players, ...newPlayers];
-        return { ...s, players: status === "ready" ? joinRotation(players, s.matches, newPlayers.map((p) => p.id), now) : players, newPlayerName: "" };
-      });
-      showToast(copy.toast.addedMany(toAdd.length, skipped));
+      if (!names.some((n) => n.trim())) return;
+      const { added, skipped, matched } = addPeople(
+        names.map((name) => ({ name })),
+        status,
+      );
+      showToast(matched > 0 ? copy.toast.addedManyRegulars(added, skipped, matched) : copy.toast.addedMany(added, skipped));
     },
-    [state.players, showToast],
+    [addPeople, showToast],
   );
 
+  /** The regular behind a player gets the tier the umpire just set or kept (and so confirmed). Not a regular: nothing happens. */
+  const confirmRegularTier = useCallback(
+    (id: string, level: SkillLevel) => updateLibrary((l) => updateRegular(l, id, { tier: level, tierConfirmed: true }, Date.now())),
+    [updateLibrary],
+  );
   const setPlayerTier = useCallback(
     (id: string, level: SkillLevel) => {
       if (!isOwner) return;
       setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, level, s.matches) }));
+      confirmRegularTier(id, level);
       showToast(copy.toast.tierUpdated);
     },
-    [isOwner, showToast],
+    [isOwner, confirmRegularTier, showToast],
   );
 
   // Keeping a guessed tier is setting the same one: it only confirms it.
@@ -1337,14 +1376,19 @@ export function useSessionStore() {
       // Worked out once from this render's state, so the message matches what happens.
       const next = changeTier(state.players, state.queue, id, p.level, state.matches);
       setState((s) => ({ ...s, ...changeTier(s.players, s.queue, id, p.level, s.matches) }));
+      confirmRegularTier(id, p.level);
       showToast(next.queue.length < state.queue.length ? copy.toast.tierKeptReplanned : copy.toast.tierKept);
     },
-    [isOwner, state.players, state.queue, state.matches, showToast],
+    [isOwner, state.players, state.queue, state.matches, confirmRegularTier, showToast],
   );
   // Keeps the listed tier of several players at once ("Confirm all"): the same as Keep on each, one toast.
   const confirmTiers = useCallback(
     (ids: string[]) => {
       if (!isOwner || ids.length === 0) return;
+      for (const id of ids) {
+        const p = stateRef.current.players.find((x) => x.id === id);
+        if (p && p.tierUnconfirmed) confirmRegularTier(id, p.level);
+      }
       setState((s) => {
         let next = { players: s.players, queue: s.queue };
         for (const id of ids) {
@@ -1355,7 +1399,7 @@ export function useSessionStore() {
       });
       showToast(copy.toast.tiersKept(ids.length));
     },
-    [isOwner, showToast],
+    [isOwner, confirmRegularTier, showToast],
   );
   // Marking a player to keep an eye on, and "Not yet" on a tier suggestion (organizer only).
   const toggleWatch = useCallback(
@@ -1397,6 +1441,122 @@ export function useSessionStore() {
           }))
         : [],
     [isOwner, state.players, state.matches, confirmTier, setPlayerTier, hideSuggestion, toggleWatch],
+  );
+
+  // ---- regulars: the picker, and the Regulars screen in Manage ------------------------
+  const regularTierText = (r: Regular) => (r.tierConfirmed ? r.tier : r.tier + "?");
+  const library = lib.library;
+  const isHere = useCallback((r: Regular) => state.players.some((p) => p.id === r.id || normalizeName(p.name) === normalizeName(r.name)), [state.players]);
+  const pickerChips = useMemo(
+    () => regularsByRecency(library).map((r) => ({ id: r.id, name: r.name, tierText: regularTierText(r), here: isHere(r), nightsPlayed: r.nightsPlayed })),
+    [library, isHere],
+  );
+  /** In setup: tap to say someone is coming, tap again to take them off (only while nothing has been played). */
+  const pickForSetup = useCallback(
+    (id: string) => {
+      const r = findRegular(libraryRef.current, id);
+      if (!r) return;
+      const here = stateRef.current.players.find((p) => p.id === r.id || normalizeName(p.name) === normalizeName(r.name));
+      if (here) {
+        if (canRemovePlayer(here, stateRef.current.matches)) setState((s) => ({ ...s, players: s.players.filter((p) => p.id !== here.id), requestedPairs: s.requestedPairs.filter(([a, b]) => a !== here.id && b !== here.id) }));
+        return;
+      }
+      addPeople([{ regular: r }], "expected");
+    },
+    [libraryRef, addPeople],
+  );
+  /** In Manage: a late arrival, checked in straight away. Someone already here is left as they are. */
+  const pickForManage = useCallback(
+    (id: string) => {
+      const r = findRegular(libraryRef.current, id);
+      if (!r || stateRef.current.players.some((p) => p.id === r.id || normalizeName(p.name) === normalizeName(r.name))) return;
+      addPeople([{ regular: r }], "ready");
+      showToast(copy.toast.addedRoster(r.name));
+    },
+    [libraryRef, addPeople, showToast],
+  );
+  const regularRows = useMemo(() => {
+    const live = library.regulars.filter((r) => r.deletedAt === null);
+    const active = regularsByRecency(library);
+    const archived = live.filter((r) => r.archived).sort((a, b) => a.name.localeCompare(b.name));
+    return [...active, ...archived].map((r) => ({
+      id: r.id,
+      name: r.name,
+      tier: r.tier,
+      tierText: regularTierText(r),
+      isHost: r.isHost,
+      inRankings: r.inRankings,
+      archived: r.archived,
+      nightsPlayed: r.nightsPlayed,
+      lastPlayedLabel: r.lastPlayedAt === null ? null : formatDate(r.lastPlayedAt),
+      here: isHere(r),
+    }));
+  }, [library, isHere]);
+  /** Rename, change the tier (which confirms it), host and rankings. Someone playing tonight is changed tonight too. */
+  const saveRegular = useCallback(
+    (id: string, patch: { name: string; tier: SkillLevel; isHost: boolean; inRankings: boolean }): "ok" | "name-taken" | "empty" => {
+      const r = findRegular(libraryRef.current, id);
+      const name = tidyName(patch.name);
+      if (!r) return "empty";
+      if (!name) return "empty";
+      const other = findRegularByName(libraryRef.current, name);
+      if (other && other.id !== id) return "name-taken";
+      const tierChanged = patch.tier !== r.tier;
+      const now = Date.now();
+      updateLibrary((l) => updateRegular(l, id, { name, isHost: patch.isHost, inRankings: patch.inRankings, ...(tierChanged ? { tier: patch.tier, tierConfirmed: true } : {}) }, now));
+      if (stateRef.current.players.some((p) => p.id === id)) {
+        setState((cur) => {
+          const tiered = !tierChanged ? cur : { ...cur, ...changeTier(cur.players, cur.queue, id, patch.tier, cur.matches) };
+          return {
+            ...tiered,
+            players: tiered.players.map((p) => {
+              if (p.id !== id) return p;
+              const next: Player = { ...p, name };
+              if (patch.isHost) next.isHost = true;
+              else delete next.isHost;
+              if (patch.inRankings) delete next.inRankings;
+              else next.inRankings = false;
+              return next;
+            }),
+          };
+        });
+      }
+      showToast(copy.regulars.saved);
+      return "ok";
+    },
+    [libraryRef, updateLibrary, showToast],
+  );
+  const archiveRegularRow = useCallback(
+    (id: string, archived: boolean) => {
+      const r = findRegular(libraryRef.current, id);
+      if (!r) return;
+      updateLibrary((l) => archiveRegular(l, id, archived, Date.now()));
+      showToast(archived ? copy.regulars.archivedToast(r.name) : copy.regulars.broughtBack(r.name));
+    },
+    [libraryRef, updateLibrary, showToast],
+  );
+  const deleteRegularRow = useCallback(
+    (id: string) => {
+      const r = findRegular(libraryRef.current, id);
+      if (!r) return;
+      updateLibrary((l) => deleteRegular(l, id, Date.now()));
+      showToast(copy.regulars.deleted(r.name));
+    },
+    [libraryRef, updateLibrary, showToast],
+  );
+  /** `removeId` becomes `keepId`, in every saved night too. Someone playing tonight can't be merged away. */
+  const mergeRegularRows = useCallback(
+    (keepId: string, removeId: string): "ok" | "same-match" | "tonight" | "missing" | "same" => {
+      if (stateRef.current.players.some((p) => p.id === removeId)) return "tonight";
+      const result = mergeRegulars(libraryRef.current, keepId, removeId, Date.now());
+      if (!result.ok) return result.reason;
+      const keep = findRegular(libraryRef.current, keepId);
+      const gone = findRegular(libraryRef.current, removeId);
+      updateLibrary(() => result.library);
+      if (keep && gone) showToast(copy.regulars.merged(gone.name, keep.name));
+      return "ok";
+    },
+    [libraryRef, updateLibrary, showToast],
   );
 
   // Matches closed with Next match that still need a score, for whoever runs the session
@@ -1442,9 +1602,10 @@ export function useSessionStore() {
           return next;
         }),
       }));
+      updateLibrary((l) => updateRegular(l, id, { inRankings: counted }, Date.now()));
       showToast(counted ? copy.toast.countsInRankings : copy.toast.notInRankings);
     },
-    [isOwner, showToast],
+    [isOwner, updateLibrary, showToast],
   );
 
   const updatePlayer = useCallback(
@@ -1456,6 +1617,15 @@ export function useSessionStore() {
         showToast(copy.toast.onRoster(trimmed));
         return false;
       }
+      // another regular (not here tonight) already has this name: renaming would make two of them
+      const sameName = findRegularByName(libraryRef.current, trimmed);
+      if (sameName && sameName.id !== id) {
+        showToast(copy.toast.regularTaken(trimmed));
+        return false;
+      }
+      // changing the tier here confirms it; saving other edits doesn't (the regular follows the same rule)
+      const tierChanged = state.players.find((p) => p.id === id)?.level !== level;
+      updateLibrary((l) => updateRegular(l, id, { name: trimmed, isHost, inRankings, ...(tierChanged ? { tier: level, tierConfirmed: true } : {}) }, Date.now()));
       setState((prev) => {
         // changing the tier here confirms it; saving other edits doesn't
         const tiered = prev.players.find((p) => p.id === id)?.level === level ? prev : { ...prev, ...changeTier(prev.players, prev.queue, id, level, prev.matches) };
@@ -1476,7 +1646,7 @@ export function useSessionStore() {
       showToast(copy.toast.playerUpdated);
       return true;
     },
-    [isOwner, state.players, showToast],
+    [isOwner, state.players, libraryRef, updateLibrary, showToast],
   );
   const removePlayer = useCallback(
     (id: string) => {
@@ -2577,6 +2747,8 @@ export function useSessionStore() {
       onRetry: lib.problem?.startsWith("save-") ? lib.retry : null,
       onDismissNotice: lib.dismiss,
       backup,
+      picker: { chips: pickerChips, total: pickerChips.length, onPickSetup: pickForSetup, onPickManage: pickForManage },
+      regulars: { rows: regularRows, onSave: saveRegular, onArchive: archiveRegularRow, onDelete: deleteRegularRow, onMerge: mergeRegularRows },
     },
 
     header: {
@@ -2787,7 +2959,12 @@ export function useSessionStore() {
       onScheduleChange: onSetupScheduleChange,
       reviewName: state.setupName.trim() || state.sessionName,
       reviewSchedule: state.setupSchedule.trim() || state.sessionSchedule,
-      rosterNames: state.players.map((p) => ({ name: p.name, level: tierLabel(p) })),
+      rosterPlayers: state.players.map((p) => ({ id: p.id, name: p.name, level: p.level, tierText: tierLabel(p) })),
+      onSavePlayer: (id: string, name: string, level: SkillLevel) => {
+        const p = state.players.find((x) => x.id === id);
+        return p ? updatePlayer(id, name, level, !!p.isHost, p.inRankings !== false) : false;
+      },
+      onRemovePlayer: removePlayer,
       reviewHasHistory: !!state.setupBackup && (state.setupBackup.completedCount > 0 || state.setupBackup.players.some((p) => p.status !== "expected")),
       reviewConsequence: copy.setup.consequence(state.setupBackup?.completedCount ?? 0),
       canBack: state.setupStep > 0,

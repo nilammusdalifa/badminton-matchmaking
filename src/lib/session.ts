@@ -321,8 +321,9 @@ export function withListDefaults<T extends { players?: Player[]; matches?: Match
  * case-insensitive). `exceptId` lets a player keep their own name while
  * being edited. */
 export function nameTaken(players: Player[], name: string, exceptId?: string): boolean {
-  const key = name.trim().toLowerCase();
-  return players.some((p) => p.id !== exceptId && p.name.trim().toLowerCase() === key);
+  const same = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const key = same(name);
+  return players.some((p) => p.id !== exceptId && same(p.name) === key);
 }
 
 /** A player can only be deleted outright while nothing refers to them — no
