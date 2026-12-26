@@ -1,4 +1,4 @@
-# Scorecard: small matchmaking fixes (TC-41, TC-42, TC-43, TC-45; TC-44 held)
+# Scorecard: five small matchmaking fixes (TC-41 to TC-45)
 
 Branch `claude/matchmaking-small-fixes`, from main at `dd8b24a`. 100 seeded nights per case, defaults (Hard matches every 2nd round, Pair by form,
 Lock planned matches), results follow true tier, roster shuffled; "uneven" is teams 2 or more tier points apart by true tier. The before is main at
@@ -7,7 +7,7 @@ Lock planned matches), results follow true tier, roster shuffled; "uneven" is te
 ## Unchanged: nights with every tier confirmed
 
 Every column of the seven standard cases is identical to the "After" table of `joint-courts.md` (uneven, longest wait, games gap, most in a row, avoidable
-3rd in a row, foursomes, matches per night, court 2 changes 0). None of the fixes touches them: no new players and no D players.
+3rd in a row, foursomes, matches per night, court 2 changes 0). None of the fixes touches them: no new players, no D players, and no group of 8 or fewer with exactly four A/B.
 
 | Case | Uneven (confirmed) | Longest wait min (p90) | Longest wait matches | Games gap | Most in a row | Avoidable 3rd in a row | Matches avg | Court 2 changes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -40,6 +40,39 @@ A share of the group (rounded up, so 50% is half or more) is marked new at the s
 Target met: 10% or less in every row (highest 9.0%). The existing "2 newcomers" columns (the standard table above and in `joint-courts.md`) are unchanged: two new players
 of 8 to 20 is always below half, so the halving still applies. Single-night columns that moved in the new rows: 11 on 2 courts at 100% new games gap 2 to 3, 16 on 2 courts at 50% new longest wait 3 to 4 matches.
 
+## TC-44: hard matches repeat the same four with 8 players
+
+With 8 or fewer players checked in (hosts left out) and exactly four confirmed A/B, a hard match is the same four every time. Hard matches now come every 3rd round at most for such a group
+(never more often than the setting says; the first one still comes at the start), and Manage says so beside the setting while the setting is on and not already every 3rd round. The organizer chose this over
+planning none (second table). 100 nights, 2 courts, scorecard defaults (Lock planned matches, Pair by form):
+
+| Roster | Different groups (worst night): before | after | Hard matches off | Hard games per A/B player | Most times an A/B carried a C/D | Uneven: before | after | Longest wait / games gap / most in a row |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 players, 2 A 2 B 2 C 2 D | 10.0 (10) | **13.1 (12)** | 16.6 | 4.5 to 3.0 | 1 to 2 | 11.1% | 9.9% | 9 min / 0 / 9, same |
+| 8 players, 2 A 2 B 4 C | 10.0 (10) | **13.1 (12)** | 16.4 | 4.5 to 3.0 | 1 to 2 | 4.5% | 2.3% | 9 min / 0 / 9, same |
+
+Target about 16 different groups: **not met, 13.1**. Every 3rd round is the middle of three options measured on the existing check's own scenario
+(`matchmaking.sim.test.ts`, "8 players 2A/2B/2C/2D on 2 courts with hard games: upper players don't keep carrying": carries at most 2, hard games per A/B at least 3; 60 nights, no lock-ahead, no pair by form).
+That check holds without a change.
+
+| Hard matches | Different groups | Hard games per A/B player | Most times an A/B carried a C/D | Uneven | Longest wait | Games gap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Every 2nd round (before) | 10 | 4.5 | 1 | 0.0% | 9 min | 0 |
+| **Every 3rd round (chosen)** | 13 | 3.0 | 2 | 0.0% | 9 min | 0 |
+| None planned (tried, not kept) | 14 | 1.6 | 7 | 0.0% | 9 min | 0 |
+| Hard matches off | 14 | 1.6 | 7 | 0.0% | 9 min | 0 |
+
+Reported, not changed: how often the same four repeat with 9 to 12 players and exactly four A/B (the rule does not apply there; matches minus different groups per night, Hard matches on and off).
+
+| Roster | Matches | Different groups, hard on | Same four again, hard on | Different groups, hard off | Hard matches a night |
+| --- | --- | --- | --- | --- | --- |
+| 9 players, 2 A 2 B 3 C 2 D | 18.8 | 18.7 | 0.1 | 18.8 | 1.1 |
+| 10 players, 2 A 2 B 3 C 3 D | 18.8 | 17.9 | 0.9 | 17.9 | 1.1 |
+| 11 players, 2 A 2 B 4 C 3 D | 18.6 | 18.2 | 0.4 | 18.6 | 1.4 |
+| 12 players, 2 A 2 B 4 C 4 D | 18.8 | 18.5 | 0.3 | 18.6 | 1.1 |
+
+With 9 or more players the four A/B players meet other people in between, so a hard match repeats at most a few times a night (0.1 to 0.9 matches a night; the 10-player figure is the same with Hard matches off).
+
 ## TC-45: no-D matches are uneven when there are few A/B players
 
 A no-D match (for a C who carried a D twice) is made only from a four that can be split evenly, by the points team balance uses and by the listed tiers. Another four with the due C is
@@ -59,17 +92,3 @@ Target met: no-D matches are no more uneven than the other mixed matches in ever
 of the single worst night is 2 to 3 minutes more in two rosters (28 to 30, 35 to 38). Without the second check (listed tiers) the no-D share uneven was 16% and 31% for the 3 and 2 A/B rosters: a streak moves a C half a tier, which
 made A+C+C+C look splittable.
 
-## TC-44 (hard matches repeat the same four with 8 players): held, not in this branch
-
-The rule asked for (no hard or lower matches with 8 or fewer players and exactly four confirmed A/B) works for what it targets (8 players, 2 of each tier, 2 courts, scorecard defaults:
-10.0 to 16.6 different groups in 17 matches, uneven 11.1% to 6.6%) but breaks an existing simulator limit, `matchmaking.sim.test.ts` "8 players 2A/2B/2C/2D on 2 courts with hard games: upper players don't keep carrying"
-(most times an A/B carried a C/D before their next hard game at most 2, hard games per A/B player at least 3). Same scenario, 60 nights:
-
-| Hard matches | Different groups | Hard games per A/B player | Most times an A/B carried a C/D | Uneven | Longest wait | Games gap |
-| --- | --- | --- | --- | --- | --- | --- |
-| On, as now (every 2nd round) | 10 | 4.5 | **1** | 0.0% | 9 min | 0 |
-| On, every 3rd round | 13 | 3.0 | 2 | 0.0% | 9 min | 0 |
-| Rule asked for (none planned) | 14 | 1.6 | **7** | 0.0% | 9 min | 0 |
-| Hard matches off | 14 | 1.6 | 7 | 0.0% | 9 min | 0 |
-
-The trade-off is the same four people every hard match (10 groups) against an A/B player carrying a weaker partner up to 7 times with no hard match to follow (the hard match is what gives them a game with equals).

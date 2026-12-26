@@ -3,7 +3,7 @@ import type { CounterSnapshot, Court, HandPick, HandPickWarning, Match, PauseRea
 import { copy } from "./copy";
 import type { ServeState } from "./serve";
 import { APP_TIME_ZONE, zonedDate, zonedToEpoch } from "./locale";
-import { dCarriesSinceRelief, hardDue, hardEveryOf, hardGamePick, hardShareBlocked, isDFreeMatch, isHardMatch, isLower, isLowerMatch, lowerSinceHard, matchLevel, type HardEvery } from "./hardGames";
+import { dCarriesSinceRelief, effectiveHardEvery, hardDue, hardGamePick, hardShareBlocked, isDFreeMatch, isHardMatch, isLower, isLowerMatch, lowerSinceHard, matchLevel, type HardEvery } from "./hardGames";
 
 const PHOTO_REMINDER_LEAD_MINUTES = 30;
 
@@ -1365,6 +1365,8 @@ function suggest(
     const hardActive = !!options.hardPlanned || matches.some((m) => m.status === "in_progress" && isHardMatch(m, levelOf));
     const dCarries = dCarriesSinceRelief(players, matches);
     const openCourts = options.openCourts ?? 1;
+    // how often a hard game is due: the setting, every 3rd round at most for 8 or fewer players with exactly four A/B (the same four each time)
+    const every = effectiveHardEvery(players, options.hardEvery);
     // the same 2-in-a-row rule as `pickFour`, with its fallback: when fewer than four are
     // rested (everyone plays every match, as with 8 on 2 courts) a third in a row comes
     // before a fourth, and only when even that is too few can it hold nobody back
@@ -1376,14 +1378,14 @@ function suggest(
       dCarries,
       enabled: true,
       hardActive,
-      rhythmDue: hardDue(matches, levelOf, openCourts, hardEveryOf(options.hardEvery)),
+      rhythmDue: hardDue(matches, levelOf, openCourts, every),
       // a hard game on court or planned gets its lower game as the next pick, once
       lowerFollows: hardActive && !options.lowerPlanned && !lowerSinceHard(matches, levelOf),
       lowerSeats: openCourts > 1 ? 4 : 0,
       // the same line `mustPlayers` draws, so the guard and must-play agree on "too long"
       waitLimit: mustPlayAfter(pool.length + extraReady),
       // upper players alternate hard and mixed matches only when a hard game is due every round; every 2nd or 3rd round already leaves mixed matches between (agreed with the organizer, 2026-12-07)
-      hardBlocked: hardEveryOf(options.hardEvery) === 1 ? hardShareBlocked(matches, levelOf) : new Set<string>(),
+      hardBlocked: every === 1 ? hardShareBlocked(matches, levelOf) : new Set<string>(),
     });
     if (pick) {
       four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });

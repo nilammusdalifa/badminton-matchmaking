@@ -674,6 +674,26 @@ describe("a group where half or all are new and nobody is confirmed", () => {
       });
 });
 
+// TC-44: with exactly four confirmed A/B among 8 or fewer, every hard match was the same four: 10 different groups in 17 matches
+// against 16 or 17 with Hard matches off. Hard matches then come every 3rd round at most (`effectiveHardEvery`): 13 groups, and an A/B
+// player still gets 3 hard games and carries a C/D at most twice (with none planned they carried up to 7 times; organizer chose this).
+describe("8 players with exactly four at A or B and Hard matches on", () => {
+  const both2 = [both("19:00", "22:00"), both("19:00", "22:00")];
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, pairByForm: true, tierResults: true, players: 8, courts: both2 };
+  it("2 of each tier: 13 different groups in 17 matches (10 before), the A/B players still get their hard matches", () => {
+    const r = summarize({ ...base, levels: [2, 2, 2, 2] } as Scenario, 100, true);
+    expect(r.foursomes).toBeGreaterThanOrEqual(13);
+    expect(r.minFoursomes).toBeGreaterThanOrEqual(12);
+    expect(r.hardPerUpper).toBeGreaterThanOrEqual(3);
+    expect(r.maxCarries).toBeLessThanOrEqual(2);
+  });
+  it("2 A, 2 B, 4 C: the same", () => {
+    const r = summarize({ ...base, levels: [2, 2, 4] } as Scenario, 100, true);
+    expect(r.foursomes).toBeGreaterThanOrEqual(13);
+    expect(r.maxCarries).toBeLessThanOrEqual(2);
+  });
+});
+
 // TC-45 (finding 8): with 2 to 5 A/B players, 19% to 50% of no-D matches (a C who carried a D twice is due one) were uneven, against
 // about 10% of other mixed matches. A no-D match is now made only from a four that can be split evenly, as listed and as team balance counts.
 describe("no-D matches with few A/B players", () => {

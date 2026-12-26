@@ -379,6 +379,7 @@ export const copy = {
     rulesNone: "no scoring",
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     /** Beside the Hard matches setting when it can't make one: it needs four confirmed A or B players. */
+    hardSameFour: (every: number) => `Every ${every === 3 ? "3rd" : every} round for now: with 8 or fewer players and exactly four at A or B, a hard match is always the same four. Back to your setting when that changes.`,
     hardFew: (n: number) => `Needs four checked-in players confirmed at A or B (hosts and guessed tiers don't count). There ${n === 1 ? "is" : "are"} ${n} now.`,
     hardHint:
       "A hard match for the A and B players, and a match among the C and D players next to it, every few rounds. Never when it would leave someone waiting too long. A C who has carried a D twice still gets a match with no D.",

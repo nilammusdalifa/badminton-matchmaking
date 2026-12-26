@@ -96,7 +96,7 @@ import {
 import { formatAgo } from "../lib/locale";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
-import { hardEveryOf, type HardEvery } from "../lib/hardGames";
+import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGames";
 import { queueReasons } from "../lib/queueReasons";
 import { SHARE_CARD_W } from "../lib/shareCard";
 import { prepareSharePhoto } from "../lib/sharePhoto";
@@ -2662,7 +2662,12 @@ export function useSessionStore() {
       rulesText:
         state.sessionResultMode === "score" ? copy.manage.rulesScore(pointsToOf(state.pointsTo)) : state.sessionResultMode === "winner" ? copy.manage.rulesWinner : copy.manage.rulesNone,
       onToggleHardGames: toggleHardGames,
-      hardNote: upperConfirmed >= 4 ? null : copy.manage.hardFew(upperConfirmed),
+      hardNote:
+        upperConfirmed < 4
+          ? copy.manage.hardFew(upperConfirmed)
+          : state.hardGames && effectiveHardEvery(state.players, state.hardEvery) !== hardEveryOf(state.hardEvery)
+            ? copy.manage.hardSameFour(effectiveHardEvery(state.players, state.hardEvery))
+            : null,
       courtHours: state.courts.map((c) => ({ id: c.id, name: c.name, closesAt: c.closesAt ?? "" })),
       onSetCourtClosesAt: setCourtClosesAt,
       onOpenSetup: openSetup,

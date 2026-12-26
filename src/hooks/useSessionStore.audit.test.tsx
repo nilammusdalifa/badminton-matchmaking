@@ -196,8 +196,8 @@ describe("audit findings", () => {
   it("finding 8: Manage says when there are too few confirmed A and B players for hard matches (QA TC-30)", () => {
     const mk = (levels: SkillLevel[], unconfirmed: number[] = []) =>
       levels.map((lv, i) => ({ ...makeBlankPlayer("p" + i, "P0" + i, lv, "ready"), ...(unconfirmed.includes(i) ? { tierUnconfirmed: true as const } : {}) }));
-    // 4 confirmed upper players: nothing to say
-    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: mk(["A", "B", "A", "B", "C", "C", "D", "D"]) })));
+    // 5 confirmed upper players: nothing to say
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: mk(["A", "B", "A", "B", "B", "C", "D", "D"]) })));
     const first = renderHook(() => useSessionStore());
     expect(first.result.current.manage.hardNote).toBeNull();
     first.unmount();
@@ -349,5 +349,26 @@ describe("audit findings", () => {
     expect(over.result.current.session.gamesPlayedVM.average).toBeGreaterThan(0);
     expect(over.result.current.session.gamesPlayedVM.behind).toBe(0);
     expect(over.result.current.session.gamesPlayedVM.rows.some((r) => r.warn)).toBe(false);
+  });
+  it("QA TC-44: with 8 or fewer here and exactly four at A or B, Manage says hard matches come every 3rd round, only while the setting is on and not already every 3rd round", () => {
+    const mk = (levels: SkillLevel[]) => levels.map((lv, i) => makeBlankPlayer("p" + i, "P0" + i, lv, "ready"));
+    const four = mk(["A", "B", "A", "B", "C", "C", "D", "D"]);
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: four, hardGames: true, hardEvery: 2 })));
+    const on = renderHook(() => useSessionStore());
+    expect(on.result.current.manage.hardNote).toBe(copy.manage.hardSameFour(3));
+    on.unmount();
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: four, hardGames: false, hardEvery: 2 })));
+    const off = renderHook(() => useSessionStore());
+    expect(off.result.current.manage.hardNote).toBeNull();
+    off.unmount();
+    // already every 3rd round: nothing changes, nothing to say
+    localStorage.setItem(KEY, JSON.stringify(saved(8, { players: four, hardGames: true, hardEvery: 3 })));
+    const third = renderHook(() => useSessionStore());
+    expect(third.result.current.manage.hardNote).toBeNull();
+    third.unmount();
+    // a ninth player: back to the setting
+    localStorage.setItem(KEY, JSON.stringify(saved(9, { players: [...four, makeBlankPlayer("p8", "P08", "C", "ready")], hardGames: true, hardEvery: 2 })));
+    const back = renderHook(() => useSessionStore());
+    expect(back.result.current.manage.hardNote).toBeNull();
   });
 });

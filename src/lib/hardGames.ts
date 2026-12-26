@@ -53,6 +53,20 @@ export function hardEveryOf(value: number | undefined): HardEvery {
   return value === 1 || value === 3 ? value : 2;
 }
 
+/** With 8 or fewer players here (hosts left out) and exactly four of them confirmed A or B, every hard match is those same
+ * four: 10 different groups in 17 matches with 8 players against 16 or 17 with the setting off (TC-44). Here is ready or resting. */
+export function hardRepeatsSameFour(players: readonly Pick<Player, "status" | "isHost" | "level" | "tierUnconfirmed">[]): boolean {
+  const here = players.filter((p) => !p.isHost && (p.status === "ready" || p.status === "paused"));
+  return here.length <= 8 && here.filter((p) => isUpper(matchLevel(p))).length === 4;
+}
+
+/** How often a hard match is due for this group: the setting, but every 3rd round at most when it would be the same four
+ * (`hardRepeatsSameFour`), so they meet the others in between. Every 3rd round, not none: with none an A/B player carried a
+ * C or D up to 7 times with no hard match to follow (organizer's choice). */
+export function effectiveHardEvery(players: readonly Pick<Player, "status" | "isHost" | "level" | "tierUnconfirmed">[], setting: number | undefined): HardEvery {
+  return hardRepeatsSameFour(players) ? 3 : hardEveryOf(setting);
+}
+
 /** A lower match has all four players in the lower tier (C or D). A player we no
  * longer know about, or whose tier is still a guess, has no matching tier, so the
  * match isn't lower. */
