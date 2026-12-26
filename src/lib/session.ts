@@ -1002,6 +1002,12 @@ export function groupCost(
   return { cost, familiarity, spread, balance };
 }
 
+/** Added to a four's cost when exactly those four have already played tonight (`pickFour`'s `played`), so players meet different
+ * people: a/b/c/d, then e/f/g/h, then a mix of both, even if someone plays twice in a row to make it. Swept at 0, 10, 16, 24, 48 and 96
+ * on the scorecard: from 10 up the results are identical (8 players on one court 2 repeated fours a night to 0; the real roster 3.0 to
+ * 1.5), 0 is today's. 24 sits in the middle of that flat stretch. */
+export const REPEAT_FOUR_COST = 24;
+
 /** Picks who plays next from the ready pool. Rules, in order:
  *  1. Anyone who has waited a quarter of the pool's size (rounded up) must
  *     play (at most 4, by priority). `opts.forced`, when given, replaces this
@@ -1072,7 +1078,10 @@ export function pickFour(
   const rank = (combos: Player[][]) => combos
     .map((combo) => {
       const four = [...lead, ...combo];
-      const { cost, familiarity } = groupCost(four, meet, minGames, waitWeight, opts.avoidAC);
+      const groupCosts = groupCost(four, meet, minGames, waitWeight, opts.avoidAC);
+      const familiarity = groupCosts.familiarity;
+      // the same four again costs more than a mixed one: players meet different people, even at the price of playing twice in a row
+      const cost = groupCosts.cost + (opts.played?.has(fourKey(four.map((p) => p.id))) ? REPEAT_FOUR_COST : 0);
       // how the four would be split, for the tie-breaks: unsplittable, repeated partnerships, tier gap
       const split = pickBalancedFoursome(four, opts.partner, opts.matchup, opts.uneven);
       const repeats =
@@ -1351,7 +1360,7 @@ function suggest(
       hardBlocked: every === 1 ? hardShareBlocked(matches, levelOf) : new Set<string>(),
     });
     if (pick) {
-      four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead });
+      four = pickFour(pick.candidates, meet, seed, options.singleCourt, extraReady, { forced: pick.forced, partner, matchup, uneven, lookahead, played });
       // A no-D game is for a C's sake, so it has to be one the teams can even out (TC-45): with few A/B players the D-free pool is Cs plus one or
       // two upper players, and A+C+C+C splits 4 against 2 (19% to 50% of them were uneven). Another four with the due C is taken if one splits
       // evenly; otherwise there is no no-D game this time and the pick below is a normal match.

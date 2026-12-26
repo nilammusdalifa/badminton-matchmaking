@@ -440,7 +440,8 @@ const SMALL: Record<number, SmallFloor> = {
   5: { minRatio: 0.4545, minMatchupRatio: 0.8181, partners: 3.1999, gap: 1, inARow: 4, meanGap: 0.58, gap2Share: 0.11 },
   6: { minRatio: 0.2727, minMatchupRatio: 0.6363, partners: 4.6666, gap: 1, inARow: 2, meanGap: 0.22, gap2Share: 0.11 },
   7: { minRatio: 1, minMatchupRatio: 1, partners: 4.0238, gap: 1, inARow: 2, meanGap: 0.37, gap2Share: 0.02 },
-  8: { minRatio: 0.7777, minMatchupRatio: 0.8888, partners: 4.35, gap: 1, inARow: 2, meanGap: 0.54, gap2Share: 0.02 },
+  // meanGap 0.54 to 0.56 with the repeated-four cost (organizer's OK, 2026-12-26): 0.5337 to 0.5514 shuffled, while new groups went 7.4 to 9.4 of 9.4 matches and roster order 0.6075 to 0.4677
+  8: { minRatio: 0.7777, minMatchupRatio: 0.8888, partners: 4.35, gap: 1, inARow: 2, meanGap: 0.56, gap2Share: 0.02 },
   9: { minRatio: 1, minMatchupRatio: 1, partners: 3.8185, gap: 1, inARow: 1, meanGap: 0.46, gap2Share: 0 },
 };
 
@@ -695,4 +696,18 @@ describe("no-D matches with few A/B players", () => {
       expect(r.reliefShare).toBeGreaterThan(0);
       expect(r.reliefUnevenShare).toBeLessThanOrEqual(r.otherUnevenShare);
     });
+});
+
+// The same four on court again (a/b/c/d, e/f/g/h, a/b/c/d) is what players notice: 8 players on one court repeated 2 fours a night, and the real
+// Go Badmin roster 3. A four that has played costs `REPEAT_FOUR_COST` more, so the next match mixes the groups that played before.
+describe("players meet different people", () => {
+  const base: Partial<Scenario> = { planAhead: true, hardGames: true, hardEvery: 2, tierResults: true };
+  it("8 players on one court: every match is a different four", () => {
+    const r = summarize({ ...base, players: 8, courts: oneCourt } as Scenario, 100, true);
+    expect(r.foursomes).toBeGreaterThanOrEqual(r.matches - 0.1);
+  });
+  it("8 players on one court with Hard matches off: the same", () => {
+    const r = summarize({ ...base, hardGames: false, players: 8, courts: oneCourt } as Scenario, 100, true);
+    expect(r.foursomes).toBeGreaterThanOrEqual(r.matches - 0.1);
+  });
 });

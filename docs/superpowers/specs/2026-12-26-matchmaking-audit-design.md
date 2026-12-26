@@ -212,3 +212,11 @@ Why: the same nights with form off had fewer uneven matches in every case (8 pla
 less lopsided by more than 0.8 points even when tiers were misjudged. Cost: A with C partnerships up to 3 points more common. The Rankings tab's win/loss dots (`recentForm`) are a different thing and stay.
 The three recorded nights in `jointCourts.test.ts` were found with streaks moving points, and no longer showed the problem the shared partition fixes: new nights were searched for (the same four-round 8-player shape) and the tests pass on them and fail with the partition off (10 of 17).
 
+## Follow-up: the same four does not come back (2026-12-26)
+
+After a night on the real Go Badmin roster the organizer pointed out that Wiznu, Mario, Jody and Anrisal played the same four twice with one match between. What is wanted: a/b/c/d, then e/f/g/h, then a mix of both
+(a/d against b/f), even if someone plays twice in a row to do it. The pick already counted how often pairs had met (8 per meeting), but a group that had waited longest beat that, and the hard-game pick did not see played fours at all.
+`pickFour` now adds `REPEAT_FOUR_COST` (24) to the cost of a four that has already played (the `played` set, also passed to the hard/lower pick). Swept at 0, 10, 16, 24, 48, 96: identical from 10 up. 8 players on one court: 2 repeated fours a night to 0;
+the real roster 3.0 to 1.5 (2.3 to 0.9 within the next three matches). The hard rules are untouched, so nobody plays a third in a row while rested players are free. Cost: 0.3 to 1.3 points more uneven matches where the fresh four is a little less even (all
+standard cases stay under 5%, except 10 and 11 players as before); waits, games gap and matches per night the same. Not fixed: a court that frees while the others are busy (only its own four are free), and hard matches with only four upper players. Numbers: `docs/qa/scorecard/mix-groups.md`.
+
