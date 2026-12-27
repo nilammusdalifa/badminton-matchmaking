@@ -21,39 +21,54 @@ export interface SavedState {
   history?: SessionHistoryEntry[];
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const TIERS = ["A", "B", "C", "D"];
+
+/** What an old save says about one past night, or null when it is too broken to be a night (no name, no id). */
+function legacyNight(h: unknown, now: number): PastSession | null {
+  if (!isObject(h) || typeof h.id !== "string" || typeof h.name !== "string") return null;
+  const endedAt = typeof h.endedAt === "string" ? Date.parse(h.endedAt) : NaN;
+  const topRankings = (Array.isArray(h.topRankings) ? h.topRankings : []).filter(isObject).map((t) => ({ rank: count(t.rank), name: typeof t.name === "string" ? t.name : "", wins: count(t.wins), losses: count(t.losses) }));
+  return {
+    id: "legacy-" + h.id,
+    sessionId: null,
+    name: h.name,
+    schedule: typeof h.schedule === "string" ? h.schedule : "",
+    startedAt: null,
+    endedAt: Number.isFinite(endedAt) ? endedAt : now,
+    resultMode: "score",
+    pointsTo: 21,
+    courts: [],
+    players: [],
+    matches: [],
+    kind: "summary",
+    summary: { completedCount: count(h.completedCount), playersCount: count(h.playersCount), courtsCount: count(h.courtsCount), topRankings },
+    savedFrom: "legacy",
+    updatedAt: now,
+    deletedAt: null,
+  };
+}
+
 /** The players already on this phone become regulars (same id, tier and confirmed or not), and the old
- * `history` entries become past sessions marked summary only. Safe to run again: nobody is added twice. */
+ * `history` entries become past sessions marked summary only. Safe to run again: nobody is added twice.
+ * An old save can be in any shape (months of versions, a copy that came from a server), so an item that can't be read
+ * is left out rather than stopping the app from opening. */
 export function migrateSavedState(lib: Library, saved: SavedState | null, now: number): Library {
   if (!saved) return lib;
   let out = lib;
-  for (const p of saved.players ?? []) {
+  for (const p of Array.isArray(saved.players) ? (saved.players as unknown[]) : []) {
+    if (!isObject(p) || typeof p.id !== "string" || typeof p.name !== "string" || typeof p.level !== "string" || !TIERS.includes(p.level)) continue;
     if (out.regulars.some((r) => r.id === p.id) || findRegularByName(out, p.name)) continue;
-    out = addRegular(out, { id: p.id, name: p.name, tier: p.level, tierConfirmed: !p.tierUnconfirmed, isHost: !!p.isHost, inRankings: p.inRankings !== false }, now);
+    out = addRegular(out, { id: p.id, name: p.name, tier: p.level as Player["level"], tierConfirmed: !p.tierUnconfirmed, isHost: !!p.isHost, inRankings: p.inRankings !== false }, now);
   }
   const have = new Set(out.sessions.map((s) => s.id));
   const sessions = [...out.sessions];
-  for (const h of saved.history ?? []) {
-    const id = "legacy-" + h.id;
-    if (have.has(id)) continue;
-    const endedAt = Date.parse(h.endedAt);
-    sessions.push({
-      id,
-      sessionId: null,
-      name: h.name,
-      schedule: h.schedule,
-      startedAt: null,
-      endedAt: Number.isFinite(endedAt) ? endedAt : now,
-      resultMode: "score",
-      pointsTo: 21,
-      courts: [],
-      players: [],
-      matches: [],
-      kind: "summary",
-      summary: { completedCount: h.completedCount, playersCount: h.playersCount, courtsCount: h.courtsCount, topRankings: h.topRankings.map((t) => ({ ...t })) },
-      savedFrom: "legacy",
-      updatedAt: now,
-      deletedAt: null,
-    });
+  for (const h of Array.isArray(saved.history) ? (saved.history as unknown[]) : []) {
+    const night = legacyNight(h, now);
+    if (!night || have.has(night.id)) continue;
+    have.add(night.id);
+    sessions.push(night);
   }
   return sessions.length === out.sessions.length ? out : { ...out, sessions };
 }

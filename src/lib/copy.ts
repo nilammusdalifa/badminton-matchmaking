@@ -27,6 +27,17 @@ export const copy = {
     manage: "Manage",
   },
 
+  // ---- the app could not open (see CrashScreen) ----------------------------
+  crash: {
+    title: "SmashMatch could not open",
+    lead: "Your live night is kept online, so it is safe. Reload to try again.",
+    detail: "What went wrong",
+    reload: "Reload",
+    clear: "Clear this phone's saved night",
+    clearHint: "Removes only the night saved on this phone and loads it again from the link. Regulars and past sessions stay.",
+    clearSure: "Tap again to clear it",
+  },
+
   // ---- before the session: shared-link gate ------------------------------
   gate: {
     notSetUpTitle: "Live sharing isn't set up",

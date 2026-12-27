@@ -40,13 +40,18 @@ interface Boot {
 
 function boot(enabled: boolean): Boot {
   if (!enabled) return { library: emptyLibrary(), writable: false, replaceUnreadable: false, notice: null, legacyHistory: [], stored: true, dropped: { regulars: [], sessions: [] } };
-  const opened = openLibrary();
-  const saved = opened.firstRun ? load() : null;
-  const legacyHistory = saved?.history ?? [];
-  const migrated = opened.firstRun ? recomputeRegularStats(migrateSavedState(opened.library, saved, Date.now())) : opened.library;
-  // what was deleted more than 30 days ago is gone for good
-  const { library, purged } = purgeDeleted(migrated, Date.now());
-  return { library, writable: opened.writable, replaceUnreadable: opened.replaceUnreadable, notice: opened.notice, legacyHistory, stored: !opened.firstRun && opened.notice === null && library === opened.library, dropped: purged };
+  try {
+    const opened = openLibrary();
+    const saved = opened.firstRun ? load() : null;
+    const legacyHistory = Array.isArray(saved?.history) ? saved.history : [];
+    const migrated = opened.firstRun ? recomputeRegularStats(migrateSavedState(opened.library, saved, Date.now())) : opened.library;
+    // what was deleted more than 30 days ago is gone for good
+    const { library, purged } = purgeDeleted(migrated, Date.now());
+    return { library, writable: opened.writable, replaceUnreadable: opened.replaceUnreadable, notice: opened.notice, legacyHistory, stored: !opened.firstRun && opened.notice === null && library === opened.library, dropped: purged };
+  } catch {
+    // Whatever this phone holds, the app must still open. Nothing is written over it, so the next version can try again.
+    return { library: emptyLibrary(), writable: false, replaceUnreadable: false, notice: "unavailable", legacyHistory: [], stored: true, dropped: { regulars: [], sessions: [] } };
+  }
 }
 
 /** `enabled` is false on a device that only watches or scores someone else's session: it has no library of its own. */
