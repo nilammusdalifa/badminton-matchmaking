@@ -40,6 +40,8 @@ export function SetupWizardModal({
   rosterPlayers,
   onSavePlayer,
   onRemovePlayer,
+  lastSessionCount,
+  onSameAsLast,
   regularChips = [],
   onPickRegular = () => {},
   onAddCourt,
@@ -105,6 +107,14 @@ export function SetupWizardModal({
           <div className={styles.step}>
             <div className={styles.stepTitle}>{copy.regulars.title}</div>
             <div className={styles.stepHint}>{regularChips.length > 0 ? copy.regulars.hint : copy.setup.checkInHint}</div>
+            {lastSessionCount > 0 && (
+              <div className={styles.sameAsLast}>
+                <button type="button" className="sm-btn sm-btn-secondary" onClick={onSameAsLast}>
+                  {copy.setup.sameAsLast(lastSessionCount)}
+                </button>
+                <div className={styles.stepHint}>{copy.setup.sameAsLastHint}</div>
+              </div>
+            )}
             {regularChips.length > 0 && <RegularPicker chips={regularChips} mode="setup" onPick={onPickRegular} />}
             <div className={styles.stepSub}>{regularChips.length > 0 ? copy.regulars.orAddNew : copy.setup.playersStep(playersCount)}</div>
             <PlayerAddForm

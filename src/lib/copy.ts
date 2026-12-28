@@ -429,6 +429,9 @@ export const copy = {
     close: "Close setup",
     title: (step: number) => `New session · Step ${step}/4`,
     playersStep: (n: number) => `Players (${n} on the roster)`,
+    /** The first action in the players step when there was a session before: the same players, checked in as expected. */
+    sameAsLast: (n: number) => `Same as last session (${playerCount(n)})`,
+    sameAsLastHint: "Adds last time's players. Change who is here as you go.",
     scheduleHint: "Optional. Add times like 19:00–22:00 for an end-of-session reminder.",
     courtsLabel: (n: number) => courtCount(n),
     courtCloses: (name: string) => `${name} closes at`,

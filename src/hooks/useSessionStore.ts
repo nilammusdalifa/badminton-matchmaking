@@ -2444,7 +2444,8 @@ export function useSessionStore() {
     if (!canSetup) return;
     const s = stateRef.current;
     if (s.setupOpen) return;
-    const open = { setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: "score" as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
+    // Scoring mode and points start from last time (the wizard still lets them change). A first run has no last time.
+    const open = { setupOpen: true, setupStep: 0 as const, setupName: "", setupSchedule: "", setupResultMode: (isFirstRun(s.players.length, s.courts.length) ? "score" : s.sessionResultMode) as ResultMode, setupPointsTo: pointsToOf(s.pointsTo) };
     // Nothing set up yet: there is nothing to put away.
     // (Not ended either, so the wizard shows instead of the Session complete screen.)
     if (isFirstRun(s.players.length, s.courts.length)) {
@@ -2472,7 +2473,8 @@ export function useSessionStore() {
       },
       players: [],
       matches: [],
-      courts: [],
+      // last time's courts, by name: a closing time, a pause or a "kept open" belonged to last night's booking
+      courts: cur.courts.map((c) => ({ id: c.id, name: c.name })),
       completedCount: 0,
       sessionName: copy.defaultSessionName,
       sessionSchedule: "",
@@ -2489,6 +2491,21 @@ export function useSessionStore() {
       requestB: "",
     }));
   }, [canSetup]);
+  /** "Same as last session": puts last time's players in the New session wizard, checked in as expected with fresh
+   * stats. Anyone already added (by name) is kept as they are, so pressing it twice, or after adding someone by hand,
+   * never doubles a name. */
+  const sameAsLastSession = useCallback(
+    () =>
+      setState((cur) => {
+        const last = cur.setupBackup?.players;
+        if (!last) return cur;
+        const names = new Set(cur.players.map((p) => p.name.trim().toLowerCase()));
+        const ids = new Set(cur.players.map((p) => p.id));
+        const add = resetPlayersForNewSession(last).filter((p) => !names.has(p.name.trim().toLowerCase()) && !ids.has(p.id));
+        return add.length ? { ...cur, players: [...cur.players, ...add] } : cur;
+      }),
+    [],
+  );
   const closeSetup = useCallback(
     () =>
       setState((s) => {
@@ -3562,6 +3579,8 @@ export function useSessionStore() {
         return p ? updatePlayer(id, name, level, !!p.isHost, p.inRankings !== false) : false;
       },
       onRemovePlayer: removePlayer,
+      lastSessionCount: state.setupBackup?.players.length ?? 0,
+      onSameAsLast: sameAsLastSession,
       reviewHasHistory: !!state.setupBackup && (state.setupBackup.completedCount > 0 || state.setupBackup.players.some((p) => p.status !== "expected")),
       reviewConsequence: copy.setup.consequence(state.setupBackup?.completedCount ?? 0),
       canBack: state.setupStep > 0,
