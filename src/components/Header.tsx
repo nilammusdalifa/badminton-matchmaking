@@ -35,7 +35,7 @@ export function Header({ sessionName, sessionSchedule, matchesCompleted, matches
             <AppIcon size={20} />
           </div>
           <div className={styles.titles}>
-            <div className={styles.name}>{needsSetup ? "SmashMatch" : sessionName}</div>
+            <div className={styles.name}>{needsSetup ? "GoBadmin" : sessionName}</div>
             <div className={styles.schedule}>
               {needsSetup
                 ? copy.header.noSession

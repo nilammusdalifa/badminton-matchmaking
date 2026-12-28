@@ -1,4 +1,4 @@
-# SmashMatch
+# GoBadmin
 
 A badminton/pickleball session manager: live court tracking, fair-rotation match
 suggestions, rankings, and roster management. Built with React + TypeScript + Vite.

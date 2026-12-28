@@ -29,7 +29,7 @@ export const copy = {
 
   // ---- the app could not open (see CrashScreen) ----------------------------
   crash: {
-    title: "SmashMatch could not open",
+    title: "GoBadmin could not open",
     lead: "Your live night is kept online, so it is safe. Reload to try again.",
     detail: "What went wrong",
     reload: "Reload",
@@ -636,7 +636,7 @@ export const copy = {
     restoreBackup: "Restore from backup",
     backupSaved: "Backup saved",
     backupFailed: "Couldn't save the backup",
-    restoreNotBackup: "That file isn't a SmashMatch backup",
+    restoreNotBackup: "That file isn't a GoBadmin backup",
     restoreNewer: "That backup was made by a newer version of the app",
     restoreUnreadable: "Couldn't read that file",
     restoreTitle: "Restore this backup?",

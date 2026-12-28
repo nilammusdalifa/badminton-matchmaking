@@ -75,7 +75,7 @@ describe("backup file", () => {
     const parsed = JSON.parse(text);
     expect(parsed).toMatchObject({ kind: BACKUP_KIND, version: LIBRARY_VERSION, exportedAt: NOW });
     expect(parsed.library.regulars).toHaveLength(2);
-    expect(backupFileName(NOW)).toMatch(/^smashmatch-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(backupFileName(NOW)).toMatch(/^gobadmin-backup-\d{4}-\d{2}-\d{2}\.json$/);
   });
 
   it("reads back what it wrote", () => {

@@ -168,7 +168,7 @@ describe("backup and restore", () => {
     await act(() => result.current.library.backup.save());
     expect(share).toHaveBeenCalledTimes(1);
     const file = share.mock.calls[0][0].files[0] as File;
-    expect(file.name).toMatch(/^smashmatch-backup-.*\.json$/);
+    expect(file.name).toMatch(/^gobadmin-backup-.*\.json$/);
     const parsed = JSON.parse(await file.text());
     expect(parsed.kind).toBe("smashmatch-backup");
     expect(parsed.library.regulars).toHaveLength(4);

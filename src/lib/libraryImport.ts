@@ -80,7 +80,7 @@ export const BACKUP_KIND = "smashmatch-backup";
 export function backupFileName(now: number): string {
   const d = new Date(now);
   const two = (n: number) => String(n).padStart(2, "0");
-  return `smashmatch-backup-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`;
+  return `gobadmin-backup-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`;
 }
 
 /** The whole library as one JSON file's text. Deleted items are included, so restoring an older backup can't bring them back. */
