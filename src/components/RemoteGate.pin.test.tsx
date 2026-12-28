@@ -21,6 +21,7 @@ const props = (overrides: Partial<RemoteProps> = {}): RemoteProps => ({
   chooseRole() {},
   async submitPin() {},
   back() {},
+  retry() {},
   ...overrides,
 });
 

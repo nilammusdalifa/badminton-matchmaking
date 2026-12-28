@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionStore } from "../hooks/useSessionStore";
 import { renderText } from "../test/renderText";
 import { copy } from "../lib/copy";
@@ -22,6 +24,7 @@ function props(overrides: Partial<RemoteProps> = {}): RemoteProps {
     chooseRole() {},
     async submitPin() {},
     back() {},
+    retry() {},
     ...overrides,
   };
 }
@@ -62,5 +65,27 @@ describe("RemoteGate PIN step", () => {
     expect(copy.gate.pinChanged).toBe("The PIN changed, so your last change wasn't saved. Enter the new PIN.");
     const text = renderText(<RemoteGate {...props({ roleStep: "pin", pinError: copy.gate.pinChanged })} />);
     expect(text).toContain("The PIN changed, so your last change wasn't saved. Enter the new PIN.");
+  });
+});
+
+describe("RemoteGate: Session not found (F20)", () => {
+  afterEach(cleanup);
+  const notFound = (over: Partial<RemoteProps> = {}) => props({ role: "player", connected: true, missing: true, ...over });
+
+  it("offers Try again, because the link may only have been slow", () => {
+    const retry = vi.fn();
+    render(<RemoteGate {...notFound({ retry })} />);
+    fireEvent.click(screen.getByRole("button", { name: copy.gate.tryAgain }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("still says what to do if it keeps failing", () => {
+    expect(renderText(<RemoteGate {...notFound()} />)).toContain(copy.gate.notFoundBody);
+    expect(copy.gate.notFoundBody).toMatch(/new one/);
+  });
+
+  it("is not offered while connecting or on the join screen", () => {
+    render(<RemoteGate {...props()} />);
+    expect(screen.queryByRole("button", { name: copy.gate.tryAgain })).toBeNull();
   });
 });

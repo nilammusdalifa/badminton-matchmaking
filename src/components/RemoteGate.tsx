@@ -26,7 +26,7 @@ function GateCard({ children }: { children: React.ReactNode }) {
  * a shared `?view=` link: choosing Player vs. Umpire, entering the Umpire
  * PIN, and the brief "connecting" window while the first Firebase snapshot
  * arrives. Returns null once there's nothing left to gate on. */
-export function RemoteGate({ role, roleStep, pinError, checking, connected, missing, sessionLabel, chooseRole, submitPin, back, firebaseConfigured }: RemoteProps) {
+export function RemoteGate({ role, roleStep, pinError, checking, connected, missing, sessionLabel, chooseRole, submitPin, back, retry, firebaseConfigured }: RemoteProps) {
   const [pin, setPin] = useState("");
 
   if (!firebaseConfigured) {
@@ -119,6 +119,11 @@ export function RemoteGate({ role, roleStep, pinError, checking, connected, miss
       <GateCard>
         <div className={styles.title}>{copy.gate.notFoundTitle}</div>
         <div className={styles.body}>{copy.gate.notFoundBody}</div>
+        <div className={styles.buttons}>
+          <button type="button" className="sm-btn sm-btn-primary sm-btn-block" onClick={retry}>
+            {copy.gate.tryAgain}
+          </button>
+        </div>
       </GateCard>
     );
   }

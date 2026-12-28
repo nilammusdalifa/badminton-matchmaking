@@ -3362,6 +3362,8 @@ export function useSessionStore() {
       chooseRole: chooseRemoteRole,
       submitPin: submitUmpirePin,
       back: backToRoleChoice,
+      // Reads the link again from the start: the answer may only have been slow.
+      retry: () => window.location.reload(),
     },
 
     library: {
