@@ -57,6 +57,14 @@ describe("Header badge", () => {
     }
   });
 
+  it("shows no Live badge before a session exists: there is nothing to share yet", () => {
+    for (const mode of ["hostLive", "umpire", "watching"] as const) {
+      const { container, unmount } = render(header({ mode, needsSetup: true }));
+      expect(container.textContent).not.toMatch(/Live|Host\.|Watching/);
+      unmount();
+    }
+  });
+
   it("shows no badge for an owner who isn't sharing, online or not", () => {
     const { container } = render(header({ mode: "host", offline: true }));
     expect(container.textContent).not.toContain("Offline");

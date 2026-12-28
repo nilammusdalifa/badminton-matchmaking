@@ -29,7 +29,8 @@ const MODE_TAG: Record<Exclude<HeaderMode, "host">, { label: string; hint: strin
 const OFFLINE_TAG = { label: copy.header.modeOffline, hint: copy.header.modeOfflineHint, tone: "offline" };
 
 export function Header({ sessionName, sessionSchedule, matchesCompleted, matchesTotal, progressWidth, needsSetup, onOpenSetup, readOnly, mode = "host", offline = false }: HeaderProps) {
-  const tag = mode === "host" ? null : offline ? OFFLINE_TAG : MODE_TAG[mode];
+  // Before a session exists there is nothing live, hosted or watched: the badge waits until one starts.
+  const tag = mode === "host" || needsSetup ? null : offline ? OFFLINE_TAG : MODE_TAG[mode];
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
