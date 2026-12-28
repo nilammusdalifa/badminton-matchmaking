@@ -97,7 +97,7 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
               </span>
             )}
           </span>
-          <FormDots form={r.recentForm} />
+          {resultMode !== "none" && <FormDots form={r.recentForm} />}
         </div>
           </div>
           {showRate && <span className={styles.winBig}>{r.score}</span>}
@@ -201,7 +201,7 @@ export function RankingsTab({ rankingsVM, resultMode, early, canEdit, onShareRan
               )}
             </div>
             {rankingsVM.length > 0 && <div className={styles.subtitle}>{copy.rankings.rule[resultMode]}</div>}
-            {rankingsVM.length > 1 && (
+            {rankingsVM.length > 1 && resultMode !== "none" && (
               <div className={styles.sortRow}>
                 <div className={styles.segmented} role="group" aria-label={copy.rankings.sortLabel}>
                   {(["rank", "matches"] as const).map((option) => (

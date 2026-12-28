@@ -84,3 +84,19 @@ describe("F15: why two players on the same score are in this order", () => {
     expect(summary.textContent).toContain("Needs 2 more matches to rank");
   });
 });
+
+describe("F16: No score mode shows matches played only", () => {
+  it("has no result circles and no Rank sort, and the list is matches played", () => {
+    tab([row("1", "Ana", { rank: null, section: "tooFew" }), row("2", "Budi", { rank: null, section: "tooFew", recentForm: [] })], "none");
+    expect(screen.queryByRole("img", { name: /Last \d+:|No results yet/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.rankings.sortRank })).toBeNull();
+    expect(screen.queryByRole("group", { name: copy.rankings.sortLabel })).toBeNull();
+    expect(document.body.textContent).toContain(copy.rankings.played(4));
+  });
+
+  it("still shows results and the Rank sort in the modes that record results", () => {
+    tab([row("1", "Ana"), row("2", "Budi", { rank: 2 })], "winner");
+    expect(screen.getAllByRole("img", { name: /Last \d+:/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: new RegExp(copy.rankings.sortRank) })).toBeTruthy();
+  });
+});
