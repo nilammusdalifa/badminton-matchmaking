@@ -4,6 +4,7 @@ import { auth, database, firebaseConfigured } from "../lib/firebase";
 import { claimUmpireAccess, fetchSessionLabel, subscribeToConnection } from "../lib/firebaseSync";
 import { useConnectionStatus } from "./useConnectionStatus";
 import { useLivePoints } from "./useLivePoints";
+import { newSessionId } from "../lib/sessionId";
 import { withHeldPoints } from "../lib/livePoints";
 import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutLocalFields, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
@@ -231,7 +232,7 @@ const MAX_COURTS = 6;
 const EXPORT_TEXT_LIFT = 0.4;
 
 function initialState(): AppState {
-  const identity = loadIdentity() ?? { sessionId: "s" + Date.now(), sessionPin: generateSessionPin() };
+  const identity = loadIdentity() ?? { sessionId: newSessionId(), sessionPin: generateSessionPin() };
   saveIdentity(identity);
   return {
     activeTab: "session",
@@ -432,7 +433,7 @@ export function useSessionStore() {
   const rekeyLiveLink = useCallback(() => {
     const s = stateRef.current;
     if (isFirstRun(s.players.length, s.courts.length)) return;
-    const sessionId = "s" + Date.now();
+    const sessionId = newSessionId();
     saveIdentity({ sessionId, sessionPin: s.sessionPin });
     setState((cur) => ({ ...cur, sessionId, newLinkUrl: shareLinkFor(sessionId) }));
     showToast(copy.account.linkChanged, 5000);
@@ -2540,7 +2541,7 @@ export function useSessionStore() {
         enqueueOutbox({ sessionId: s.sessionId, base: sameLink ? known.base : null, baseRev: sameLink ? known.baseRev : 0, final, queuedAt: now });
       }
       // 3. the new night gets a new link (in a group, the one this phone just made the group's current session)
-      sessionId = nextId ?? "s" + now;
+      sessionId = nextId ?? newSessionId();
     }
     saveIdentity({ sessionId, sessionPin });
     setState((cur) => ({
@@ -2609,7 +2610,7 @@ export function useSessionStore() {
       return;
     }
     startingRef.current = true;
-    const next = "s" + Date.now();
+    const next = newSessionId();
     expectedCurrentRef.current = next;
     const expected = account.control ? account.control.currentSessionId : s.sessionId;
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
