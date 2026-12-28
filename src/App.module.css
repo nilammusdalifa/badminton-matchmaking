@@ -104,3 +104,9 @@
   flex-shrink: 0;
   gap: 8px;
 }
+
+.loading {
+  padding: 24px 4px;
+  font-size: 14px;
+  color: var(--sm-text-3);
+}

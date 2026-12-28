@@ -368,6 +368,13 @@ export const copy = {
   },
 
   // ---- manage tab, wizard, forms -----------------------------------------
+  /** A part of the app that loads only when it is first opened. */
+  lazy: {
+    loading: "Loading…",
+    failed: "This part did not load. Check your connection.",
+    reload: "Reload",
+  },
+
   manage: {
     title: "Manage",
     addPlayer: "Add player",

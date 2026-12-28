@@ -7,18 +7,22 @@ import { Toast } from "./components/Toast";
 import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { EditMatchModal } from "./components/modals/EditMatchModal";
 import { ScorekeeperSheet } from "./components/modals/ScorekeeperSheet";
-import { SetupWizardModal } from "./components/modals/SetupWizardModal";
-import { ShareRankingsModal } from "./components/modals/ShareRankingsModal";
-import { ManageTab } from "./components/tabs/ManageTab";
 import { MatchesTab } from "./components/tabs/MatchesTab";
 import { RankingsTab } from "./components/tabs/RankingsTab";
 import { SessionTab } from "./components/tabs/SessionTab";
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
+import { Lazy } from "./components/Lazy";
 import { copy } from "./lib/copy";
 import { trackKeyboardInset } from "./lib/keyboardInset";
 import { useMyPlayer } from "./hooks/useMyPlayer";
 import { useSessionStore } from "./hooks/useSessionStore";
 import styles from "./App.module.css";
+
+// Manage, the set-up wizard and the share image are used far less than the courts, so they are fetched when first
+// opened instead of with the first screen.
+const ManageTab = lazy(() => import("./components/tabs/ManageTab").then((m) => ({ default: m.ManageTab })));
+const SetupWizardModal = lazy(() => import("./components/modals/SetupWizardModal").then((m) => ({ default: m.SetupWizardModal })));
+const ShareRankingsModal = lazy(() => import("./components/modals/ShareRankingsModal").then((m) => ({ default: m.ShareRankingsModal })));
 
 function App() {
   const store = useSessionStore();
@@ -49,7 +53,11 @@ function App() {
     return (
       <>
         <ReviewScreen {...store.review} readOnly={isReadOnlyPlayer} />
-        <ShareRankingsModal {...store.shareRankings} />
+        {store.shareRankings.open && (
+          <Lazy>
+            <ShareRankingsModal {...store.shareRankings} />
+          </Lazy>
+        )}
         <Toast message={store.toast.message} aboveSheet={store.toast.aboveSheet} undo={store.toast.undo} />
       </>
     );
@@ -128,7 +136,11 @@ function App() {
         {store.tabs.active === "rankings" && (
           <RankingsTab {...store.rankings} hideTier={isReadOnlyPlayer} ended={sessionOver} youId={isReadOnlyPlayer ? youId : null} />
         )}
-        {store.tabs.active === "manage" && !isReadOnlyPlayer && <ManageTab {...store.manage} library={store.library} />}
+        {store.tabs.active === "manage" && !isReadOnlyPlayer && (
+          <Lazy fallback={<div className={styles.loading} role="status">{copy.lazy.loading}</div>}>
+            <ManageTab {...store.manage} library={store.library} />
+          </Lazy>
+        )}
       </main>
 
       <BottomNav active={store.tabs.active} onChange={store.tabs.setActiveTab} hideManage={isReadOnlyPlayer} />
@@ -137,21 +149,29 @@ function App() {
         <>
           <ScorekeeperSheet {...store.scorekeeper} />
           <EditMatchModal {...store.editMatch} />
-          <SetupWizardModal
-            {...store.setup}
-            regularChips={store.library.picker.chips}
-            onPickRegular={store.library.picker.onPickSetup}
-            finish={() => {
-              store.setup.finish();
-              // Straight to the courts: that's where the night starts.
-              store.tabs.setActiveTab("session");
-              window.scrollTo(0, 0);
-            }}
-          />
+          {store.setup.open && (
+            <Lazy>
+              <SetupWizardModal
+                {...store.setup}
+                regularChips={store.library.picker.chips}
+                onPickRegular={store.library.picker.onPickSetup}
+                finish={() => {
+                  store.setup.finish();
+                  // Straight to the courts: that's where the night starts.
+                  store.tabs.setActiveTab("session");
+                  window.scrollTo(0, 0);
+                }}
+              />
+            </Lazy>
+          )}
           <ConfirmModal {...store.confirm} />
         </>
       )}
-      <ShareRankingsModal {...store.shareRankings} />
+      {store.shareRankings.open && (
+        <Lazy>
+          <ShareRankingsModal {...store.shareRankings} />
+        </Lazy>
+      )}
       <Toast message={store.toast.message} aboveSheet={store.toast.aboveSheet} undo={store.toast.undo} />
     </div>
   );
