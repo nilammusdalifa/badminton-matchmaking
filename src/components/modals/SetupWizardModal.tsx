@@ -41,6 +41,7 @@ export function SetupWizardModal({
   onSavePlayer,
   onRemovePlayer,
   lastSessionCount,
+  firstOpen,
   onSameAsLast,
   regularChips = [],
   onPickRegular = () => {},
@@ -77,6 +78,7 @@ export function SetupWizardModal({
 
         {step === 0 && (
           <div className={styles.step}>
+            {firstOpen && <div className={styles.tagline}>{copy.setup.tagline}</div>}
             <div className={styles.stepTitle}>{copy.setup.basics}</div>
             <div className={styles.stepHint}>{copy.setup.basicsHint}</div>
             <label className={styles.field}>

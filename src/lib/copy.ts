@@ -476,6 +476,8 @@ export const copy = {
     reviewUntil: (name: string, at: string) => `${name} until ${at}`,
     reviewNoClosing: (name: string) => `${name} no closing time`,
     back: "Back",
+    /** The first line a new person reads: what the app is for. Only on the very first set-up. */
+    tagline: "Fair matches, scores and rankings for your badminton night.",
     basics: "Session basics",
     basicsHint: "Name tonight's session.",
     sessionName: "Session name",

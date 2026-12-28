@@ -24,6 +24,7 @@
   gap: 16px;
 }
 .stepTitle { font-size: 17px; font-weight: 800; }
+.tagline { font-size: 16px; line-height: 1.4; color: var(--sm-text-2); }
 .stepHint { font-size: 14px; color: var(--sm-text-3); margin-top: -12px; }
 .rosterChips {
   display: flex;

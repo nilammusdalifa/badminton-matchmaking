@@ -3603,6 +3603,8 @@ export function useSessionStore() {
         return p ? updatePlayer(id, name, level, !!p.isHost, p.inRankings !== false) : false;
       },
       onRemovePlayer: removePlayer,
+      // Nothing came before this set-up: nobody has told a new person what the app is for yet.
+      firstOpen: state.setupBackup === null,
       lastSessionCount: state.setupBackup?.players.length ?? 0,
       onSameAsLast: sameAsLastSession,
       reviewHasHistory: !!state.setupBackup && (state.setupBackup.completedCount > 0 || state.setupBackup.players.some((p) => p.status !== "expected")),
