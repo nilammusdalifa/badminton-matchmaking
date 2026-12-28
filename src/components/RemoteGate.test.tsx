@@ -27,6 +27,10 @@ function props(overrides: Partial<RemoteProps> = {}): RemoteProps {
 }
 
 describe("RemoteGate join screen", () => {
+  it("is the page's main content", () => {
+    expect(renderToStaticMarkup(<RemoteGate {...props()} />)).toMatch(/^<main[ >]/);
+  });
+
   it("names the session and its time", () => {
     const text = renderText(<RemoteGate {...props({ sessionLabel: { name: "GoBadmin", schedule: "Wed 19:00–22:00" } })} />);
     expect(text).toContain("Join GoBadmin");

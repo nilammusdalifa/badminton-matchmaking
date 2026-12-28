@@ -20,7 +20,7 @@ export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, p
   const podium = [2, 1, 3].map((m) => medalists.find((r) => r.medal === m)).filter((r): r is (typeof rankingsVM)[number] => Boolean(r));
 
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
       <div className={styles.wrap}>
         <div className={styles.heading}>
           <div className={styles.mark}>
@@ -101,6 +101,6 @@ export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, p
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

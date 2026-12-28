@@ -11,6 +11,15 @@ describe("Toast", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("is a status area that is on the page even with no message, so a screen reader hears the next one", () => {
+    const { rerender } = render(<Toast message={null} />);
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    rerender(<Toast message="Result saved" />);
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region.textContent).toBe("Result saved");
+  });
+
   it("sits at the bottom, above the tab bar, on a plain screen", () => {
     render(<Toast message="Result saved" />);
     expect(screen.getByText("Result saved").closest("[data-placement]")?.getAttribute("data-placement")).toBe("bottom");

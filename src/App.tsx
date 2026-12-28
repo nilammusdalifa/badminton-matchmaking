@@ -110,7 +110,7 @@ function App() {
       ))}
 
       {/* Rankings is one list: a readable column on a wide screen. */}
-      <div className={`${styles.main} ${store.tabs.active === "rankings" ? styles.narrow : ""}`}>
+      <main className={`${styles.main} ${store.tabs.active === "rankings" ? styles.narrow : ""}`}>
         {store.tabs.active === "session" && (
           <SessionTab
             {...store.session}
@@ -129,7 +129,7 @@ function App() {
           <RankingsTab {...store.rankings} hideTier={isReadOnlyPlayer} ended={sessionOver} youId={isReadOnlyPlayer ? youId : null} />
         )}
         {store.tabs.active === "manage" && !isReadOnlyPlayer && <ManageTab {...store.manage} library={store.library} />}
-      </div>
+      </main>
 
       <BottomNav active={store.tabs.active} onChange={store.tabs.setActiveTab} hideManage={isReadOnlyPlayer} />
 

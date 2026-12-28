@@ -9,14 +9,19 @@ interface ToastProps {
 }
 
 export function Toast({ message, aboveSheet = false, undo = null }: ToastProps) {
-  if (!message) return null;
+  // The status area stays on the page whether or not there is a message: a screen reader only announces what
+  // appears inside a status area that was already there.
   return (
-    <div className={`${styles.toast} ${aboveSheet ? styles.top : ""} ${undo ? styles.withAction : ""}`} data-placement={aboveSheet ? "top" : "bottom"}>
-      <span>{message}</span>
-      {undo && (
-        <button type="button" className={styles.action} onClick={undo.run}>
-          {undo.label}
-        </button>
+    <div role="status">
+      {message && (
+        <div className={`${styles.toast} ${aboveSheet ? styles.top : ""} ${undo ? styles.withAction : ""}`} data-placement={aboveSheet ? "top" : "bottom"}>
+          <span>{message}</span>
+          {undo && (
+            <button type="button" className={styles.action} onClick={undo.run}>
+              {undo.label}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

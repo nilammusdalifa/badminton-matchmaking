@@ -11,14 +11,14 @@ type RemoteProps = SessionStore["remote"];
  * link opens on something recognisable. */
 function GateCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className={styles.wrap}>
+    <main className={styles.wrap}>
       <div className={styles.card}>
         <div className={styles.mark}>
           <AppIcon size={30} />
         </div>
         {children}
       </div>
-    </div>
+    </main>
   );
 }
 
