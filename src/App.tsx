@@ -49,7 +49,7 @@ function App() {
       <>
         <ReviewScreen {...store.review} readOnly={isReadOnlyPlayer} />
         <ShareRankingsModal {...store.shareRankings} />
-        <Toast message={store.toast.message} />
+        <Toast message={store.toast.message} aboveSheet={store.toast.aboveSheet} />
       </>
     );
   }
@@ -150,7 +150,7 @@ function App() {
         </>
       )}
       <ShareRankingsModal {...store.shareRankings} />
-      <Toast message={store.toast.message} />
+      <Toast message={store.toast.message} aboveSheet={store.toast.aboveSheet} />
     </div>
   );
 }

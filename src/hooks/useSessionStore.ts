@@ -578,6 +578,24 @@ export function useSessionStore() {
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // A sheet (score, edit match, confirm, set-up, share) covers the screen. A message still on screen when one opens
+  // is cleared, so it can't sit over the sheet's text; a message made while one is open shows above it (see Toast).
+  const sheetOpen =
+    state.confirmAction !== null ||
+    state.scorekeeperMatchId !== null ||
+    state.editCourtId !== null ||
+    state.editQueueIndex !== null ||
+    state.setupOpen ||
+    state.shareRankingsOpen;
+  const sheetWasOpenRef = useRef(sheetOpen);
+  useEffect(() => {
+    if (sheetOpen && !sheetWasOpenRef.current) {
+      clearTimeout(toastTimer.current);
+      setState((s) => (s.toastMsg === null ? s : { ...s, toastMsg: null }));
+    }
+    sheetWasOpenRef.current = sheetOpen;
+  }, [sheetOpen]);
+
   // A tab, or the results screen, opens at the top: the page keeps one scroll position for every screen, so without
   // this Rankings opens where Manage was left, and the results open past the winners.
   const lastScreenRef = useRef(`${state.activeTab}|${state.sessionEnded}`);
@@ -3483,7 +3501,7 @@ export function useSessionStore() {
       onCloseImage: closeRankingsImage,
     },
 
-    toast: { message: state.toastMsg },
+    toast: { message: state.toastMsg, aboveSheet: sheetOpen },
 
     // Null unless this device runs the session, courts exist, it hasn't been
     // dismissed and the last 30 minutes of the schedule have started.

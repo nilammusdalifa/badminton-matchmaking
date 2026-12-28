@@ -20,3 +20,9 @@
   animation: sm-sheet-in 0.18s ease-out;
   pointer-events: none;
 }
+
+/* While a sheet is open the bottom belongs to the sheet's own buttons, so the message rides at the top, over its header. */
+.top {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+}
