@@ -364,22 +364,41 @@ export function ManageTab({
   } else if (active === "rules") {
     detail = screenFrame(copy.manage.menu.rules, (
       <>
-        <div className={styles.courtsPanel}>
-          <div className={styles.courtsHead}>
-            <div>
-              <div className={styles.courtsSub}>
-                {copy.manage.courtsSub(courtsCount, rulesText)}
-              </div>
-            </div>
-            <div className={styles.courtsBtns}>
-              <button className="sm-round" onClick={onRemoveCourt} aria-label={copy.manage.removeCourt}>
-                –
+        <div className={styles.panel} role="group" aria-label={copy.manage.courtsTitle(courtsCount)}>
+          <div className={styles.panelTitle}>{copy.manage.courtsTitle(courtsCount)}</div>
+          <div className={styles.panelHint}>{copy.manage.closingHint}</div>
+          <ul className={styles.courtList}>
+            {courtHours.map((c) => (
+              <li className={styles.courtRow} key={c.id}>
+                <span className={styles.courtName}>
+                  {c.name}
+                  <span className={`${styles.courtState} ${c.state === "playing" ? styles.playing : ""}`}>{copy.manage.courtState[c.state]}</span>
+                </span>
+                <input
+                  className={styles.timeInput}
+                  type="time"
+                  aria-label={copy.manage.courtCloses(c.name)}
+                  value={c.closesAt}
+                  onChange={(e) => onSetCourtClosesAt(c.id, e.target.value)}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className={styles.courtBtns}>
+            <button type="button" className="sm-btn sm-btn-secondary" onClick={onAddCourt}>
+              {copy.manage.addCourtButton}
+            </button>
+            {courtHours.length > 1 && (
+              <button type="button" className="sm-btn sm-btn-secondary" onClick={onRemoveCourt}>
+                {copy.manage.removeCourtNamed(courtHours[courtHours.length - 1].name)}
               </button>
-              <button className="sm-round" onClick={onAddCourt} aria-label={copy.manage.addCourt}>
-                +
-              </button>
-            </div>
+            )}
           </div>
+        </div>
+
+        <div className={styles.panel}>
+          <div className={styles.panelTitle}>{copy.manage.scoringTitle}</div>
+          <div className={styles.panelHint}>{copy.manage.scoringMode[resultMode]}</div>
           {resultMode === "score" && (
             <div className={styles.everyRow} role="group" aria-label={copy.manage.pointsTitle}>
               <span className={styles.everyTitle}>{copy.manage.pointsTitle}</span>
@@ -391,21 +410,37 @@ export function ManageTab({
               <span className={styles.everyTitle}>{copy.manage.pointsHint}</span>
             </div>
           )}
-          <label className={styles.hostToggle}>
-            <input type="checkbox" checked={planAhead} onChange={onTogglePlanAhead} />
-            <span>
-              <span className={styles.hostToggleTitle}>{copy.manage.lockPlanned}</span>
-              <span className={styles.hostToggleHint}>{copy.manage.lockPlannedHint}</span>
-            </span>
-          </label>
-          <label className={styles.hostToggle}>
-            <input type="checkbox" checked={hardGames} onChange={onToggleHardGames} />
-            <span>
-              <span className={styles.hostToggleTitle}>{copy.manage.hardMatches}</span>
-              <span className={styles.hostToggleHint}>{copy.manage.hardHint}</span>
-              {hardNote && <span className={`${styles.hostToggleHint} ${styles.requestWaiting}`}>{hardNote}</span>}
-            </span>
-          </label>
+        </div>
+
+        <div className={styles.panel}>
+          <div className={styles.panelTitle}>{copy.manage.matchmakingTitle}</div>
+          <div className={styles.switchRow}>
+            <label className={styles.switchLabel}>
+              <span className={styles.switchText}>
+                <span className={styles.hostToggleTitle}>{copy.manage.lockPlanned}</span>
+                <span className={styles.hostToggleHint}>{copy.manage.lockPlannedShort}</span>
+              </span>
+              <input type="checkbox" role="switch" className={styles.switch} checked={planAhead} onChange={onTogglePlanAhead} />
+            </label>
+            <details className={styles.more}>
+              <summary>{copy.manage.howItWorks}</summary>
+              <p>{copy.manage.lockPlannedHint}</p>
+            </details>
+          </div>
+          <div className={styles.switchRow}>
+            <label className={styles.switchLabel}>
+              <span className={styles.switchText}>
+                <span className={styles.hostToggleTitle}>{copy.manage.hardMatches}</span>
+                <span className={styles.hostToggleHint}>{copy.manage.hardShort}</span>
+                {hardNote && <span className={`${styles.hostToggleHint} ${styles.requestWaiting}`}>{hardNote}</span>}
+              </span>
+              <input type="checkbox" role="switch" className={styles.switch} checked={hardGames} onChange={onToggleHardGames} />
+            </label>
+            <details className={styles.more}>
+              <summary>{copy.manage.howItWorks}</summary>
+              <p>{copy.manage.hardHint}</p>
+            </details>
+          </div>
           {hardGames && (
             <div className={styles.everyRow} role="group" aria-label={copy.manage.hardEveryTitle}>
               <span className={styles.everyTitle}>{copy.manage.hardEveryTitle}</span>
@@ -416,24 +451,7 @@ export function ManageTab({
               ))}
             </div>
           )}
-          {courtHours.length > 0 && (
-            <>
-              <div className={styles.panelHint}>{copy.manage.closingHint}</div>
-              {courtHours.map((c) => (
-                <label className={styles.courtHoursRow} key={c.id}>
-                  <span>{copy.manage.courtCloses(c.name)}</span>
-                  <input
-                    className={styles.timeInput}
-                    type="time"
-                    aria-label={copy.manage.courtCloses(c.name)}
-                    value={c.closesAt}
-                    onChange={(e) => onSetCourtClosesAt(c.id, e.target.value)}
-                  />
-                </label>
-              ))}
-            </>
-        )}
-      </div>
+        </div>
       </>
     ));
   } else if (active === "share") {

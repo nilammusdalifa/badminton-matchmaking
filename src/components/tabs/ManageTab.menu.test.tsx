@@ -139,7 +139,7 @@ describe("Manage as a short menu (F9)", () => {
   it("Courts and rules, Share and host and Account and backup each open their own screen", () => {
     renderManage();
     fireEvent.click(menuRow("Courts and rules"));
-    expect(screen.getByRole("button", { name: copy.manage.addCourt })).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.manage.addCourtButton })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Back to Manage/ }));
     fireEvent.click(menuRow("Share and host"));
     expect(screen.getByRole("button", { name: copy.manage.copyLink })).toBeTruthy();

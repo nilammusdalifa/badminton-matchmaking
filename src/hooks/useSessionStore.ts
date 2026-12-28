@@ -3471,7 +3471,12 @@ export function useSessionStore() {
           : state.hardGames && effectiveHardEvery(state.players, state.hardEvery) !== hardEveryOf(state.hardEvery)
             ? copy.manage.hardSameFour(effectiveHardEvery(state.players, state.hardEvery))
             : null,
-      courtHours: state.courts.map((c) => ({ id: c.id, name: c.name, closesAt: c.closesAt ?? "" })),
+      courtHours: state.courts.map((c) => ({
+        id: c.id,
+        name: c.name,
+        closesAt: c.closesAt ?? "",
+        state: (c.paused ? "paused" : state.matches.some((m) => m.status === "in_progress" && m.courtId === c.id) ? "playing" : "free") as "playing" | "free" | "paused",
+      })),
       onSetCourtClosesAt: setCourtClosesAt,
       onOpenSetup: openSetup,
       onEndSession: openEndConfirm,
