@@ -20,6 +20,7 @@ import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
   applyLiveScore,
+  liveReasons,
   applyAfterMatch,
   applyMatchStart,
   backFromLeft,
@@ -2650,8 +2651,8 @@ export function useSessionStore() {
   // everywhere else — so it's dropped from the reason line there.
   const hideTiers = isRemoteMode && remoteRole === "player";
   const suggestionReason = useCallback(
-    (sug: Suggestion) => [...sug.reasons, ...(sug.balanceNote && !hideTiers ? [sug.balanceNote] : [])].join(" · "),
-    [hideTiers],
+    (sug: Suggestion) => [...liveReasons(sug.reasons, sug.waitLead, livePlayers), ...(sug.balanceNote && !hideTiers ? [sug.balanceNote] : [])].join(" · "),
+    [hideTiers, livePlayers],
   );
 
   // Who plays in the next match and who in a match after it, one answer for
@@ -2819,7 +2820,7 @@ export function useSessionStore() {
           detail: fromCourt ? copy.session.includesCourt(fromCourt.name, index === 1, playedMin) : null,
           team1Label: names(item.team1),
           team2Label: names(item.team2),
-          reason: [...item.reasons, ...(item.balanceNote && !hideTiers ? [item.balanceNote] : [])].join(" · "),
+          reason: [...liveReasons(item.reasons, item.waitLead, livePlayers), ...(item.balanceNote && !hideTiers ? [item.balanceNote] : [])].join(" · "),
           locked,
           onShuffle: () => shuffleQueue(index),
           ...(locked ? { onEdit: () => openEditQueue(index) } : {}),

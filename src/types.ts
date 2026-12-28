@@ -210,6 +210,10 @@ export interface QueueItem {
   /** Shuffle bumps this to re-pick the match. */
   seed: number;
   reasons: string[];
+  /** The player the first reason ("… has waited N matches") is about, so that line can be counted again when it is
+   * shown instead of keeping the count from when the match was planned. Absent when the first reason is about
+   * something else (a partner request, a match the host set). */
+  waitLead?: string;
   balanceNote: string | null;
   /** Planned as a hard game (all A/B, for a player who has carried a C or D
    * partner twice). Absent when not. */
@@ -226,6 +230,8 @@ export interface Suggestion {
   team2: [Player, Player];
   four: Player[];
   reasons: string[];
+  /** See `QueueItem.waitLead`. */
+  waitLead?: string;
   /** Tier-split explanation, kept apart from `reasons` so the read-only
    * Player view (which hides tiers) can leave it out. For a partner request
    * it names how the opponents were matched to the requested pair. */

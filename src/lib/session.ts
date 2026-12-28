@@ -1420,6 +1420,16 @@ export interface FourContext {
   reasonStats?: SuggestionOptions["reasonStats"];
 }
 
+/** The reasons of a planned match with its first one counted again for now. The plan is made ahead and kept, so the
+ * "X has waited N matches" it holds is the count from when it was planned; the wait shown beside it ("Longest wait")
+ * is the live one, and the two must agree. */
+export function liveReasons(reasons: string[], waitLead: string | undefined, players: Player[]): string[] {
+  const lead = waitLead ? players.find((p) => p.id === waitLead) : undefined;
+  if (!lead || reasons.length === 0) return reasons;
+  const first = lead.skipped === 0 ? copy.reason.firstInLine(lead.name) : copy.reason.hasWaited(lead.name, lead.skipped);
+  return [first, ...reasons.slice(1)];
+}
+
 /** The match for these four: teams, why them, and how the teams were balanced. `hardNote` / `reliefKind`
  * are set for a hard, lower or D-free game. */
 function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null, reliefKind: "upper" | "mid" | "lower" | null): Suggestion {
@@ -1451,6 +1461,7 @@ function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null
     team2: split.team2,
     four,
     reasons,
+    waitLead: lead.id,
     balanceNote,
     ...(reliefKind === "upper" ? { hard: true } : {}),
     ...(reliefKind === "lower" ? { lower: true as const } : {}),
@@ -1680,6 +1691,7 @@ function suggestionFromItem(item: QueueItem, players: Player[], matches: Match[]
     team2: [t(item.team2[0]), t(item.team2[1])],
     four: ids.map(t),
     reasons: item.reasons,
+    ...(item.waitLead ? { waitLead: item.waitLead } : {}),
     balanceNote: item.balanceNote,
     ...(queueIndex !== undefined ? { queueIndex } : {}),
     ...(item.hard ? { hard: true } : {}),
@@ -1810,6 +1822,7 @@ export function planQueue(args: {
           team2: [sug.team2[0].id, sug.team2[1].id],
           seed: 0,
           reasons: sug.reasons,
+          ...(sug.waitLead ? { waitLead: sug.waitLead } : {}),
           balanceNote: sug.balanceNote,
         };
         out[i] = made;
@@ -1842,6 +1855,7 @@ export function planQueue(args: {
           team2: [sug.team2[0].id, sug.team2[1].id],
           seed,
           reasons: sug.reasons,
+          ...(sug.waitLead ? { waitLead: sug.waitLead } : {}),
           balanceNote: sug.balanceNote,
           // only set when true, never `hard: undefined` (Firebase rejects undefined values)
           ...(sug.hard ? { hard: true } : {}),
@@ -2088,6 +2102,7 @@ export function holdOthers(suggestions: Record<string, Suggestion | null>, court
       team2: [s.team2[0].id, s.team2[1].id],
       seed: 0,
       reasons: s.reasons,
+      ...(s.waitLead ? { waitLead: s.waitLead } : {}),
       balanceNote: s.balanceNote,
       ...(s.hard ? { hard: true } : {}),
       ...(s.lower ? { lower: true as const } : {}),
