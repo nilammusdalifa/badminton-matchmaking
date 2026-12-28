@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CourtViewModel } from "../types.viewmodel";
 import { renderText } from "../test/renderText";
@@ -75,5 +77,19 @@ describe("CourtCard on a running court", () => {
   it("shows no Next match without the action, and shows it once the points have reached the target", () => {
     expect(renderText(<CourtCard court={running("playing", { onNextMatch: undefined })} />)).not.toContain("Next match");
     expect(renderText(<CourtCard court={running("scoreNeeded")} />)).toContain("Next match");
+  });
+});
+
+// F17: a long name gets two lines before it is cut, so "Alexandria Montgomery-Smith" is not "Alexandria Montgo…".
+describe("CourtCard: long player names (F17)", () => {
+  const css = readFileSync(join(__dirname, "CourtCard.module.css"), "utf8");
+  const rule = (name: string) => css.match(new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("lets a name use two lines, then cuts it", () => {
+    const body = rule("teamP1");
+    expect(body).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).not.toMatch(/white-space:\s*nowrap/);
+    expect(body).toMatch(/overflow-wrap:\s*anywhere/);
   });
 });
