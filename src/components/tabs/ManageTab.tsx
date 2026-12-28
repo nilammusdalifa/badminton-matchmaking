@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { LevelPicker } from "../LevelPicker";
-import { ShareNodesIcon } from "../icons";
 import { PlayerAddForm } from "../PlayerAddForm";
 import { RegularPicker } from "../RegularPicker";
 import { AccountPanel } from "../AccountPanel";
@@ -9,9 +8,12 @@ import { PastSessionsScreen } from "../PastSessionsScreen";
 import { RecentlyDeletedScreen } from "../RecentlyDeletedScreen";
 import { RegularsScreen } from "../RegularsScreen";
 import { copy } from "../../lib/copy";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { SkillLevel } from "../../types";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./ManageTab.module.css";
+
+type Screen = "players" | "requests" | "rules" | "share" | "regulars" | "past" | "deleted" | "account";
 
 type ManageTabProps = SessionStore["manage"] & { library?: SessionStore["library"] };
 
@@ -60,8 +62,10 @@ export function ManageTab({
   library,
 }: ManageTabProps) {
   const restoreInput = useRef<HTMLInputElement>(null);
-  // Manage has sub-screens (Regulars, later Past sessions); the roster and settings are the main one
-  const [screen, setScreen] = useState<"main" | "regulars" | "past" | "deleted">("main");
+  // Manage is a short menu; each row opens its own screen. null = the menu itself (on a phone).
+  const [screen, setScreen] = useState<Screen | null>(null);
+  // From 1024px the menu stays on the left and the open screen sits beside it.
+  const wide = useMediaQuery("(min-width: 1024px)");
 
   // One roster row is open for editing at a time; its draft lives here so
   // typing doesn't touch the session until Save.
@@ -70,52 +74,113 @@ export function ManageTab({
   const [draftLevel, setDraftLevel] = useState<SkillLevel>("B");
   const [draftHost, setDraftHost] = useState(false);
   const [draftCounted, setDraftCounted] = useState(true);
-  // The roster header's "+ Add player" opens the add form right under it, so a walk-in
+  // The roster's "+ Add player" opens the add form right under it, so a walk-in
   // never means scrolling past a long roster to the form further down.
   const [addOpen, setAddOpen] = useState(false);
 
-  if (screen === "regulars" && library && canSetup) return <RegularsScreen regulars={library.regulars} onBack={() => setScreen("main")} />;
-  if (screen === "past" && library && canSetup) return <PastSessionsScreen past={library.past} onBack={() => setScreen("main")} />;
-  if (screen === "deleted" && library && canSetup) return <RecentlyDeletedScreen deleted={library.deleted} onBack={() => setScreen("main")} />;
+  const showShare = shareEnabled || library?.access.role === "cohost";
+  const showLibrary = canSetup && !!library;
+  const showAccount = !!library && (canManageAccess || canSetup);
+  const available: Record<Screen, boolean> = {
+    players: true,
+    requests: true,
+    rules: canSetup,
+    share: showShare,
+    regulars: showLibrary,
+    past: showLibrary,
+    deleted: showLibrary,
+    account: showAccount,
+  };
+  const active: Screen | null = screen && available[screen] ? screen : wide ? "players" : null;
+  const goMenu = () => setScreen(null);
 
-  return (
-    <>
-      <div className={styles.section}>
-        <h1 className={styles.title}>{copy.manage.title}</h1>
-        {/* Sharing the link is the first thing a host does on a new night: one tap, here at the top. */}
-        {shareEnabled && (
-          <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={onCopyShareLink}>
-            <ShareNodesIcon />
-            {copy.manage.copyLink}
-          </button>
-        )}
-        {/* Partner requests sit below the roster; on a phone that is two screens down, so one tap goes there. */}
-        {canSetup && (
-          <button
-            className="sm-btn sm-btn-ghost sm-btn-small"
-            onClick={() => document.getElementById("partner-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          >
-            {copy.manage.jumpToRequests}
-          </button>
-        )}
-      </div>
-
-      {/* Phone: one column. From 1024px: the roster on the left, sharing and settings on the right. */}
-      <div className={styles.layout}>
-      <div className={styles.col}>
-      <div className={styles.panel}>
-        <div className={styles.rosterHead}>
-          <div className={styles.rosterTitle}>{copy.manage.roster(playersCount)}</div>
-          <button
-            type="button"
-            className={`sm-btn sm-btn-small ${addOpen ? "sm-btn-secondary" : "sm-btn-primary"}`}
-            aria-expanded={addOpen}
-            aria-controls="roster-add"
-            onClick={() => setAddOpen((open) => !open)}
-          >
-            {addOpen ? copy.manage.addPlayerDone : copy.manage.addPlayerOpen}
-          </button>
+  /** One screen of Manage: a Back button, the title (with an optional button beside it) and the content. */
+  const screenFrame = (title: string, content: ReactNode, action?: ReactNode) => {
+    const Title = wide ? "h2" : "h1";
+    return (
+      <div className={styles.screen}>
+        <button type="button" className={`sm-btn sm-btn-ghost sm-btn-small ${styles.backBtn}`} onClick={goMenu}>
+          ← {copy.manage.menu.back}
+        </button>
+        <div className={styles.screenHead}>
+          <Title className={styles.title}>{title}</Title>
+          {action}
         </div>
+        {content}
+      </div>
+    );
+  };
+
+  const waitingPairs = requestedPairsVM.length;
+  const notHere = players.filter((p) => p.status === "expected").length;
+  const menuRow = (id: Screen, label: string, sub: string, badge?: number) => (
+    <button key={id} type="button" className={styles.menuRow} aria-current={wide && active === id ? "page" : undefined} onClick={() => setScreen(id)}>
+      <span className={styles.menuText}>
+        <span className={styles.menuLabel}>{label}</span>
+        <span className={styles.menuSub}>{sub}</span>
+      </span>
+      {badge ? <span className={styles.menuBadge}>{badge}</span> : null}
+      <span className={styles.menuChevron} aria-hidden="true">
+        ›
+      </span>
+    </button>
+  );
+
+  const menu = (
+    <div className={styles.menu}>
+      <h1 className={styles.title}>{copy.manage.title}</h1>
+      <div className={styles.menuGroup}>
+        <div className={styles.menuGroupLabel}>{copy.manage.menu.tonight}</div>
+        {menuRow("players", copy.manage.menu.players, copy.manage.menu.playersSub(playersCount, notHere))}
+        {menuRow("requests", copy.manage.menu.requests, copy.manage.menu.requestsSub(waitingPairs), waitingPairs)}
+        {canSetup && menuRow("rules", copy.manage.menu.rules, copy.manage.courtsSub(courtsCount, rulesText))}
+        {showShare && menuRow("share", copy.manage.menu.share, copy.manage.menu.shareSub)}
+      </div>
+      {(showLibrary || showAccount) && (
+        <div className={styles.menuGroup}>
+          <div className={styles.menuGroupLabel}>{copy.manage.menu.group}</div>
+          {showLibrary && library && menuRow("regulars", copy.manage.menu.regulars, copy.manage.menu.regularsSub(library.regulars.rows.length))}
+          {showLibrary && library && menuRow("past", copy.manage.menu.past, copy.manage.menu.pastSub(library.past.rows.length))}
+          {showAccount && menuRow("account", copy.manage.menu.account, copy.manage.menu.accountSub)}
+        </div>
+      )}
+      {canSetup && (
+        <div className={styles.endBlock}>
+          <button className="sm-btn sm-btn-danger sm-btn-block" onClick={onEndSession}>
+            {copy.manage.endAndSee}
+          </button>
+          <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onOpenSetup}>
+            {copy.manage.newSession}
+          </button>
+          {/* Set apart and outlined: it wipes tonight's results, so it should never be the easy tap. */}
+          <div className={styles.eraseRow}>
+            <span className="sm-hint">{copy.manage.eraseHint}</span>
+            <button className="sm-btn sm-btn-danger sm-btn-small" onClick={onResetSession}>
+              {copy.manage.eraseAndRestart}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const addButton = (
+    <button
+      type="button"
+      className={`sm-btn sm-btn-small ${addOpen ? "sm-btn-secondary" : "sm-btn-primary"}`}
+      aria-expanded={addOpen}
+      aria-controls="roster-add"
+      onClick={() => setAddOpen((open) => !open)}
+    >
+      {addOpen ? copy.manage.addPlayerDone : copy.manage.addPlayerOpen}
+    </button>
+  );
+
+  let detail: ReactNode = null;
+  if (active === "players") {
+    detail = screenFrame(copy.manage.roster(playersCount), (
+      <>
+      <div className={styles.panel}>
         {addOpen && (
           <div className={styles.rosterAdd} id="roster-add">
             {library && library.picker.total > 0 && (
@@ -246,36 +311,12 @@ export function ManageTab({
           })}
         </div>
       </div>
-
-      </div>
-      <div className={styles.col}>
-      {(shareEnabled || library?.access.role === "cohost") && (
-        <div className={styles.panel} id="share-and-host">
-          <div className={styles.panelTitle}>{copy.manage.shareAndHost}</div>
-          <div className={styles.panelHint}>{copy.manage.shareAndHostHint}</div>
-          {shareEnabled && (
-            <>
-              <div className={styles.shareRow}>
-                <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
-                  {copy.manage.copyLink}
-                </button>
-              </div>
-              <div className={styles.shareUrl}>{shareUrl}</div>
-            </>
-          )}
-          {canManageAccess && sessionPin && (
-            <div className={styles.tonightHost}>
-              <div className={styles.panelTitle}>{copy.manage.tonightHost}</div>
-              <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>
-              <div className={styles.pinHint}>{copy.manage.pinHint}</div>
-            </div>
-          )}
-          {library && <CohostPanel access={library.access} embedded />}
-        </div>
-      )}
-
+      </>
+    ), addButton);
+  } else if (active === "requests") {
+    detail = screenFrame(copy.manage.partnerRequests, (
+      <>
       <div className={styles.panel} id="partner-requests">
-        <div className={styles.panelTitle}>{copy.manage.partnerRequests}</div>
         <div className={styles.panelHint}>{copy.manage.partnerHint}</div>
         <div className={styles.formRow}>
           <select className={styles.select} aria-label={copy.manage.playerA} value={requestA} onChange={onRequestAChange}>
@@ -314,12 +355,14 @@ export function ManageTab({
           </div>
         )}
       </div>
-
-      {canSetup && (
+      </>
+    ));
+  } else if (active === "rules") {
+    detail = screenFrame(copy.manage.menu.rules, (
+      <>
         <div className={styles.courtsPanel}>
           <div className={styles.courtsHead}>
             <div>
-              <div className={styles.panelTitle}>{copy.manage.courts}</div>
               <div className={styles.courtsSub}>
                 {copy.manage.courtsSub(courtsCount, rulesText)}
               </div>
@@ -387,33 +430,41 @@ export function ManageTab({
             </>
         )}
       </div>
-      )}
-
-      {canSetup && library && (
-        <div className={styles.panel}>
-          <div className={styles.panelTitle}>{copy.regulars.open}</div>
-          <div className={styles.panelHint}>{copy.regulars.openHint}</div>
-          <div className={styles.shareRow}>
-            <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setScreen("regulars")}>
-              {copy.regulars.open} ({library.regulars.rows.length})
-            </button>
-          </div>
+      </>
+    ));
+  } else if (active === "share") {
+    detail = screenFrame(copy.manage.shareAndHost, (
+      <>
+        <div className={styles.panel} id="share-and-host">
+          <div className={styles.panelHint}>{copy.manage.shareAndHostHint}</div>
+          {shareEnabled && (
+            <>
+              <div className={styles.shareRow}>
+                <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
+                  {copy.manage.copyLink}
+                </button>
+              </div>
+              <div className={styles.shareUrl}>{shareUrl}</div>
+            </>
+          )}
+          {canManageAccess && sessionPin && (
+            <div className={styles.tonightHost}>
+              <div className={styles.panelTitle}>{copy.manage.tonightHost}</div>
+              <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>
+              <div className={styles.pinHint}>{copy.manage.pinHint}</div>
+            </div>
+          )}
+          {library && <CohostPanel access={library.access} embedded />}
         </div>
-      )}
-
-      {canSetup && library && (
-        <div className={styles.panel}>
-          <div className={styles.panelTitle}>{copy.past.open}</div>
-          <div className={styles.panelHint}>{copy.past.openHint}</div>
-          <div className={styles.shareRow}>
-            <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setScreen("past")}>
-              {copy.past.openCount(library.past.rows.length)}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {canSetup && library && (
+      </>
+    ));
+  } else if (active === "regulars" && library) {
+    detail = <RegularsScreen regulars={library.regulars} onBack={goMenu} />;
+  } else if (active === "past" && library) {
+    detail = (
+      <>
+        <PastSessionsScreen past={library.past} onBack={goMenu} />
+        {/* Recently deleted lives here: it is where a deleted night or regular comes back from. */}
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.deleted.open}</div>
           <div className={styles.panelHint}>{copy.deleted.openHint}</div>
@@ -423,11 +474,15 @@ export function ManageTab({
             </button>
           </div>
         </div>
-      )}
-
-      {canManageAccess && library && <AccountPanel account={library.account} />}
-
-      {canSetup && library && (
+      </>
+    );
+  } else if (active === "deleted" && library) {
+    detail = <RecentlyDeletedScreen deleted={library.deleted} onBack={() => setScreen("past")} />;
+  } else if (active === "account" && library) {
+    detail = screenFrame(copy.manage.menu.account, (
+      <>
+        {canManageAccess && <AccountPanel account={library.account} />}
+        {canSetup && (
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.library.backupTitle}</div>
           <div className={styles.panelHint}>{copy.library.backupHint}</div>
@@ -486,30 +541,15 @@ export function ManageTab({
             </div>
           )}
         </div>
-      )}
+        )}
+      </>
+    ));
+  }
 
-      {canSetup && (
-        <div className={styles.panel}>
-          <div className={styles.panelTitle}>{copy.manage.session}</div>
-          <div className={styles.dangerZone}>
-            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onEndSession}>
-              {copy.manage.endAndSee}
-            </button>
-            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onOpenSetup}>
-              {copy.manage.newSession}
-            </button>
-            {/* Set apart and outlined: it wipes tonight's results, so it should never be the easy tap. */}
-            <div className={styles.eraseRow}>
-              <span className="sm-hint">{copy.manage.eraseHint}</span>
-              <button className="sm-btn sm-btn-danger sm-btn-small" onClick={onResetSession}>
-                {copy.manage.eraseAndRestart}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      </div>
-      </div>
-    </>
+  return (
+    <div className={styles.shell}>
+      {(wide || active === null) && <div className={styles.menuCol}>{menu}</div>}
+      {detail && <div className={styles.detailCol}>{detail}</div>}
+    </div>
   );
 }

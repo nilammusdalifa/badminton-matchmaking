@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import { copy } from "../../lib/copy";
-import { renderText } from "../../test/renderText";
 import { ManageTab } from "./ManageTab";
 
 // The account panel has its own tests; here only where the host panel sits matters.
 vi.mock("../AccountPanel", () => ({ AccountPanel: () => null }));
+
+/** Manage is a short menu: render it, open one row, and give back the text of that screen. */
+function openRow(row: string, el: ReactElement): string {
+  render(el);
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${row}`) }));
+  return document.body.textContent ?? "";
+}
 
 function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["manage"] {
   const player = (id: string, name: string) => ({
@@ -65,20 +72,10 @@ function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["m
 }
 
 describe("ManageTab", () => {
-  it("puts the roster first, sharing next, the danger zone last", () => {
-    const text = renderText(<ManageTab {...props()} />);
-    const at = (s: string) => text.indexOf(s);
-    expect(at("Roster (2)")).toBeGreaterThan(-1);
-    expect(at("Roster (2)")).toBeLessThan(at("Share and host"));
-    expect(at("Share and host")).toBeLessThan(at("Partner requests"));
-    expect(at("Partner requests")).toBeLessThan(at("Courts"));
-    expect(at("Courts")).toBeLessThan(at("End & see results"));
-    expect(at("End & see results")).toBeLessThan(at("Erase results"));
-  });
-
   it("has a single add-player form, the one under the roster's + Add player", () => {
-    const text = renderText(<ManageTab {...props()} />);
+    const text = openRow("Players", <ManageTab {...props()} />);
     expect(text).not.toContain("Add a walk-in player");
+    cleanup();
   });
 });
 
@@ -86,15 +83,16 @@ afterEach(cleanup);
 
 describe("ManageTab: how often level rounds happen", () => {
   it("shows the three choices only while Hard matches is on", () => {
-    const on = renderText(<ManageTab {...props({ hardGames: true })} />);
+    const on = openRow("Courts and rules", <ManageTab {...props({ hardGames: true })} />);
     for (const n of [1, 2, 3] as const) expect(on).toContain(copy.manage.hardEvery(n));
-    const off = renderText(<ManageTab {...props({ hardGames: false })} />);
+    cleanup();
+    const off = openRow("Courts and rules", <ManageTab {...props({ hardGames: false })} />);
     for (const n of [1, 2, 3] as const) expect(off).not.toContain(copy.manage.hardEvery(n));
   });
 
   it("tapping a choice calls onSetHardEvery with its number, and the chosen one is pressed", () => {
     const onSetHardEvery = vi.fn();
-    render(<ManageTab {...props({ hardGames: true, hardEvery: 2, onSetHardEvery })} />);
+    openRow("Courts and rules", <ManageTab {...props({ hardGames: true, hardEvery: 2, onSetHardEvery })} />);
     expect(screen.getByRole("button", { name: copy.manage.hardEvery(2), pressed: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: copy.manage.hardEvery(3) }));
     expect(onSetHardEvery).toHaveBeenCalledTimes(1);
@@ -112,22 +110,8 @@ describe("ManageTab: pair by form", () => {
   });
 });
 
-describe("ManageTab on a phone (audit 2026-12-25, QA TC-37)", () => {
+describe("ManageTab: Share and host screen", () => {
   afterEach(cleanup);
-  it("a button at the top takes you to Partner requests without scrolling past the roster", () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    render(<ManageTab {...props({ canSetup: true })} />);
-    // above the roster
-    const text = renderText(<ManageTab {...props({ canSetup: true })} />);
-    expect(text.indexOf(copy.manage.jumpToRequests)).toBeGreaterThan(-1);
-    expect(text.indexOf(copy.manage.jumpToRequests)).toBeLessThan(text.indexOf(copy.manage.roster(2)));
-    fireEvent.click(screen.getByRole("button", { name: copy.manage.jumpToRequests }));
-    expect(scrollIntoView).toHaveBeenCalled();
-    // and it goes to the panel
-    expect(document.getElementById("partner-requests")?.textContent).toContain(copy.manage.partnerRequests);
-  });
-
   describe("Share and host", () => {
     const signedOut = { role: null, canManage: true, signedIn: false, cohostJoined: null, pin: null, waitingForSession: false, onRemoveCohost() {}, onChangePin() {} };
     const owner = { ...signedOut, role: "owner", signedIn: true, cohostJoined: false, pin: "654321" };
@@ -142,7 +126,7 @@ describe("ManageTab on a phone (audit 2026-12-25, QA TC-37)", () => {
         backup: { pending: null, save() {}, chooseFile() {} },
       }) as never;
     const withAccess = (access: object, over: Partial<SessionStore["manage"]> = {}) =>
-      renderText(<ManageTab {...props({ canManageAccess: true, ...over })} library={library(access)} />);
+      openRow("Share and host", <ManageTab {...props({ canManageAccess: true, ...over })} library={library(access)} />);
 
     it("is one panel: the link, tonight's PIN and the permanent host, with no 'add a host' line that contradicts the PIN", () => {
       const text = withAccess(signedOut);

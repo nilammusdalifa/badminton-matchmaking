@@ -80,9 +80,16 @@ function Harness({ onAdd }: { onAdd: (name: string) => void }) {
 
 afterEach(cleanup);
 
+/** Manage is a short menu now: the roster is behind the Players row. */
+function renderOnPlayers(el: React.ReactElement) {
+  const result = render(el);
+  fireEvent.click(screen.getByRole("button", { name: /^Players/ }));
+  return result;
+}
+
 describe("ManageTab + Add player", () => {
   it("shows the button in the Roster header, ahead of every roster row, with the form closed", () => {
-    render(<ManageTab {...manageProps()} />);
+    renderOnPlayers(<ManageTab {...manageProps()} />);
     const button = screen.getByRole("button", { name: copy.manage.addPlayerOpen });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     const header = screen.getByText(copy.manage.roster(20)).parentElement as HTMLElement;
@@ -92,7 +99,7 @@ describe("ManageTab + Add player", () => {
   });
 
   it("opens the add form right under the header with one tap, and focuses the name field", () => {
-    render(<ManageTab {...manageProps()} />);
+    renderOnPlayers(<ManageTab {...manageProps()} />);
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerOpen }));
     const form = document.getElementById("roster-add") as HTMLElement;
     expect(form).not.toBeNull();
@@ -105,7 +112,7 @@ describe("ManageTab + Add player", () => {
   });
 
   it("keeps Paste a list instead reachable from the opened form, and focuses its box", () => {
-    render(<ManageTab {...manageProps()} />);
+    renderOnPlayers(<ManageTab {...manageProps()} />);
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerOpen }));
     const form = document.getElementById("roster-add") as HTMLElement;
     fireEvent.click(within(form).getByRole("button", { name: copy.manage.pasteList }));
@@ -116,7 +123,7 @@ describe("ManageTab + Add player", () => {
 
   it("adds a walk-in from the opened form and is ready for the next name", () => {
     const added: string[] = [];
-    render(<Harness onAdd={(n) => added.push(n)} />);
+    renderOnPlayers(<Harness onAdd={(n) => added.push(n)} />);
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerOpen }));
     const form = document.getElementById("roster-add") as HTMLElement;
     const nameField = within(form).getByRole("textbox", { name: copy.manage.playerName }) as HTMLInputElement;
@@ -128,7 +135,7 @@ describe("ManageTab + Add player", () => {
   });
 
   it("closes again with Done", () => {
-    render(<ManageTab {...manageProps()} />);
+    renderOnPlayers(<ManageTab {...manageProps()} />);
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerOpen }));
     fireEvent.click(screen.getByRole("button", { name: copy.manage.addPlayerDone }));
     expect(document.getElementById("roster-add")).toBeNull();
@@ -137,7 +144,7 @@ describe("ManageTab + Add player", () => {
 
   it("does not steal focus when the form is not opened from the header", () => {
     const focus = vi.spyOn(HTMLElement.prototype, "focus");
-    render(<ManageTab {...manageProps()} />);
+    renderOnPlayers(<ManageTab {...manageProps()} />);
     expect(focus).not.toHaveBeenCalled();
     focus.mockRestore();
   });

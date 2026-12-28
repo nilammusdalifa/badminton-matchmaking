@@ -367,6 +367,25 @@ export const copy = {
     endAndSee: "End & see results",
     eraseAndRestart: "Erase results",
     eraseHint: "Erases tonight's matches and stats. Players stay. A night with finished matches is saved to Past sessions first.",
+    /** Manage is a short menu; each row opens its own screen. One line under each row says what is inside. */
+    menu: {
+      tonight: "Tonight",
+      group: "Your group",
+      players: "Players",
+      requests: "Partner requests",
+      rules: "Courts and rules",
+      share: "Share and host",
+      regulars: "Regulars",
+      past: "Past sessions",
+      account: "Account and backup",
+      back: "Back to Manage",
+      playersSub: (n: number, away: number) => `${n} ${n === 1 ? "player" : "players"}${away > 0 ? ` · ${away} not here yet` : ""}`,
+      requestsSub: (n: number) => (n === 0 ? "Put two players on the same team" : `${n} ${n === 1 ? "pair" : "pairs"}`),
+      shareSub: "Link, PIN, permanent host",
+      regularsSub: (n: number) => `${n} ${n === 1 ? "person" : "people"}`,
+      pastSub: (n: number) => `${n} saved`,
+      accountSub: "Sign in, save, restore",
+    },
     shareAndHost: "Share and host",
     shareAndHostHint: "The link lets people watch live. A host runs the night from their own phone: give them tonight's PIN, or sign in and add a permanent host.",
     /** Tonight's PIN: works without signing in. */
@@ -374,8 +393,6 @@ export const copy = {
     copyLink: "Copy live link",
     pinHint: "Give this PIN to someone you trust to run tonight with you. Only share it with hosts.",
     partnerRequests: "Partner requests",
-    /** At the top of Manage: scrolls to Partner requests, which sit below the roster. */
-    jumpToRequests: "Pair two players",
     partnerHint: "Put two players on the same team next match.",
     /** Where a partner request stands in Manage: used in the next match, or why it waits. */
     requestNext: "In the next match.",
@@ -784,7 +801,7 @@ export const copy = {
     open: "Recently deleted",
     openCount: (n: number) => `Recently deleted (${n})`,
     openHint: "Regulars and past sessions you deleted stay here for 30 days.",
-    back: "Back to Manage",
+    back: "Back to past sessions",
     empty: "Nothing deleted in the last 30 days.",
     regulars: "Regulars",
     sessions: "Past sessions",
