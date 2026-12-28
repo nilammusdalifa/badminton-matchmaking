@@ -3,7 +3,9 @@
  * House style, applied to everything below:
  *  - sentence case for buttons and labels ("Resume court"), en dashes for ranges (19:00–22:00, 2–7);
  *  - "match" for one contest, never "game";
- *  - "umpire" for the person who edits, never "organizer";
+ *  - "host" for the person who runs a night from their own phone, never "umpire" or "organizer" (the code still
+ *    calls them the umpire; people never see that word);
+ *  - "standby" for a player who stays out of the rotation and plays only when a court is a player short;
  *  - "queue" for the list of players waiting to be picked.
  * Things built from data (names, counts) are functions; plain text is a string. */
 
@@ -15,7 +17,7 @@ export const courtCount = (n: number) => count(n, "court", "courts");
 /** "2–7", or just "2" when the two are the same. */
 export const range = (min: number, max: number) => (min === max ? String(min) : `${min}–${max}`);
 
-const hostLater = "Host · plays when needed";
+const hostLater = "Standby · plays when needed";
 
 export const copy = {
   common: {
@@ -159,7 +161,7 @@ export const copy = {
       request: "A partner request comes first",
       relief: "A hard match is planned",
       lowerGame: "A match among the C and D players is planned",
-      manual: "The umpire set the next match",
+      manual: "The host set the next match",
       mix: "Mixing groups · avoids a repeat",
       fair: "Others are due first",
       balance: "Balancing teams",
@@ -227,7 +229,7 @@ export const copy = {
     assignManually: "+ Assign players manually",
     closedAt: (at: string) => `Closed at ${at}.`,
     keepOpenOneMore: "Keep open for 1 more match",
-    pausedViewer: "Paused – waiting for the umpire",
+    pausedViewer: "Paused – waiting for the host",
     resume: "Resume court",
   },
 
@@ -235,7 +237,7 @@ export const copy = {
   matches: {
     title: "Matches",
     empty: "No matches yet.",
-    /** For the umpire above the list: how the app's picks fared. */
+    /** For the host above the list: how the app's picks fared. */
     pickSummary: (total: number, app: number, shuffled: number, edited: number, changedPercent: number) =>
       `${total} ${total === 1 ? "match" : "matches"}: ${app} as the app picked, ${shuffled} shuffled, ${edited} changed by hand. ${changedPercent}% of picks changed.`,
     emptyNoCourts: "No matches yet. Add a court in Manage.",
@@ -327,7 +329,7 @@ export const copy = {
       fiftyBody:
         "Every 0.01 your matches beat expectations by, on average, adds a point; falling short takes one off. Everyone starts with 2 matches exactly as expected, so one lucky match doesn't put you on top. Same score? Better win rate, then more matches.",
       need: (min: number) => `You need at least ${min} matches`,
-      needBody: `, and at least half as many as the player with the most, to get a rank. Others are listed under "Not enough matches yet". Hosts and guests who play but aren't competing are listed under "Not ranked". Medals wait until most players have played 2 matches.`,
+      needBody: `, and at least half as many as the player with the most, to get a rank. Others are listed under "Not enough matches yet". Standby players and guests who play but aren't competing are listed under "Not ranked". Medals wait until most players have played 2 matches.`,
       note: "Partners rotate all night, and the score allows for how strong your pair was against theirs.",
       gotIt: "Got it",
     },
@@ -362,11 +364,12 @@ export const copy = {
     endAndSee: "End & see results",
     eraseAndRestart: "Erase results",
     eraseHint: "Erases tonight's matches and stats. Players stay. A night with finished matches is saved to Past sessions first.",
-    liveSharing: "Live sharing",
-    shareWithPin: "Share the link to let people watch live. The PIN lets a host run the night.",
-    shareNoPin: "Share the link to let people watch live.",
+    shareAndHost: "Share and host",
+    shareAndHostHint: "The link lets people watch live. A host runs the night from their own phone: give them tonight's PIN, or sign in and add a permanent host.",
+    /** Tonight's PIN: works without signing in. */
+    tonightHost: "Host for tonight",
     copyLink: "Copy live link",
-    pinHint: "Only share the PIN with hosts.",
+    pinHint: "Give this PIN to someone you trust to run tonight with you. Only share it with hosts.",
     partnerRequests: "Partner requests",
     /** At the top of Manage: scrolls to Partner requests, which sit below the roster. */
     jumpToRequests: "Pair two players",
@@ -378,7 +381,7 @@ export const copy = {
       resting: "One of them is resting.",
       playing: "One of them is on a court now.",
       skipping: "One of them is skipping a match.",
-      host: "A host plays only when a court is a player short, or so the others get a rest.",
+      host: "A standby player plays only when a court is a player short, or so the others get a rest.",
       streak: "They played two matches in a row. Rested players go first.",
       dueFirst: "Others who waited longer go first.",
       locked: "A locked match goes first.",
@@ -386,7 +389,7 @@ export const copy = {
     playerA: "Player A",
     playerB: "Player B",
     pairThem: "Pair them",
-    hostTitle: "Host · on standby",
+    hostTitle: "Standby",
     hostHint: "Stays out of the rotation. Plays when a court is a player short, or so the others get a rest, and fits in with the teams around them.",
     countInRankings: "Count in rankings",
     countHint: `Off: still plays, but is listed under "Not ranked" and doesn't affect anyone else's rankings.`,
@@ -401,7 +404,7 @@ export const copy = {
     lockPlannedHint: "One planned match per court. Locked, and started exactly as shown, once 8 or more players are in the queue; otherwise a preview that keeps updating.",
     /** Beside the Hard matches setting when it can't make one: it needs four confirmed A or B players. */
     hardSameFour: (every: number) => `Every ${every === 3 ? "3rd" : every} round for now: with 8 or fewer players and exactly four at A or B, a hard match is always the same four. Back to your setting when that changes.`,
-    hardFew: (n: number) => `Needs four checked-in players confirmed at A or B (hosts and guessed tiers don't count). There ${n === 1 ? "is" : "are"} ${n} now.`,
+    hardFew: (n: number) => `Needs four checked-in players confirmed at A or B (standby players and guessed tiers don't count). There ${n === 1 ? "is" : "are"} ${n} now.`,
     hardHint:
       "A hard match for the A and B players, and a match among the C and D players next to it, every few rounds. Never when it would leave someone waiting too long. A C who has carried a D twice still gets a match with no D.",
     courtCloses: (name: string) => `${name} closes at`,
@@ -602,7 +605,7 @@ export const copy = {
     cancel: "Cancel",
     where: { onCourt: "on court", queue: "in queue", resting: "resting", left: "left", absent: "not checked in" },
   },
-  pauseLabels: { rest: "Rest", host: "Host duty", break: "Break", injury: "Injury", other: "Other" } as Record<string, string>,
+  pauseLabels: { rest: "Rest", host: "Standby", break: "Break", injury: "Injury", other: "Other" } as Record<string, string>,
   defaultSessionName: "New session",
   courtName: (id: string) => `Court ${id}`,
 
@@ -623,7 +626,7 @@ export const copy = {
     balanced: (prefix: string, a: string, b: string) => `${prefix}Teams balanced by tier (${a} vs ${b})`,
     /** The teams, as listed, are 2 or more tier points apart. */
     uneven: (prefix: string, a: string, b: string) => `${prefix}Teams are uneven (${a} vs ${b})`,
-    setByUmpire: "Set by the umpire",
+    setByUmpire: "Set by the host",
     fewPlayers: (ready: number, courts: number) => `Only ${ready} players ready. Consider ${courtCount(courts)} for now.`,
   },
   highlight: {
@@ -711,7 +714,7 @@ export const copy = {
 
   // ---- the host ------------------------------------------------------------------
   cohost: {
-    title: "Host",
+    title: "Permanent host",
     status: { joined: "Host: joined", waiting: "Host: not joined yet", unknown: "Host: checking…" },
     pinTitle: "Host PIN",
     pinHint: "Give this PIN to your host. It stays the same every night until you change it. Only one person can take the place.",
@@ -725,8 +728,8 @@ export const copy = {
     removeAction: "Remove host",
     removed: "Host removed. New PIN made.",
     pinChanged: "New PIN made.",
-    signInFirst: "Sign in to add a host",
-    signInFirstHint: "A host runs the night with you, from their own phone. Sign in with Google under Account, and you get a PIN to give them.",
+    signInFirst: "Sign in to add a permanent host",
+    signInFirstHint: "A permanent host has their own PIN and joins every night, not just tonight. Sign in with Google under Account to set one up. Tonight's PIN works without signing in.",
     youAre: "You're the host",
     youAreHint: "You can run everything with the owner: matches, tiers, regulars, courts and new sessions. Only the owner can change the PIN, remove the host or delete saved data.",
     switched: "A new session was started on another phone. You're on it now.",

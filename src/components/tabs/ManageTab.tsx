@@ -249,20 +249,28 @@ export function ManageTab({
 
       </div>
       <div className={styles.col}>
-      {shareEnabled && (
-        <div className={styles.panel}>
-          <div className={styles.panelTitle}>{copy.manage.liveSharing}</div>
-          <div className={styles.panelHint}>
-            {canManageAccess && sessionPin ? copy.manage.shareWithPin : copy.manage.shareNoPin}
-          </div>
-          <div className={styles.shareRow}>
-            <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
-              {copy.manage.copyLink}
-            </button>
-            {canManageAccess && sessionPin && <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>}
-          </div>
-          {canManageAccess && sessionPin && <div className={styles.pinHint}>{copy.manage.pinHint}</div>}
-          <div className={styles.shareUrl}>{shareUrl}</div>
+      {(shareEnabled || library?.access.role === "cohost") && (
+        <div className={styles.panel} id="share-and-host">
+          <div className={styles.panelTitle}>{copy.manage.shareAndHost}</div>
+          <div className={styles.panelHint}>{copy.manage.shareAndHostHint}</div>
+          {shareEnabled && (
+            <>
+              <div className={styles.shareRow}>
+                <button className="sm-btn sm-btn-primary sm-btn-small" onClick={onCopyShareLink}>
+                  {copy.manage.copyLink}
+                </button>
+              </div>
+              <div className={styles.shareUrl}>{shareUrl}</div>
+            </>
+          )}
+          {canManageAccess && sessionPin && (
+            <div className={styles.tonightHost}>
+              <div className={styles.panelTitle}>{copy.manage.tonightHost}</div>
+              <div className={styles.pinBadge}>{copy.manage.pin(sessionPin)}</div>
+              <div className={styles.pinHint}>{copy.manage.pinHint}</div>
+            </div>
+          )}
+          {library && <CohostPanel access={library.access} embedded />}
         </div>
       )}
 
@@ -416,8 +424,6 @@ export function ManageTab({
           </div>
         </div>
       )}
-
-      {library && <CohostPanel access={library.access} />}
 
       {canManageAccess && library && <AccountPanel account={library.account} />}
 

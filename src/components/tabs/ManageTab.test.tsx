@@ -6,6 +6,9 @@ import { copy } from "../../lib/copy";
 import { renderText } from "../../test/renderText";
 import { ManageTab } from "./ManageTab";
 
+// The account panel has its own tests; here only where the host panel sits matters.
+vi.mock("../AccountPanel", () => ({ AccountPanel: () => null }));
+
 function props(overrides: Partial<SessionStore["manage"]> = {}): SessionStore["manage"] {
   const player = (id: string, name: string) => ({
     id,
@@ -66,8 +69,8 @@ describe("ManageTab", () => {
     const text = renderText(<ManageTab {...props()} />);
     const at = (s: string) => text.indexOf(s);
     expect(at("Roster (2)")).toBeGreaterThan(-1);
-    expect(at("Roster (2)")).toBeLessThan(at("Live sharing"));
-    expect(at("Live sharing")).toBeLessThan(at("Partner requests"));
+    expect(at("Roster (2)")).toBeLessThan(at("Share and host"));
+    expect(at("Share and host")).toBeLessThan(at("Partner requests"));
     expect(at("Partner requests")).toBeLessThan(at("Courts"));
     expect(at("Courts")).toBeLessThan(at("End & see results"));
     expect(at("End & see results")).toBeLessThan(at("Erase results"));
@@ -123,5 +126,49 @@ describe("ManageTab on a phone (audit 2026-12-25, QA TC-37)", () => {
     expect(scrollIntoView).toHaveBeenCalled();
     // and it goes to the panel
     expect(document.getElementById("partner-requests")?.textContent).toContain(copy.manage.partnerRequests);
+  });
+
+  describe("Share and host", () => {
+    const signedOut = { role: null, canManage: true, signedIn: false, cohostJoined: null, pin: null, waitingForSession: false, onRemoveCohost() {}, onChangePin() {} };
+    const owner = { ...signedOut, role: "owner", signedIn: true, cohostJoined: false, pin: "654321" };
+    const library = (access: object) =>
+      ({
+        access,
+        picker: { total: 0, chips: [] },
+        regulars: { rows: [] },
+        past: { rows: [] },
+        deleted: { count: 0 },
+        account: {},
+        backup: { pending: null, save() {}, chooseFile() {} },
+      }) as never;
+    const withAccess = (access: object, over: Partial<SessionStore["manage"]> = {}) =>
+      renderText(<ManageTab {...props({ canManageAccess: true, ...over })} library={library(access)} />);
+
+    it("is one panel: the link, tonight's PIN and the permanent host, with no 'add a host' line that contradicts the PIN", () => {
+      const text = withAccess(signedOut);
+      expect(text.match(/Share and host/g)).toHaveLength(1);
+      expect(text).toContain("Host for tonight");
+      expect(text).toContain("PIN: 1234");
+      expect(text).toContain("Sign in to add a permanent host");
+      expect(text).not.toContain("Sign in to add a host");
+      expect(text).not.toContain("Live sharing");
+      const at = (x: string) => text.indexOf(x);
+      expect(at("Copy live link")).toBeLessThan(at("Host for tonight"));
+      expect(at("Host for tonight")).toBeLessThan(at("Sign in to add a permanent host"));
+    });
+
+    it("a signed-in owner sees the permanent host's PIN in the same panel, and no tonight's PIN (the group's PIN is the one)", () => {
+      const text = withAccess(owner, { sessionPin: "" });
+      expect(text).toContain("Permanent host");
+      expect(text).toContain("654321");
+      expect(text).not.toContain("Host for tonight");
+      expect(text.indexOf("Share and host")).toBeLessThan(text.indexOf("Permanent host"));
+    });
+
+    it("a host who joined sees that they are the host, in the same panel", () => {
+      const text = withAccess({ ...signedOut, role: "cohost", canManage: false }, { canManageAccess: false, sessionPin: "" });
+      expect(text).toContain("You're the host");
+      expect(text.match(/Share and host/g)).toHaveLength(1);
+    });
   });
 });

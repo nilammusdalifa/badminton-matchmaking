@@ -19,3 +19,4 @@
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dialog { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--sm-border); }
 .dialogTitle { font-size: 15px; font-weight: 800; }
+.section { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--sm-border); }

@@ -155,8 +155,16 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.tonightHost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sm-border);
+}
 .pinHint {
-  margin-top: 8px;
+  margin-top: 0;
   font-size: 14px;
   color: var(--sm-text-3);
 }

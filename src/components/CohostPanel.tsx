@@ -5,15 +5,16 @@ import styles from "./CohostPanel.module.css";
 
 type Access = SessionStore["library"]["access"];
 
-/** Manage > Cohost. The owner sees who holds the cohost seat, the PIN (the same every night until changed), and can change the
+/** Manage > Share and host (inside that panel when `embedded`). The owner sees who holds the cohost seat, the PIN (the same every night until changed), and can change the
  * PIN or remove the cohost (which also makes a new PIN); each asks first. An owner who hasn't signed in is told to. The cohost
  * sees what they may and may not do. Nobody else sees this. */
-export function CohostPanel({ access }: { access: Access }) {
+export function CohostPanel({ access, embedded = false }: { access: Access; embedded?: boolean }) {
+  const box = embedded ? styles.section : styles.panel;
   const [asking, setAsking] = useState<"remove" | "pin" | null>(null);
 
   if (access.role === "cohost") {
     return (
-      <div className={styles.panel}>
+      <div className={box}>
         <div className={styles.title}>{copy.cohost.youAre}</div>
         <div className={styles.hint}>{copy.cohost.youAreHint}</div>
         {access.waitingForSession && <div className={styles.warn}>{copy.cohost.waitingForSession}</div>}
@@ -24,7 +25,7 @@ export function CohostPanel({ access }: { access: Access }) {
 
   if (access.role !== "owner") {
     return (
-      <div className={styles.panel}>
+      <div className={box}>
         <div className={styles.title}>{copy.cohost.signInFirst}</div>
         <div className={styles.hint}>{copy.cohost.signInFirstHint}</div>
       </div>
@@ -33,7 +34,7 @@ export function CohostPanel({ access }: { access: Access }) {
 
   const status = access.cohostJoined === null ? copy.cohost.status.unknown : access.cohostJoined ? copy.cohost.status.joined : copy.cohost.status.waiting;
   return (
-    <div className={styles.panel}>
+    <div className={box}>
       <div className={styles.title}>{copy.cohost.title}</div>
       <div className={`${styles.status} ${access.cohostJoined ? styles.joined : ""}`} role="status">
         {status}
