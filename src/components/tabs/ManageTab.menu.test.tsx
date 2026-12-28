@@ -192,4 +192,18 @@ describe("Manage as a short menu (F9)", () => {
     } as never);
     expect(menuRow("Partner requests").textContent).toContain("2");
   });
+
+  it("every menu row has an icon, drawn for decoration only so a screen reader still reads just the words", () => {
+    renderManage();
+    for (const row of ["Players", "Partner requests", "Courts and rules", "Regulars", "Past sessions", "Account and backup"]) {
+      const icon = menuRow(row).querySelector("svg");
+      expect(icon, row).not.toBeNull();
+      expect(icon?.closest('[aria-hidden="true"]'), row).not.toBeNull();
+    }
+  });
+
+  it("the Share and host row has its icon too, when sharing is on", () => {
+    renderManage({ shareEnabled: true });
+    expect(menuRow("Share and host").querySelector("svg")).not.toBeNull();
+  });
 });

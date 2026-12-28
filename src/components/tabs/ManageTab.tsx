@@ -8,6 +8,7 @@ import { PastSessionsScreen } from "../PastSessionsScreen";
 import { RecentlyDeletedScreen } from "../RecentlyDeletedScreen";
 import { RegularsScreen } from "../RegularsScreen";
 import { copy } from "../../lib/copy";
+import { CloudIcon, CourtIcon, HistoryIcon, PairIcon, ShareNodesIcon, StarIcon, UsersIcon } from "../icons";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { SkillLevel } from "../../types";
 import type { SessionStore } from "../../hooks/useSessionStore";
@@ -113,8 +114,11 @@ export function ManageTab({
 
   const waitingPairs = requestedPairsVM.length;
   const notHere = players.filter((p) => p.status === "expected").length;
-  const menuRow = (id: Screen, label: string, sub: string, badge?: number) => (
+  const menuRow = (id: Screen, icon: ReactNode, label: string, sub: string, badge?: number) => (
     <button key={id} type="button" className={styles.menuRow} aria-current={wide && active === id ? "page" : undefined} onClick={() => setScreen(id)}>
+      <span className={styles.menuIcon} aria-hidden="true">
+        {icon}
+      </span>
       <span className={styles.menuText}>
         <span className={styles.menuLabel}>{label}</span>
         <span className={styles.menuSub}>{sub}</span>
@@ -131,17 +135,17 @@ export function ManageTab({
       <h1 className={styles.title}>{copy.manage.title}</h1>
       <div className={styles.menuGroup}>
         <div className={styles.menuGroupLabel}>{copy.manage.menu.tonight}</div>
-        {menuRow("players", copy.manage.menu.players, copy.manage.menu.playersSub(playersCount, notHere))}
-        {menuRow("requests", copy.manage.menu.requests, copy.manage.menu.requestsSub(waitingPairs), waitingPairs)}
-        {canSetup && menuRow("rules", copy.manage.menu.rules, copy.manage.courtsSub(courtsCount, rulesText))}
-        {showShare && menuRow("share", copy.manage.menu.share, copy.manage.menu.shareSub)}
+        {menuRow("players", <UsersIcon width={22} height={22} strokeWidth={1.8} />, copy.manage.menu.players, copy.manage.menu.playersSub(playersCount, notHere))}
+        {menuRow("requests", <PairIcon />, copy.manage.menu.requests, copy.manage.menu.requestsSub(waitingPairs), waitingPairs)}
+        {canSetup && menuRow("rules", <CourtIcon />, copy.manage.menu.rules, copy.manage.courtsSub(courtsCount, rulesText))}
+        {showShare && menuRow("share", <ShareNodesIcon width={22} height={22} strokeWidth={1.8} />, copy.manage.menu.share, copy.manage.menu.shareSub)}
       </div>
       {(showLibrary || showAccount) && (
         <div className={styles.menuGroup}>
           <div className={styles.menuGroupLabel}>{copy.manage.menu.group}</div>
-          {showLibrary && library && menuRow("regulars", copy.manage.menu.regulars, copy.manage.menu.regularsSub(library.regulars.rows.length))}
-          {showLibrary && library && menuRow("past", copy.manage.menu.past, copy.manage.menu.pastSub(library.past.rows.length))}
-          {showAccount && menuRow("account", copy.manage.menu.account, copy.manage.menu.accountSub)}
+          {showLibrary && library && menuRow("regulars", <StarIcon />, copy.manage.menu.regulars, copy.manage.menu.regularsSub(library.regulars.rows.length))}
+          {showLibrary && library && menuRow("past", <HistoryIcon />, copy.manage.menu.past, copy.manage.menu.pastSub(library.past.rows.length))}
+          {showAccount && menuRow("account", <CloudIcon />, copy.manage.menu.account, copy.manage.menu.accountSub)}
         </div>
       )}
       {canSetup && (

@@ -84,3 +84,52 @@ export function CloseIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Manage menu icons: 22px, drawn like the others (outline, round ends). */
+const menuIcon = { width: 22, height: 22, viewBox: "0 0 24 24", strokeWidth: 1.8, ...base };
+
+export function PairIcon(props: IconProps) {
+  return (
+    <svg {...menuIcon} {...props}>
+      <circle cx="8" cy="8" r="3" />
+      <circle cx="16" cy="8" r="3" />
+      <path d="M3 20v-1a4 4 0 0 1 4-4h2M21 20v-1a4 4 0 0 0-4-4h-2" />
+      <path d="M10 18h4" />
+    </svg>
+  );
+}
+
+export function CourtIcon(props: IconProps) {
+  return (
+    <svg {...menuIcon} {...props}>
+      <rect x="3" y="5" width="18" height="14" rx="1.5" />
+      <path d="M12 5v14M3 9.5h18M3 14.5h18" />
+    </svg>
+  );
+}
+
+export function StarIcon(props: IconProps) {
+  return (
+    <svg {...menuIcon} {...props}>
+      <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" />
+    </svg>
+  );
+}
+
+export function HistoryIcon(props: IconProps) {
+  return (
+    <svg {...menuIcon} {...props}>
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" />
+      <path d="M3.5 4v4.5H8M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+export function CloudIcon(props: IconProps) {
+  return (
+    <svg {...menuIcon} {...props}>
+      <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 9.6 4.2 4.2 0 0 1 17.5 18H7Z" />
+      <path d="M12 15v-5M9.8 12.2 12 10l2.2 2.2" />
+    </svg>
+  );
+}
