@@ -481,6 +481,8 @@ export function useSessionStore() {
     sessionPin: state.sessionPin,
     groupId: account.groupId,
     adoptOnly,
+    // a first open has no night yet: nothing goes to the database until set-up is finished
+    setUpDone: state.setupBackup !== null || !isFirstRun(state.players.length, state.courts.length), // (a night put away for the New session wizard is still a night)
     viewSessionId,
     remoteRole,
     showServerCopy: (next) =>

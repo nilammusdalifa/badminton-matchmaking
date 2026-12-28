@@ -23,6 +23,9 @@ export interface LiveSyncOptions {
   /** This phone has no night of its own yet and is joining one someone else started (the group's other phone): it only
    * takes what is on the link, and sends nothing, so an empty night can never be put over the real one. */
   adoptOnly?: boolean;
+  /** Set-up has finished and there is a night to share. Until then (a first open) nothing is sent: no owner stamp and
+   * no empty night, so opening the app never leaves an empty session in the database. Omitted means done. */
+  setUpDone?: boolean;
   /** The session from `?view=`, or null on the host's own device. */
   viewSessionId: string | null;
   remoteRole: "player" | "umpire" | null;
@@ -39,6 +42,9 @@ export function useLiveSync(opts: LiveSyncOptions) {
   const { sessionId, sessionPin, groupId, viewSessionId, remoteRole } = opts;
   const adoptOnlyRef = useRef(!!opts.adoptOnly);
   adoptOnlyRef.current = !!opts.adoptOnly;
+  const setUpDone = opts.setUpDone ?? true;
+  const setUpDoneRef = useRef(setUpDone);
+  setUpDoneRef.current = setUpDone;
   const isRemoteMode = viewSessionId !== null;
   // The callbacks are read through a ref, so the subscriptions below don't
   // restart when the store hands in a new function on a later render.
@@ -167,10 +173,10 @@ export function useLiveSync(opts: LiveSyncOptions) {
   // owner, so re-running this is either a no-op or a harmless rejection —
   // safe to fire on every relevant render.
   useEffect(() => {
-    if (!authReady || isRemoteMode || !firebaseConfigured) return;
+    if (!authReady || isRemoteMode || !firebaseConfigured || !setUpDone) return;
     const uid = auth?.currentUser?.uid;
     if (uid) pushSessionOwnership(sessionId, sessionPin, uid, groupId);
-  }, [authReady, isRemoteMode, sessionId, sessionPin, groupId]);
+  }, [authReady, isRemoteMode, sessionId, sessionPin, groupId, setUpDone]);
 
   // Pushes refused twice in a row: the remembered claim no longer works. Forget
   // it, send the umpire back to the PIN step, and let the next snapshot win:
@@ -253,6 +259,7 @@ export function useLiveSync(opts: LiveSyncOptions) {
   // first snapshot (hasHydratedRef), never from a viewer, one at a time.
   syncNowRef.current = () => {
     if (!firebaseConfigured || !hasHydratedRef.current || adoptOnlyRef.current) return;
+    if (!isRemoteMode && !setUpDoneRef.current) return; // a first open: nothing to share yet
     const target = syncTargetRef.current;
     if (!target || (isRemoteMode && remoteRoleRef.current !== "umpire")) return;
     const mine = persistedRef.current;
