@@ -103,7 +103,7 @@ export function CourtIcon(props: IconProps) {
   return (
     <svg {...menuIcon} {...props}>
       <rect x="3" y="5" width="18" height="14" rx="1.5" />
-      <path d="M12 5v14M3 9.5h18M3 14.5h18" />
+      <path d="M12 5v14M8 5v14M16 5v14M3 12h5M16 12h5" />
     </svg>
   );
 }
