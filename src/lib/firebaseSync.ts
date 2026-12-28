@@ -166,6 +166,19 @@ export function subscribeToRemoteSession(sessionId: string, callback: (payload: 
 }
 
 /**
+ * Reports every change of this phone's connection to the database (Firebase's `.info/connected`): true once it is
+ * connected, false when it drops, and false at the start until it has connected. With no Firebase it reports nothing
+ * and the phone is treated as connected. Returns an unsubscribe function.
+ */
+export function subscribeToConnection(onChange: (connected: boolean) => void): () => void {
+  if (!firebaseConfigured || !database) return () => {};
+  const connectedRef = ref(database, ".info/connected");
+  const handle = (snapshot: { val: () => unknown }) => onChange(snapshot.val() === true);
+  onValue(connectedRef, handle);
+  return () => off(connectedRef, "value", handle);
+}
+
+/**
  * One-shot read of a session's name and schedule, so the join screen can say
  * which session the link opens before anyone picks a role. Both live inside
  * the world-readable `data` node. Never throws: with no Firebase, no such

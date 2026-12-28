@@ -85,6 +85,10 @@
   background: var(--sm-fill);
   color: var(--sm-text-2);
 }
+.offline {
+  background: var(--sm-danger-soft);
+  color: var(--sm-danger-text);
+}
 
 .progressTrack {
   margin-top: 6px;

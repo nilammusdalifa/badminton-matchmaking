@@ -17,6 +17,8 @@ interface HeaderProps {
   /** View-only: no "New session" button. */
   readOnly?: boolean;
   mode?: HeaderMode;
+  /** The connection to live sharing is lost: the badge says so in place of Live, Host or Watching. */
+  offline?: boolean;
 }
 
 const MODE_TAG: Record<Exclude<HeaderMode, "host">, { label: string; hint: string; tone: string }> = {
@@ -24,9 +26,10 @@ const MODE_TAG: Record<Exclude<HeaderMode, "host">, { label: string; hint: strin
   umpire: { label: copy.header.modeUmpire, hint: copy.header.modeUmpireHint, tone: "umpire" },
   watching: { label: copy.header.modeWatching, hint: copy.banner.viewOnly, tone: "watching" },
 };
+const OFFLINE_TAG = { label: copy.header.modeOffline, hint: copy.header.modeOfflineHint, tone: "offline" };
 
-export function Header({ sessionName, sessionSchedule, matchesCompleted, matchesTotal, progressWidth, needsSetup, onOpenSetup, readOnly, mode = "host" }: HeaderProps) {
-  const tag = mode === "host" ? null : MODE_TAG[mode];
+export function Header({ sessionName, sessionSchedule, matchesCompleted, matchesTotal, progressWidth, needsSetup, onOpenSetup, readOnly, mode = "host", offline = false }: HeaderProps) {
+  const tag = mode === "host" ? null : offline ? OFFLINE_TAG : MODE_TAG[mode];
   return (
     <header className={styles.header}>
       <div className={styles.inner}>

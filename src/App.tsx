@@ -1,4 +1,5 @@
 import { BottomNav } from "./components/BottomNav";
+import { ConnectionBanner } from "./components/ConnectionBanner";
 import { Header, type HeaderMode } from "./components/Header";
 import { RemoteGate } from "./components/RemoteGate";
 import { ReviewScreen } from "./components/ReviewScreen";
@@ -64,7 +65,8 @@ function App() {
       <div className={styles.blobCenter} />
       <div className={styles.dotGrid} />
 
-      <Header {...store.header} readOnly={isReadOnlyPlayer} mode={headerMode} />
+      <Header {...store.header} readOnly={isReadOnlyPlayer} mode={headerMode} offline={store.connection.offline} />
+      <ConnectionBanner offline={store.connection.offline} mode={headerMode} lastOnlineAt={store.connection.lastOnlineAt} />
 
       {!remote.isRemoteMode && store.library.notice && (
         <div className={styles.photoBanner} role="status">

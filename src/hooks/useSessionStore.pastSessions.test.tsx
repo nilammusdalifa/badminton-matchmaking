@@ -30,6 +30,8 @@ vi.mock("../lib/firebaseSync", async (orig) => {
     pushSessionOwnership: (id: string, pin: string, uid: string) => void fb.ownership.push({ id, pin, uid }),
     // the server confirms a final copy once it has been accepted
     confirmSessionEnded: async (id: string) => fb.pushes.some((p) => p.id === id && p.mine.sessionEnded),
+    // live sharing's connection is not under test here: the phone counts as connected
+    subscribeToConnection: () => () => {},
     subscribeToRemoteSession: (id: string, cb: (p: unknown) => void) => {
       fb.listeners[id] = cb;
       return () => void fb.unsubscribed.push(id);

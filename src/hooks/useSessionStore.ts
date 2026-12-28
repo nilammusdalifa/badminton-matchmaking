@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
 import { auth, database, firebaseConfigured } from "../lib/firebase";
-import { claimUmpireAccess, fetchSessionLabel } from "../lib/firebaseSync";
+import { claimUmpireAccess, fetchSessionLabel, subscribeToConnection } from "../lib/firebaseSync";
+import { useConnectionStatus } from "./useConnectionStatus";
 import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutLocalFields, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
@@ -466,6 +467,8 @@ export function useSessionStore() {
 
   // Saving to and listening to the shared copy lives in useLiveSync; the store
   // only says how a synced copy reaches the screen.
+  // Whether this phone can reach live sharing: shown as "Offline" in the header, with a line under it.
+  const connection = useConnectionStatus(subscribeToConnection);
   const { authReady, remoteConnected, remoteMissing, sendLatest, takeSyncBase, onUmpireClaimed } = useLiveSync({
     sessionId: state.sessionId,
     sessionPin: state.sessionPin,
@@ -3566,6 +3569,7 @@ export function useSessionStore() {
       onCloseImage: closeRankingsImage,
     },
 
+    connection,
     toast: {
       message: state.toastMsg,
       aboveSheet: sheetOpen,

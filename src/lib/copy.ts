@@ -80,9 +80,17 @@ export const copy = {
     modeUmpire: "Host",
     modeUmpireHint: "You can enter scores and start matches.",
     modeWatching: "Watching",
+    /** In place of the three above while the connection is lost. */
+    modeOffline: "Offline",
+    modeOfflineHint: "No connection to live sharing.",
   },
   banner: {
     viewOnly: "View only · Only the owner and host can edit",
+    /** A watching player has lost the connection: what is on screen may be old. */
+    offlineWatching: (time: string) => `No connection. Last updated ${time}.`,
+    offlineNoTime: "No connection. What you see may be old.",
+    /** The owner or a host has lost the connection: nothing is lost, it is sent when it is back. */
+    offlineHost: "Saved on this phone. Will send when you're back online.",
     photo: (minutesLeft: number) => `${minutesLeft} min left. Time for a group photo!`,
     courtClosesSoon: (name: string, at: string, minutes: number) => `${name} closes at ${at} (${minutes} min). It pauses once idle.`,
     courtClosed: (name: string, at: string) => `${name} closed at ${at}. It pauses after this match.`,

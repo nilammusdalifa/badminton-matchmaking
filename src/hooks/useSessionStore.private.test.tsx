@@ -15,6 +15,8 @@ vi.mock("../lib/firebaseSync", async (orig) => {
   return {
     ...real,
     pushSessionOwnership: (id: string, pin: string) => void fb.owned.push(`${id}/${pin}`),
+    // live sharing's connection is not under test here: the phone counts as connected
+    subscribeToConnection: () => () => {},
     subscribeToRemoteSession: (id: string, cb: (p: unknown) => void) => {
       fb.listeners[id] = cb;
       return () => {};
