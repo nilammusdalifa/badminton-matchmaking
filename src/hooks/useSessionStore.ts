@@ -578,6 +578,16 @@ export function useSessionStore() {
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // A tab, or the results screen, opens at the top: the page keeps one scroll position for every screen, so without
+  // this Rankings opens where Manage was left, and the results open past the winners.
+  const lastScreenRef = useRef(`${state.activeTab}|${state.sessionEnded}`);
+  useEffect(() => {
+    const screen = `${state.activeTab}|${state.sessionEnded}`;
+    if (screen === lastScreenRef.current) return;
+    lastScreenRef.current = screen;
+    window.scrollTo(0, 0);
+  }, [state.activeTab, state.sessionEnded]);
+
   // First load with nothing set up yet (no courts) — open the New Session
   // wizard automatically instead of leaving the organizer on a blank screen.
   // Runs once on mount; closing it without finishing won't reopen it until
