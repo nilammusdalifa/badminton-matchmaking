@@ -386,7 +386,14 @@ export function useSessionStore() {
     return { ...base, ...withoutLocalFields(persisted), sessionId };
   });
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
-  const shareCardRef = useRef<HTMLDivElement>(null);
+  const shareCardRef = useRef<HTMLDivElement | null>(null);
+  // The picture card sits in a window that is fetched when first opened, so it can appear a moment after the window
+  // is asked for. `shareCardReady` says when it is there, so the image is made then and not before (see below).
+  const [shareCardReady, setShareCardReady] = useState(false);
+  const setShareCard = useCallback((node: HTMLDivElement | null) => {
+    shareCardRef.current = node;
+    setShareCardReady(node !== null);
+  }, []);
 
   // ---- live sharing (Firebase) ------------------------------------------
   // `?view=<sessionId>` in the URL means this load is someone joining a
@@ -3332,8 +3339,10 @@ export function useSessionStore() {
       setShareFallbackUrl(null);
       return;
     }
-    let cancelled = false;
     shareBlobRef.current = null;
+    // Waiting for the card to be on the page: the effect runs again the moment it is.
+    if (!shareCardReady) return;
+    let cancelled = false;
     renderRankingsImage()
       .then((blob) => {
         if (!cancelled) shareBlobRef.current = blob;
@@ -3342,7 +3351,7 @@ export function useSessionStore() {
     return () => {
       cancelled = true;
     };
-  }, [state.shareRankingsOpen, shareCardKey, renderRankingsImage]);
+  }, [state.shareRankingsOpen, shareCardReady, shareCardKey, renderRankingsImage]);
 
   return {
     isActiveMode: !state.sessionEnded,
@@ -3649,7 +3658,7 @@ export function useSessionStore() {
       matchesCompleted: state.completedCount,
       close: closeShareRankings,
       download: downloadRankingsImage,
-      cardRef: shareCardRef,
+      cardRef: setShareCard,
       photo: sharePhoto?.url ?? null,
       onPickPhoto: pickSharePhoto,
       onClearPhoto: clearSharePhoto,

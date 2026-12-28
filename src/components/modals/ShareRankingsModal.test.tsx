@@ -29,7 +29,7 @@ function props(overrides: Partial<Props> = {}): Props {
     matchesCompleted: 8,
     close: vi.fn(),
     download: vi.fn(),
-    cardRef: { current: null },
+    cardRef: () => {},
     photo: null,
     onPickPhoto: vi.fn(),
     onClearPhoto: vi.fn(),
