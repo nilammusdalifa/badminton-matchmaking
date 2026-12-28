@@ -268,7 +268,7 @@ describe("leaving the wizard without starting", () => {
   });
 });
 
-describe("Erase results & restart", () => {
+describe("Erase results", () => {
   beforeEach(() => {
     fb.listeners = {};
     fb.unsubscribed = [];

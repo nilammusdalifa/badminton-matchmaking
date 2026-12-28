@@ -70,7 +70,7 @@ describe("ManageTab", () => {
     expect(at("Live sharing")).toBeLessThan(at("Partner requests"));
     expect(at("Partner requests")).toBeLessThan(at("Courts"));
     expect(at("Courts")).toBeLessThan(at("End & see results"));
-    expect(at("End & see results")).toBeLessThan(at("Erase results & restart"));
+    expect(at("End & see results")).toBeLessThan(at("Erase results"));
   });
 
   it("has a single add-player form, the one under the roster's + Add player", () => {
