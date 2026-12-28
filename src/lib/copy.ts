@@ -814,9 +814,15 @@ export const copy = {
   // ---- confirm tiers ----------------------------------------------------------
   confirmTiers: {
     title: "Confirm tiers",
+    /** The one-line summary on the Session tab; the list of players opens from Review. */
+    summary: (n: number) => (n === 1 ? "1 tier is a guess" : `${n} tiers are guesses`),
+    /** Under the summary: what a guess means for the matches. */
+    summaryHint: "Teams use the tier shown until you confirm it.",
+    review: "Review",
+    close: "Close",
     hint: "Tap each player's tier to confirm it, even if it is already the one shown. You can start a match any time.",
     pickFor: (name: string) => `Tier for ${name}`,
-    confirmAll: "Confirm all as listed",
+    confirmAll: "Confirm all",
   },
 
   // ---- toasts -------------------------------------------------------------

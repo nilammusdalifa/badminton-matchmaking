@@ -52,6 +52,9 @@ export function SessionTab({
   onConfirmAllTiers,
   confirmTiers = [],
   onConfirmListed = () => {},
+  tiersReviewOpen = false,
+  onReviewTiers = () => {},
+  onCloseTiersReview = () => {},
   newLink = null,
   scoresToAdd,
   hideTier,
@@ -265,7 +268,7 @@ export function SessionTab({
           </div>
         </section>
       )}
-      {!readOnly && <ConfirmTiersCard rows={confirmTiers} onConfirmAll={onConfirmListed} />}
+      {!readOnly && <ConfirmTiersCard rows={confirmTiers} onConfirmAll={onConfirmListed} reviewOpen={tiersReviewOpen} onReview={onReviewTiers} onCloseReview={onCloseTiersReview} />}
       <div className={styles.section}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{copy.session.live}</h1>

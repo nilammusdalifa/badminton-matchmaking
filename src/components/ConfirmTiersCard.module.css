@@ -1,14 +1,17 @@
+/* One short row, so the courts below it stay on screen however many tiers are guesses. */
 .card {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 14px;
   background: var(--sm-accent-2-soft);
   border: 1px solid var(--sm-accent-2-border);
   border-radius: var(--sm-radius-card);
 }
-.title { font-weight: 800; font-size: 15px; }
-.hint { font-size: 14px; color: var(--sm-text-3); margin-top: -6px; }
+.text { flex: 1 1 auto; min-width: 0; }
+.title { font-weight: 800; font-size: 15px; line-height: 1.25; }
+.hint { font-size: 14px; line-height: 1.3; color: var(--sm-text-3); margin-top: 1px; }
+.sheetHint { font-size: 14px; color: var(--sm-text-3); }
 /* the name above the four tiers, so 320px never has to fit both side by side */
 .row {
   display: flex;
@@ -18,3 +21,10 @@
   border-top: 1px solid var(--sm-border-soft);
 }
 .name { font-weight: 800; font-size: 15px; overflow-wrap: anywhere; }
+
+/* Too narrow for the text and two buttons side by side: the buttons go under it. */
+@media (max-width: 340px) {
+  .card { flex-wrap: wrap; }
+  .text { flex-basis: 100%; }
+  .card > button { flex: 1 1 0; }
+}

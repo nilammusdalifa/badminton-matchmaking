@@ -210,6 +210,8 @@ interface AppState {
   requestA: string;
   requestB: string;
   shareRankingsOpen: boolean;
+  /** The list of players whose tier is a guess (Review on the Confirm tiers row) is open. */
+  tiersReviewOpen: boolean;
   /** The live link of a session just started, shown with a copy button because the old link no longer follows new nights. */
   newLinkUrl: string | null;
   /** This device's own identity for live sharing — stable across refreshes
@@ -276,6 +278,7 @@ function initialState(): AppState {
     requestA: "",
     requestB: "",
     shareRankingsOpen: false,
+    tiersReviewOpen: false,
     newLinkUrl: null,
   };
 }
@@ -587,7 +590,8 @@ export function useSessionStore() {
     state.editCourtId !== null ||
     state.editQueueIndex !== null ||
     state.setupOpen ||
-    state.shareRankingsOpen;
+    state.shareRankingsOpen ||
+    state.tiersReviewOpen;
   const sheetWasOpenRef = useRef(sheetOpen);
   useEffect(() => {
     if (sheetOpen && !sheetWasOpenRef.current) {
@@ -1669,6 +1673,13 @@ export function useSessionStore() {
       }));
   }, [canSetup, state.players, state.matches, confirmTier, setPlayerTier]);
   const confirmListed = useCallback(() => confirmTiers(confirmTiersVM.map((c) => c.id)), [confirmTiers, confirmTiersVM]);
+  const reviewTiers = useCallback(() => setState((s) => ({ ...s, tiersReviewOpen: true })), []);
+  const closeTiersReview = useCallback(() => setState((s) => (s.tiersReviewOpen ? { ...s, tiersReviewOpen: false } : s)), []);
+  // The list closes by itself once nobody is left in it, so it can't stay open over an empty card or reopen for a late arrival.
+  const nobodyToConfirm = confirmTiersVM.length === 0;
+  useEffect(() => {
+    if (nobodyToConfirm) closeTiersReview();
+  }, [nobodyToConfirm, closeTiersReview]);
 
   // ---- regulars: the picker, and the Regulars screen in Manage ------------------------
   const regularTierText = (r: Regular) => (r.tierConfirmed ? r.tier : r.tier + "?");
@@ -3255,6 +3266,9 @@ export function useSessionStore() {
       onConfirmAllTiers: confirmTiers,
       confirmTiers: confirmTiersVM,
       onConfirmListed: confirmListed,
+      tiersReviewOpen: state.tiersReviewOpen && !nobodyToConfirm,
+      onReviewTiers: reviewTiers,
+      onCloseTiersReview: closeTiersReview,
       scoresToAdd: scoresToAddVM,
       playersCount: state.players.length,
       courtsCount: state.courts.length,

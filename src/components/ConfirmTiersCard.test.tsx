@@ -6,13 +6,40 @@ import { copy } from "../lib/copy";
 import { ConfirmTiersCard } from "./ConfirmTiersCard";
 
 const row = (over: Partial<ConfirmTierEntry> = {}): ConfirmTierEntry => ({ id: "a", name: "Gita", level: "B", onSet: () => {}, ...over });
+const noop = () => {};
+const card = (over: Partial<Parameters<typeof ConfirmTiersCard>[0]> = {}) => (
+  <ConfirmTiersCard rows={[row()]} onConfirmAll={noop} reviewOpen={false} onReview={noop} onCloseReview={noop} {...over} />
+);
 
 afterEach(cleanup);
 
 describe("ConfirmTiersCard", () => {
-  it("shows each player with the four tiers, the listed one marked", () => {
-    render(<ConfirmTiersCard rows={[row()]} onConfirmAll={() => {}} />);
-    expect(screen.getByText(copy.confirmTiers.title)).toBeTruthy();
+  it("is one short row: how many tiers are guesses, Review and Confirm all, no player list", () => {
+    render(card({ rows: [row(), row({ id: "b", name: "Hana" }), row({ id: "c", name: "Indra" })] }));
+    expect(screen.getByText(copy.confirmTiers.summary(3))).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.confirmTiers.review })).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.confirmTiers.confirmAll })).toBeTruthy();
+    expect(screen.queryByText("Gita")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says 'is a guess' for one player", () => {
+    render(card());
+    expect(screen.getByText(copy.confirmTiers.summary(1))).toBeTruthy();
+    expect(copy.confirmTiers.summary(1)).toBe("1 tier is a guess");
+    expect(copy.confirmTiers.summary(18)).toBe("18 tiers are guesses");
+  });
+
+  it("Review asks to open the list", () => {
+    const onReview = vi.fn();
+    render(card({ onReview }));
+    fireEvent.click(screen.getByRole("button", { name: copy.confirmTiers.review }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("the list shows each player with the four tiers, the listed one marked", () => {
+    render(card({ reviewOpen: true }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Gita")).toBeTruthy();
     const group = screen.getByRole("group", { name: copy.confirmTiers.pickFor("Gita") });
     const buttons = Array.from(group.querySelectorAll("button"));
@@ -22,27 +49,39 @@ describe("ConfirmTiersCard", () => {
 
   it("one tap on the tier already marked still confirms it", () => {
     const onSet = vi.fn();
-    render(<ConfirmTiersCard rows={[row({ onSet })]} onConfirmAll={() => {}} />);
+    render(card({ rows: [row({ onSet })], reviewOpen: true }));
     fireEvent.click(screen.getByRole("button", { name: "B" }));
     expect(onSet).toHaveBeenCalledWith("B");
   });
 
   it("taps another tier to change and confirm it", () => {
     const onSet = vi.fn();
-    render(<ConfirmTiersCard rows={[row({ onSet })]} onConfirmAll={() => {}} />);
+    render(card({ rows: [row({ onSet })], reviewOpen: true }));
     fireEvent.click(screen.getByRole("button", { name: "A" }));
     expect(onSet).toHaveBeenCalledWith("A");
   });
 
-  it("has Confirm all as listed", () => {
+  it("the list can be closed", () => {
+    const onCloseReview = vi.fn();
+    render(card({ reviewOpen: true, onCloseReview }));
+    fireEvent.click(screen.getByRole("button", { name: copy.confirmTiers.close }));
+    expect(onCloseReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("has Confirm all, on the row and in the list", () => {
     const onConfirmAll = vi.fn();
-    render(<ConfirmTiersCard rows={[row(), row({ id: "b", name: "Hana" })]} onConfirmAll={onConfirmAll} />);
+    const { unmount } = render(card({ rows: [row(), row({ id: "b", name: "Hana" })], onConfirmAll }));
     fireEvent.click(screen.getByRole("button", { name: copy.confirmTiers.confirmAll }));
     expect(onConfirmAll).toHaveBeenCalledTimes(1);
+    unmount();
+    render(card({ rows: [row(), row({ id: "b", name: "Hana" })], onConfirmAll, reviewOpen: true }));
+    const buttons = screen.getAllByRole("button", { name: copy.confirmTiers.confirmAll });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(onConfirmAll).toHaveBeenCalledTimes(2);
   });
 
   it("is gone when nobody is left", () => {
-    const { container } = render(<ConfirmTiersCard rows={[]} onConfirmAll={() => {}} />);
+    const { container } = render(card({ rows: [], reviewOpen: true }));
     expect(container.textContent).toBe("");
   });
 });

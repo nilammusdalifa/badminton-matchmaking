@@ -102,6 +102,31 @@ describe("Confirm tiers", () => {
     expect(both).toEqual([]);
   });
 
+  it("the list opens from Review, keeps messages off its buttons, and closes by itself when the last tier is confirmed", () => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    save([guess("g1", "Gita", "B"), guess("g2", "Hana", "C"), sure("s1", "Andi", "A"), sure("s2", "Budi", "B")]);
+    const { result } = renderHook(() => useSessionStore());
+    expect(result.current.session.tiersReviewOpen).toBe(false);
+    act(() => result.current.session.onReviewTiers());
+    expect(result.current.session.tiersReviewOpen).toBe(true);
+    expect(result.current.toast.aboveSheet).toBe(true);
+    act(() => result.current.session.confirmTiers.find((c) => c.id === "g1")!.onSet("B"));
+    expect(result.current.session.tiersReviewOpen).toBe(true);
+    act(() => result.current.session.confirmTiers.find((c) => c.id === "g2")!.onSet("C"));
+    expect(ids(result)).toEqual([]);
+    expect(result.current.session.tiersReviewOpen).toBe(false);
+    expect(result.current.toast.aboveSheet).toBe(false);
+  });
+
+  it("the list can be closed without confirming anyone", () => {
+    save(roster());
+    const { result } = renderHook(() => useSessionStore());
+    act(() => result.current.session.onReviewTiers());
+    act(() => result.current.session.onCloseTiersReview());
+    expect(result.current.session.tiersReviewOpen).toBe(false);
+    expect(ids(result).sort()).toEqual(["g1", "g2", "g5"]);
+  });
+
   it("is empty for someone only watching a link", () => {
     save(roster());
     window.history.replaceState(null, "", "/?view=s-someone");
