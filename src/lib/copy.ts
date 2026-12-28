@@ -303,7 +303,7 @@ export const copy = {
             ? `Same score as ${other}, but has won a bigger share of their matches.`
             : reason === "matches played"
               ? `Same score as ${other}, but has played more matches.`
-              : `Same score as ${other}. Listed first because their name comes first.`,
+              : `Same score as ${other}, so the alphabet decides: this name comes first.`,
       below: (other: string, reason: "exact score" | "win rate" | "matches played" | "name") =>
         reason === "exact score"
           ? `Same score as ${other} on screen. ${other} is a little higher before it is rounded.`
@@ -311,7 +311,7 @@ export const copy = {
             ? `Same score as ${other}, who has won a bigger share of their matches.`
             : reason === "matches played"
               ? `Same score as ${other}, who has played more matches.`
-              : `Same score as ${other}, whose name comes first.`,
+              : `Same score as ${other}, so the alphabet decides: ${other} comes first.`,
     },
 
     detail: {
