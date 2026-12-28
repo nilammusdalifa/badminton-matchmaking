@@ -108,6 +108,28 @@ while session_tries < 20:
 check("session reached 20 tries", session_tries, 20)
 check("a 21st try from a brand-new device is refused", attempt("fresh", 1, "222222"), "denied")
 check("an umpire already in keeps saving while the session is locked", call("PUT", f"{S}/data", "u", {"rev": 100}), "ok")
+
+# Live points: the running score of a match, kept apart from the session copy. Anyone may read; only those who may save
+# the night may write, and only whole numbers 0-99 with no extra fields.
+L = f"{S}/live/m1798000000000"
+pts = {"s1": 12, "s2": 9, "by": "phone1", "at": TS}
+check("the owner sends live points", call("PUT", L, "owner", pts), "ok")
+check("an umpire with a current claim sends live points", call("PUT", L, "u", {**pts, "s1": 13}), "ok")
+check("someone who only watches can't send live points", call("PUT", L, "viewer", {**pts, "s1": 14}), "denied")
+check("anyone signed in can read live points", call("GET", f"{S}/live", "viewer"), "ok")
+check("points must be whole numbers", call("PUT", L, "owner", {**pts, "s1": 1.5}), "denied")
+check("points can't be negative", call("PUT", L, "owner", {**pts, "s2": -1}), "denied")
+check("points can't pass 99", call("PUT", L, "owner", {**pts, "s1": 100}), "denied")
+check("points can't be text", call("PUT", L, "owner", {**pts, "s1": "12"}), "denied")
+check("an entry can't carry extra fields", call("PUT", L, "owner", {**pts, "note": "hi"}), "denied")
+check("an entry needs all its fields", call("PUT", L, "owner", {"s1": 1, "s2": 2}), "denied")
+check("the time can't be made up", call("PUT", L, "owner", {**pts, "at": 5}), "denied")
+check("the match id can't be odd", call("PUT", f"{S}/live/bad.id", "owner", pts), "denied")
+check("the owner removes an entry", call("DELETE", L, "owner"), "ok")
+check("someone who only watches can't remove an entry", call("DELETE", L, "viewer"), "denied")
+call("PUT", L, "owner", pts)
+check("owner changes PIN to 333333", call("PUT", f"{S}/pin", "owner", "333333"), "ok")
+check("after the PIN change a stale umpire can't send live points", call("PUT", L, "u", {**pts, "s1": 15}), "denied")
 call("DELETE", S)
 
 for r in results:

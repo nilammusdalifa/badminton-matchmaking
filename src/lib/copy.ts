@@ -242,6 +242,8 @@ export const copy = {
     emptyStart: "No matches yet. Start one on the Session tab.",
     heading: (num: number, court: string) => `Match ${num} · ${court}`,
     live: "Live",
+    /** Shown instead of a score while a phone has no live points for a running match. */
+    inPlay: "In play",
     notFinished: "Not finished",
     started: (when: string) => `Started ${when}`,
     endedEarly: "Ended early · not counted",

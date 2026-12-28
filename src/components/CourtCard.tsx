@@ -50,7 +50,9 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                 <div className={styles.teamP1}>{match.t1p2}</div>
               </div>
               <div className={styles.scoreCol}>
-                {match.resultMode === "score" ? (
+                {match.resultMode === "score" && !match.pointsKnown ? (
+                  <div className={styles.scoreVs}>{copy.matches.inPlay}</div>
+                ) : match.resultMode === "score" ? (
                   <div className={styles.score}>
                     <span>{match.s1}</span>
                     <span className={styles.scoreDash}>–</span>

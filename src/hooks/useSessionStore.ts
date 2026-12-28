@@ -3,6 +3,8 @@ import { MATCHES_INIT, PAUSE_LABELS, PLAYERS_INIT } from "../data/seed";
 import { auth, database, firebaseConfigured } from "../lib/firebase";
 import { claimUmpireAccess, fetchSessionLabel, subscribeToConnection } from "../lib/firebaseSync";
 import { useConnectionStatus } from "./useConnectionStatus";
+import { useLivePoints } from "./useLivePoints";
+import { withHeldPoints } from "../lib/livePoints";
 import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdentity, saveUmpireSession, STORAGE_KEY, withoutLocalFields, type PersistedState } from "../lib/persistence";
 import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
@@ -346,8 +348,12 @@ function persistedOf(s: AppState): PersistedState {
 
 /** A copy that arrived from the server (or another tab) put on screen. While the wizard is open it belongs to the night
  * that was put away, not to the new night being set up, so it goes there and the draft is left as it is. */
-function withSharedCopy(s: AppState, next: PersistedState): AppState {
-  const shared = withListDefaults(withoutLocalFields(next));
+/** `holdPoints`: the copy comes from the database, whose points for a match being played are only whatever was there
+ * when it was last saved. This phone's own points for it stay (see `withHeldPoints`). Off for a copy another tab of
+ * this phone saved: that one is this phone's own, and newer. */
+function withSharedCopy(s: AppState, next: PersistedState, holdPoints = true): AppState {
+  const fresh = withListDefaults(withoutLocalFields(next));
+  const shared = holdPoints ? { ...fresh, matches: withHeldPoints(fresh.matches, s.setupBackup ? s.setupBackup.matches : s.matches) } : fresh;
   if (!s.setupBackup) return { ...s, ...shared };
   const { players, matches, courts, completedCount, sessionName, sessionSchedule, sessionEnded, sessionResultMode, requestedPairs, queue, photoReminderShown, ...settings } = shared;
   return { ...s, ...settings, setupBackup: { players, matches, courts, completedCount, sessionName, sessionSchedule, sessionEnded, sessionResultMode, requestedPairs, queue, photoReminderShown } };
@@ -479,7 +485,9 @@ export function useSessionStore() {
     showServerCopy: (next) =>
       setState((s) => {
         if (s.setupBackup) return withSharedCopy(s, next);
-        const merged = { ...s, ...withListDefaults(withoutLocalFields(next)) };
+        const incoming = withListDefaults(withoutLocalFields(next));
+        // points of a match being played are not taken from a copy: they come live (see useLivePoints)
+        const merged = { ...s, ...incoming, matches: withHeldPoints(incoming.matches, s.matches) };
         // A scorekeeper sheet left open on a match another device just changed
         // must show the merged points — otherwise its next +1 or Undo would
         // write the old ones back over them.
@@ -497,6 +505,27 @@ export function useSessionStore() {
       setRemoteRoleStep("pin");
       setRemotePinError(copy.gate.pinChanged);
     },
+  });
+
+  // Live points: the running score of a match travels on its own path, apart from the session copy. The phone that scores
+  // sends it, every phone reads it, and a viewer shows "In play" until there are points to show.
+  const applyRemotePoints = useCallback((matchId: string, p: { s1: number; s2: number }) => {
+    setState((s) => {
+      const m = s.matches.find((x) => x.id === matchId);
+      if (!m || m.status !== "in_progress" || (m.s1 === p.s1 && m.s2 === p.s2)) return s;
+      const next = { ...s, matches: applyLiveScore(s.matches, matchId, p.s1, p.s2, null) };
+      // an open scorekeeper sheet on that match shows the new points; who serves can't be worked out across a jump, so it asks again
+      if (s.scorekeeperMatchId !== matchId) return next;
+      return { ...next, scorekeeperT1: p.s1, scorekeeperT2: p.s2, scorekeeperServe: null, scorekeeperHistory: [skStep(p.s1, p.s2, null)] };
+    });
+  }, []);
+  const { liveIds } = useLivePoints({
+    sessionId: isRemoteMode ? (remoteRole ? viewSessionId : null) : state.sessionId,
+    enabled: firebaseConfigured && authReady && !adoptOnly,
+    canWrite: isRemoteMode ? remoteRole === "umpire" : !seatLost,
+    // while the New session wizard is open, the night that is still running is the one put away
+    matches: state.setupBackup ? state.setupBackup.matches : state.matches,
+    onRemotePoints: applyRemotePoints,
   });
 
   // Final copies of nights that moved to a new link, waiting to reach their old link
@@ -702,7 +731,7 @@ export function useSessionStore() {
         }
         return;
       }
-      setState((s) => withSharedCopy(s, persisted));
+      setState((s) => withSharedCopy(s, persisted, false));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -2743,6 +2772,11 @@ export function useSessionStore() {
   const playsAgainAt = longestRunning ? upcoming.groups.findIndex((ids) => ids.some((id) => longestFour.includes(id))) : -1;
   const playsAgain: CourtViewModel["playsAgain"] = playsAgainAt === 0 ? "next" : playsAgainAt > 0 ? "afterNext" : undefined;
 
+  /** Whether this phone has real points to show for a running match. The phone that runs the night (the owner) always
+   * does; a phone that only follows it knows them once an entry came through `live` or the points moved off 0–0, and
+   * until then shows "In play": a 0–0 there could be a stale copy of a match that is already well on. */
+  const pointsKnownFor = useCallback((m: Match) => !isRemoteMode || liveIds.has(m.id) || m.s1 + m.s2 > 0, [isRemoteMode, liveIds]);
+
   const courtsVM = useMemo<CourtViewModel[]>(() => {
     const claimed: string[] = [];
     const now = new Date();
@@ -2771,6 +2805,7 @@ export function useSessionStore() {
             t2p2: t2[1],
             s1: activeMatch.s1,
             s2: activeMatch.s2,
+            pointsKnown: pointsKnownFor(activeMatch),
             resultMode,
             onEnterScore: () => openScorekeeper(activeMatch.id),
             onWinT1: () => quickWin(activeMatch.id, "t1"),
@@ -2842,6 +2877,7 @@ export function useSessionStore() {
     state.courts,
     state.matches,
     state.queue.length,
+    pointsKnownFor,
     livePlayers,
     suggestions,
     state.tick,
@@ -3073,7 +3109,7 @@ export function useSessionStore() {
         status: m.status,
         t1Names: t1.join(" & "),
         t2Names: t2.join(" & "),
-        score: resultMode === "score" ? m.s1 + "–" + m.s2 : "",
+        score: resultMode === "score" ? (m.status === "in_progress" && !pointsKnownFor(m) ? copy.matches.inPlay : m.s1 + "–" + m.s2) : "",
         winner,
         // A tie is only meaningful where there's a real score to tie with —
         // a "winner only"/"none" match's nominal 0-0/1-0 stand-ins would
@@ -3092,7 +3128,7 @@ export function useSessionStore() {
     });
     // state.tick keeps "20 min ago" current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.matches, state.courts, state.players, state.tick, nightOver, openScorekeeper, openDeleteMatchConfirm, changeWinner]);
+  }, [state.matches, state.courts, state.players, state.tick, nightOver, openScorekeeper, openDeleteMatchConfirm, changeWinner, pointsKnownFor]);
 
   const requestedPairsVM = useMemo<RequestedPairEntry[]>(
     () =>

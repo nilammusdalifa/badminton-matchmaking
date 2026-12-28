@@ -128,6 +128,8 @@ export interface CourtViewModel {
     t2p2: string;
     s1: number;
     s2: number;
+    /** False on a phone that follows the night and has no live points for this match yet: show "In play", not 0–0. */
+    pointsKnown: boolean;
     resultMode: ResultMode;
     onEnterScore: () => void;
     onWinT1: () => void;

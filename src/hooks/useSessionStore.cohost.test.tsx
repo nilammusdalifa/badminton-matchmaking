@@ -42,7 +42,9 @@ vi.mock("firebase/auth", () => ({
 }));
 vi.mock("firebase/database", () => ({
   ref: (_db: unknown, path: string) => ({ path }),
-  onValue: (_r: unknown, cb: (s: { val: () => boolean }) => void) => {
+  onValue: (r: { path: string }, cb: (s: { val: () => boolean }) => void) => {
+    // only the connection flag is faked here; other listeners (live points) get nothing
+    if (r.path !== ".info/connected") return () => {};
     fb.connectedCb = cb;
     cb({ val: () => fb.connected });
     return () => {};

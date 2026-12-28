@@ -57,6 +57,28 @@
           ".write": "auth != null && !data.exists() && root.child('sessions').child($sessionId).child('ownerUid').val() === auth.uid",
           ".validate": "newData.isString() && newData.val().matches(/^g[a-z0-9]{6,40}$/)",
           ".read": "auth != null"
+        },
+        "live": {
+          ".read": true,
+          "$matchId": {
+            ".write": "(root.child('sessions').child($sessionId).child('ownerUid').exists() && auth.uid === root.child('sessions').child($sessionId).child('ownerUid').val()) || (root.child('sessions').child($sessionId).child('pin').exists() && root.child('sessions').child($sessionId).child('editorClaims').child(auth.uid).val() === root.child('sessions').child($sessionId).child('pin').val()) || (auth != null && root.child('sessions').child($sessionId).child('groupId').exists() && (root.child('groups').child(root.child('sessions').child($sessionId).child('groupId').val()).child('ownerUid').val() === auth.uid || root.child('groups').child(root.child('sessions').child($sessionId).child('groupId').val()).child('cohostUid').val() === auth.uid))",
+            ".validate": "$matchId.matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.hasChildren(['s1', 's2', 'by', 'at'])",
+            "s1": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+            },
+            "s2": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+            },
+            "by": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+            },
+            "at": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     },
