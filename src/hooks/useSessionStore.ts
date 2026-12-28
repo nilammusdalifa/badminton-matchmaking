@@ -204,6 +204,8 @@ interface AppState {
   newPlayerName: string;
   newPlayerLevel: SkillLevel;
   toastMsg: string | null;
+  /** What "Undo" on the pop-up message puts back: a one-tap result (see quickWin) and the four players as they were. */
+  undoWin: UndoWin | null;
   confirmAction: "end" | "reset" | "deleteMatch" | null;
   pendingDeleteMatchId: string | null;
   requestedPairs: [string, string][];
@@ -272,6 +274,7 @@ function initialState(): AppState {
     newPlayerName: "",
     newPlayerLevel: "B",
     toastMsg: null,
+    undoWin: null,
     confirmAction: null,
     pendingDeleteMatchId: null,
     requestedPairs: [],
@@ -312,6 +315,13 @@ function nightState(s: AppState): AppState {
 }
 
 /** The shared copy of a night, as it is saved and sent. */
+/** How long Undo stays on the saved-result message. */
+const UNDO_WINDOW_MS = 6000;
+interface UndoWin {
+  matchId: string;
+  before: Player[];
+}
+
 function persistedOf(s: AppState): PersistedState {
   return {
     players: s.players,
@@ -384,10 +394,11 @@ export function useSessionStore() {
   const [remoteChecking, setRemoteChecking] = useState(false);
   const [remoteSessionLabel, setRemoteSessionLabel] = useState<{ name: string; schedule: string } | null>(null);
 
-  const showToast = useCallback((msg: string, durationMs = 2400) => {
+  // A message belongs to one thing: a newer message, or the time running out, takes its Undo away with it.
+  const showToast = useCallback((msg: string, durationMs = 2400, undo?: UndoWin) => {
     clearTimeout(toastTimer.current);
-    setState((s) => ({ ...s, toastMsg: msg }));
-    toastTimer.current = setTimeout(() => setState((s) => ({ ...s, toastMsg: null })), durationMs);
+    setState((s) => ({ ...s, toastMsg: msg, undoWin: undo ?? null }));
+    toastTimer.current = setTimeout(() => setState((s) => ({ ...s, toastMsg: null, undoWin: null })), durationMs);
   }, []);
 
   // The phone's own library (regulars and past sessions): never part of the live session or sent to Firebase.
@@ -596,7 +607,7 @@ export function useSessionStore() {
   useEffect(() => {
     if (sheetOpen && !sheetWasOpenRef.current) {
       clearTimeout(toastTimer.current);
-      setState((s) => (s.toastMsg === null ? s : { ...s, toastMsg: null }));
+      setState((s) => (s.toastMsg === null ? s : { ...s, toastMsg: null, undoWin: null }));
     }
     sheetWasOpenRef.current = sheetOpen;
   }, [sheetOpen]);
@@ -996,9 +1007,47 @@ export function useSessionStore() {
           completedCount: s.completedCount + 1,
         };
       });
-      showToast(copy.toast.resultSaved);
+      // the four as they were, for Undo
+      const ids = current ? [...current.t1, ...current.t2] : [];
+      showToast(copy.toast.resultSaved, UNDO_WINDOW_MS, { matchId, before: state.players.filter((p) => ids.includes(p.id)) });
     },
-    [state.matches, showToast],
+    [state.matches, state.players, showToast],
+  );
+  // Undo of a one-tap result: the match goes back on its court, with the four players as they were before the tap.
+  // Only while nothing else has started with those players or on that court (a newer message would have taken Undo away
+  // already; this is the last guard).
+  const undoQuickWin = useCallback(() => {
+    const undo = state.undoWin;
+    if (!undo) return;
+    const m = state.matches.find((x) => x.id === undo.matchId);
+    if (!m || m.status !== "completed") return;
+    const ids = [...m.t1, ...m.t2];
+    const taken = state.matches.some((x) => x.id !== m.id && x.status === "in_progress" && (x.courtId === m.courtId || ids.some((id) => [...x.t1, ...x.t2].includes(id))));
+    if (taken) {
+      showToast(copy.toast.undoTaken);
+      return;
+    }
+    clearTimeout(toastTimer.current);
+    setState((s) => ({
+      ...s,
+      matches: s.matches.map((x) => (x.id === undo.matchId ? { ...x, s1: 0, s2: 0, status: "in_progress" as const } : x)),
+      players: s.players.map((p) => undo.before.find((b) => b.id === p.id) ?? p),
+      completedCount: Math.max(0, s.completedCount - 1),
+      toastMsg: null,
+      undoWin: null,
+    }));
+  }, [state.undoWin, state.matches, showToast]);
+  // A saved one-tap winner can be changed later: the same match, the other team. Rankings are worked out from the
+  // matches, so they follow.
+  const changeWinner = useCallback(
+    (matchId: string) => {
+      setState((s) => ({
+        ...s,
+        matches: s.matches.map((m) => (m.id === matchId && m.status === "completed" && m.counted !== false ? { ...m, s1: m.s2, s2: m.s1 } : m)),
+      }));
+      showToast(copy.toast.winnerChanged);
+    },
+    [showToast],
   );
   const quickFinish = useCallback(
     (matchId: string) => {
@@ -3035,11 +3084,12 @@ export function useSessionStore() {
         startedLabel: startedAt === null ? null : formatAgo(startedAt, now, nightOver),
         onEditScore: () => openScorekeeper(m.id),
         onDelete: () => openDeleteMatchConfirm(m.id),
+        ...(m.status === "completed" && resultMode === "winner" && m.counted !== false && !m.scorePending ? { onChangeWinner: () => changeWinner(m.id) } : {}),
       };
     });
     // state.tick keeps "20 min ago" current
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.matches, state.courts, state.players, state.tick, nightOver, openScorekeeper, openDeleteMatchConfirm]);
+  }, [state.matches, state.courts, state.players, state.tick, nightOver, openScorekeeper, openDeleteMatchConfirm, changeWinner]);
 
   const requestedPairsVM = useMemo<RequestedPairEntry[]>(
     () =>
@@ -3516,7 +3566,11 @@ export function useSessionStore() {
       onCloseImage: closeRankingsImage,
     },
 
-    toast: { message: state.toastMsg, aboveSheet: sheetOpen },
+    toast: {
+      message: state.toastMsg,
+      aboveSheet: sheetOpen,
+      undo: state.toastMsg !== null && state.undoWin !== null ? { label: copy.toast.undo, run: undoQuickWin } : null,
+    },
 
     // Null unless this device runs the session, courts exist, it hasn't been
     // dismissed and the last 30 minutes of the schedule have started.

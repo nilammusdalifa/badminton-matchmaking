@@ -18,11 +18,23 @@ function action(m: Entry) {
       </button>
     );
   }
-  return (
+  const del = (
     <button className={`sm-btn sm-btn-ghost sm-btn-small ${styles.quietDanger}`} onClick={m.onDelete}>
       {m.status === "in_progress" ? copy.matches.cancelMatch : copy.matches.deleteMatch}
     </button>
   );
+  // a saved "winner only" result: the winner can be turned round, so a wrong tap doesn't cost the whole match
+  if (m.onChangeWinner) {
+    return (
+      <>
+        <button className="sm-btn sm-btn-secondary sm-btn-small" onClick={m.onChangeWinner}>
+          {copy.matches.changeWinner}
+        </button>
+        {del}
+      </>
+    );
+  }
+  return del;
 }
 
 export function MatchesTab({ matchLogVM, courtsCount, pickSummary, readOnly }: MatchesTabProps) {

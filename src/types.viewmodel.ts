@@ -320,6 +320,8 @@ export interface MatchLogEntry {
   startedLabel: string | null;
   onEditScore: () => void;
   onDelete: () => void;
+  /** A saved "winner only" result: turns it round (the other team won) without deleting the match. */
+  onChangeWinner?: () => void;
 }
 
 /** A planned match, one per open court: shown as "Up next" or "Then". */

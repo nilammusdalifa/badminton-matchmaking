@@ -24,6 +24,26 @@ const entry = (over: Partial<MatchLogEntry> = {}): MatchLogEntry => ({
   ...over,
 });
 
+describe("MatchesTab: a saved winner-only result", () => {
+  afterEach(cleanup);
+
+  it("offers Change winner next to Delete, so a wrong tap doesn't cost the match", () => {
+    const onChangeWinner = vi.fn();
+    render(<MatchesTab courtsCount={1} matchLogVM={[entry({ resultMode: "winner", score: "", onChangeWinner })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change winner" }));
+    expect(onChangeWinner).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Delete match" })).toBeTruthy();
+  });
+
+  it("has no Change winner without it, and none for someone only watching", () => {
+    const { unmount } = render(<MatchesTab courtsCount={1} matchLogVM={[entry({ resultMode: "winner", score: "" })]} />);
+    expect(screen.queryByRole("button", { name: "Change winner" })).toBeNull();
+    unmount();
+    render(<MatchesTab readOnly courtsCount={1} matchLogVM={[entry({ resultMode: "winner", score: "", onChangeWinner: () => {} })]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
 describe("MatchesTab", () => {
   it("shows a score-later match as Score needed, not as ended early", () => {
     const text = renderText(<MatchesTab courtsCount={1} matchLogVM={[entry({ score: "0–0", winner: null, notCounted: true, scorePending: true })]} />);
