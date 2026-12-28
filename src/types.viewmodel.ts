@@ -283,6 +283,8 @@ export interface EditablePlayerOption {
   name: string;
   /** On the match this sheet is about to end (Next match): shown after everyone else. */
   finishing?: boolean;
+  /** Can't be picked for this match yet, and why ("Playing on Court 2"): shown under "Still playing", disabled. */
+  busy?: string;
 }
 
 export interface ScorekeeperViewModel {

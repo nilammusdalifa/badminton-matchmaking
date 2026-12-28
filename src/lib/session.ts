@@ -2805,6 +2805,29 @@ export function pickerOptions(args: { pool: Player[]; placed: Player[]; finishin
   ];
 }
 
+/** Why a player can't be put into planned match number `index` (0 is the next match): they are on a court that will
+ * not have finished by the time it starts, or they are in a planned match before it. This follows `planQueue`: the
+ * courts finish in the order they started, then the planned matches in their order, and match `index` starts once
+ * `index - max(courts free now, 1) + 1` of them are over. Players whose court finishes first are free for the match
+ * after the next, so they are not listed here, and picking them is allowed. */
+export function busyForPlanned(args: { index: number; plan: QueueItem[]; matches: Match[]; courts: Court[]; now: Date }): Map<string, { kind: "court"; courtId: string } | { kind: "planned" }> {
+  const { index, plan, matches, courts, now } = args;
+  const running = matches.filter((m) => m.status === "in_progress");
+  const open = openCourts(courts, matches, now);
+  const freeNow = open.filter((c) => !running.some((m) => m.courtId === c.id)).length;
+  const finished = Math.max(0, index - Math.max(freeNow, 1) + 1);
+  const busy = new Map<string, { kind: "court"; courtId: string } | { kind: "planned" }>();
+  running.forEach((m, i) => {
+    if (i < finished) return;
+    for (const id of [...m.t1, ...m.t2]) busy.set(id, { kind: "court", courtId: m.courtId });
+  });
+  plan.slice(0, index).forEach((item, k) => {
+    if (running.length + k < finished) return;
+    for (const id of itemIds(item)) if (!busy.has(id)) busy.set(id, { kind: "planned" });
+  });
+  return busy;
+}
+
 /** The planned matches the edit sheet can fill itself from, in plan order. A match
  * with a player on another court's running match is `disabled` (the match on the
  * sheet's own court, `runningHere`, doesn't count: its four finish first). The match

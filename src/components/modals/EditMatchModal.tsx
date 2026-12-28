@@ -84,9 +84,18 @@ export function EditMatchModal({
           </div>
         </div>
         <div className={styles.names}>
-          {editablePlayers.filter((p) => !p.finishing).map(nameButton)}
+          {editablePlayers.filter((p) => !p.finishing && !p.busy).map(nameButton)}
           {finishingLabel && editablePlayers.some((p) => p.finishing) && <div className={styles.finishingLabel}>{finishingLabel}</div>}
           {editablePlayers.filter((p) => p.finishing).map(nameButton)}
+          {editablePlayers.some((p) => p.busy) && <div className={styles.finishingLabel}>{copy.editMatch.stillPlaying}</div>}
+          {editablePlayers
+            .filter((p) => p.busy)
+            .map((p) => (
+              <button type="button" key={p.id} className={`sm-choice ${styles.busyChoice}`} disabled aria-pressed={false}>
+                {p.name}
+                <span className={styles.busyReason}>{p.busy}</span>
+              </button>
+            ))}
         </div>
         {plannedChoices.length > 0 && (
           <div className={styles.planned}>

@@ -85,6 +85,7 @@ import {
   endRunningMatch,
   nextMatchAllowed,
   pickerOptions,
+  busyForPlanned,
   plannedChoices,
   finishingPlayers,
   finishMatch,
@@ -3213,8 +3214,20 @@ export function useSessionStore() {
     // Next match: the four on this court are about to be free, so they can be picked too (after everyone else)
     const finishing = editRunning ? finishingPlayers(livePlayers, editRunning) : [];
     // read from live numbers and in the order the queue is in, so the names read as they were called
-    return pickerOptions({ pool, placed: inMatch, finishing, live: livePlayers });
-  }, [readyPlayers, state.players, state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, getPlayer, editRunning, livePlayers]);
+    const options = pickerOptions({ pool, placed: inMatch, finishing, live: livePlayers });
+    if (state.editQueueIndex === null) return options;
+    // A planned match is only kept when all four are free by the time it starts. The ones who aren't are shown apart,
+    // disabled, with why, rather than offered and then refused on Save. Whoever is already placed stays tappable (to take back out).
+    const busy = busyForPlanned({ index: state.editQueueIndex, plan, matches: state.matches, courts: state.courts, now: new Date() });
+    const placed = new Set([state.editT1A, state.editT1B, state.editT2A, state.editT2B]);
+    const reasonOf = (id: string) => {
+      const b = busy.get(id);
+      return b ? (b.kind === "court" ? copy.editMatch.busyCourt(b.courtId) : copy.editMatch.busyPlanned) : undefined;
+    };
+    const free = options.filter((o) => placed.has(o.id) || !busy.has(o.id));
+    const stuck = options.filter((o) => !placed.has(o.id) && busy.has(o.id)).map((o) => ({ ...o, busy: reasonOf(o.id) }));
+    return [...free, ...stuck];
+  }, [readyPlayers, state.players, state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, state.matches, state.courts, plan, getPlayer, editRunning, livePlayers]);
 
   const sk = state.scorekeeperMatchId ? state.matches.find((m) => m.id === state.scorekeeperMatchId) : null;
   const skT1Names = sk ? teamNames(sk.t1, state.players) : ["", ""];

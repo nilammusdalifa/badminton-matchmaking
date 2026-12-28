@@ -516,6 +516,10 @@ export const copy = {
     plannedTitle: "Planned matches",
     plannedKind: (kind: "hard" | "lower" | "noD" | null) => (kind === "hard" ? "Hard match" : kind === "lower" ? "Lower match" : kind === "noD" ? "No-D match" : "Mixed match"),
     plannedBusy: "Players still on another court",
+    /** Heading over the players who can't be put into a planned match yet. */
+    stillPlaying: "Still playing",
+    busyCourt: (court: string) => `Playing on Court ${court}`,
+    busyPlanned: "In the match before",
     warnTitle: "Less fair than the app's pick",
     warnWaited: (people: { name: string; waited: number }[], more: number) => {
       if (people.length === 1 && more === 0) return `${people[0].name} has waited ${people[0].waited} match${people[0].waited === 1 ? "" : "es"}`;

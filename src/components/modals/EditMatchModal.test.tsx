@@ -144,3 +144,33 @@ describe("EditMatchModal planned matches", () => {
     expect(screen.queryByText(copy.editMatch.plannedTitle)).toBeNull();
   });
 });
+
+describe("EditMatchModal, players who are still playing", () => {
+  const withBusy = props([], {
+    editablePlayers: [...people, { id: "fajar", name: "Fajar", busy: "Playing on Court 2" }, { id: "gita", name: "Gita", busy: "In the match before" }],
+  });
+
+  it("lists them under 'Still playing', each disabled with its reason, apart from the players who can be picked", () => {
+    render(<EditMatchModal {...withBusy} />);
+    expect(screen.getByText(copy.editMatch.stillPlaying)).toBeTruthy();
+    const fajar = screen.getByRole("button", { name: /Fajar/ }) as HTMLButtonElement;
+    expect(fajar.disabled).toBe(true);
+    expect(fajar.textContent).toContain("Playing on Court 2");
+    expect((screen.getByRole("button", { name: /Gita/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Ana" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("tapping one does nothing", () => {
+    const onPickPlayer = vi.fn();
+    render(<EditMatchModal {...{ ...withBusy, onPickPlayer }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Fajar/ }));
+    expect(onPickPlayer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    expect(onPickPlayer).toHaveBeenCalledWith("ana");
+  });
+
+  it("shows no 'Still playing' heading when everyone can be picked", () => {
+    expect(renderText(<EditMatchModal {...props()} />)).not.toContain(copy.editMatch.stillPlaying);
+  });
+});
+
