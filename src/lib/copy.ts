@@ -344,6 +344,9 @@ export const copy = {
     podium: "Top three",
     shareRankings: "Share rankings",
     newSession: "New session",
+    /** Takes the night back to live. Offered until a new session starts. */
+    reopen: "Reopen session",
+    reopenHint: "Ended by mistake? Reopening brings back every match and player. A match that was still on court is not brought back.",
   },
 
   // ---- manage tab, wizard, forms -----------------------------------------
@@ -857,6 +860,7 @@ export const copy = {
     resultUpdated: "Result updated",
     resultSaved: "Result saved – court is available",
     undo: "Undo",
+    sessionReopened: "Session reopened.",
     undoTaken: "A new match has started there, so the result can't be undone.",
     winnerChanged: "Winner changed",
     matchFinished: "Match finished – court is available",

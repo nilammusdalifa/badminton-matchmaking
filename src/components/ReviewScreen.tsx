@@ -13,7 +13,7 @@ type ReviewProps = SessionStore["review"] & {
 
 const MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
-export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, playersCount, courtsCount, resultMode, rankingsVM, onShareRankings, onStartNew, readOnly }: ReviewProps) {
+export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, playersCount, courtsCount, resultMode, rankingsVM, onShareRankings, onStartNew, onReopen, readOnly }: ReviewProps) {
   const withResults = resultMode !== "none";
   // The podium only shows players who earned a medal (see buildStandings), in 2–1–3 order like a real one.
   const medalists = withResults ? rankingsVM.filter((r) => r.medal !== null) : [];
@@ -98,6 +98,14 @@ export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, p
             <button className="sm-btn sm-btn-primary sm-btn-block" onClick={onStartNew}>
               {copy.review.newSession}
             </button>
+          )}
+          {!readOnly && onReopen && (
+            <>
+              <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onReopen}>
+                {copy.review.reopen}
+              </button>
+              <div className={styles.reopenHint}>{copy.review.reopenHint}</div>
+            </>
           )}
         </div>
       </div>

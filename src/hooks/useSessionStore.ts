@@ -2359,6 +2359,14 @@ export function useSessionStore() {
   const openEndConfirm = useCallback(() => {
     if (canSetup) setState((s) => ({ ...s, confirmAction: "end" }));
   }, [canSetup]);
+  /** Takes an ended night back to live, from the results screen, until a new session starts. Every match and player is
+   * as it was when it ended; only a match that was still on court then stays cancelled. The live link follows through
+   * the ordinary save, so people watching it see the live session again. */
+  const reopenSession = useCallback(() => {
+    if (!canSetup) return;
+    setState((s) => (s.sessionEnded && !s.setupBackup ? { ...s, sessionEnded: false } : s));
+    showToast(copy.toast.sessionReopened);
+  }, [canSetup, showToast]);
   const openResetConfirm = useCallback(() => {
     if (canSetup) setState((s) => ({ ...s, confirmAction: "reset" }));
   }, [canSetup]);
@@ -3675,6 +3683,7 @@ export function useSessionStore() {
       rankingsVM,
       onShareRankings,
       onStartNew: onStartNewFromReview,
+      onReopen: canSetup ? reopenSession : undefined,
     },
   };
 }

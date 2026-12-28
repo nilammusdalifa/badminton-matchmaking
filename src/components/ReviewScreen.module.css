@@ -189,3 +189,4 @@
   gap: 10px;
   margin-top: 4px;
 }
+.reopenHint { font-size: 14px; color: var(--sm-text-3); text-align: center; }
