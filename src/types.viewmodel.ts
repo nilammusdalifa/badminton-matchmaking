@@ -173,8 +173,10 @@ export interface RankingEntry {
   /** Which part of the list: ranked, "not enough games yet" or "not ranked". */
   section: "ranked" | "tooFew" | "notRanked";
   /** Why this row is where it is, when that isn't obvious: how many games it
-   * still needs for a rank, or what separates it from a neighbour on the same score. */
+   * still needs for a rank, or that it is a guest. Shown under the name. */
   note: string | null;
+  /** What separates it from a neighbour on the same score, in plain words. Shown only inside the opened row. */
+  tieNote: string | null;
   /** Matches needed for a rank right now (see `rankMinGames`). */
   minMatches: number;
   /** Every completed match played, counted or not (what the Session tab's "Fewest matches" shows). */

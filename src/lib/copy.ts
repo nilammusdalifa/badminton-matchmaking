@@ -292,9 +292,26 @@ export const copy = {
     guestNote: "Guest – not ranked. Doesn't affect anyone else's rankings.",
     tooFewNote: (played: number, most: number, min: number) =>
       `Played ${played} of ${most}. A rank needs at least ${min} matches, and at least half as many as the player with the most.`,
-    /** What puts one player ahead of another on the same score: "ahead on win rate", "first by name". */
-    sameScoreAbove: (other: string, reason: string) => `Same score as ${other} · ${reason === "name" ? "first by name" : `ahead on ${reason}`}`,
-    sameScoreBelow: (other: string, reason: string) => `Same score as ${other}, who is ${reason === "name" ? "first by name" : `ahead on ${reason}`}`,
+    /** Shown inside the opened row when two players show the same score: who is listed first, and why, in plain words.
+     * `above`: this player is listed above `other`. `below`: `other` is listed above this player. */
+    tie: {
+      above: (other: string, reason: "exact score" | "win rate" | "matches played" | "name") =>
+        reason === "exact score"
+          ? `Same score as ${other} on screen, but a little higher before it is rounded.`
+          : reason === "win rate"
+            ? `Same score as ${other}, but has won a bigger share of their matches.`
+            : reason === "matches played"
+              ? `Same score as ${other}, but has played more matches.`
+              : `Same score as ${other}. Listed first because their name comes first.`,
+      below: (other: string, reason: "exact score" | "win rate" | "matches played" | "name") =>
+        reason === "exact score"
+          ? `Same score as ${other} on screen. ${other} is a little higher before it is rounded.`
+          : reason === "win rate"
+            ? `Same score as ${other}, who has won a bigger share of their matches.`
+            : reason === "matches played"
+              ? `Same score as ${other}, who has played more matches.`
+              : `Same score as ${other}, whose name comes first.`,
+    },
 
     detail: {
       thisSession: "This session",

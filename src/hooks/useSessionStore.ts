@@ -2711,17 +2711,17 @@ export function useSessionStore() {
       const next = rows[i + 1];
       if (prev?.section === "ranked") {
         const key = tieBreakReason(prev.player, cur.player);
-        if (key) return copy.rankings.sameScoreBelow(prev.player.name, key);
+        if (key) return copy.rankings.tie.below(prev.player.name, key);
       }
       if (next?.section === "ranked") {
         const key = tieBreakReason(cur.player, next.player);
-        if (key) return copy.rankings.sameScoreAbove(next.player.name, key);
+        if (key) return copy.rankings.tie.above(next.player.name, key);
       }
       return null;
     };
     const noteFor = (i: number): string | null => {
       const { player: p, section } = rows[i];
-      if (section === "ranked") return tieNote(i);
+      if (section === "ranked") return null;
       if (state.sessionResultMode === "none") return null;
       if (section === "notRanked") return copy.rankings.guestShort;
       return copy.rankings.needsMatches(needsGames - p.rankGames);
@@ -2732,6 +2732,7 @@ export function useSessionStore() {
       medal,
       section,
       note: noteFor(i),
+      tieNote: rows[i].section === "ranked" ? tieNote(i) : null,
       minMatches: needsGames,
       matchesPlayed: p.games,
       // a player who hasn't checked in and hasn't played isn't behind, they're not here yet

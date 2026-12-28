@@ -108,6 +108,7 @@ function RankingRow({ r, resultMode, canEdit, hideTier, isYou }: RankingRowProps
         {r.note && <div className={styles.rowNote}>{r.note}</div>}
       </summary>
       <div className={styles.detail}>
+        {r.tieNote && <div className={styles.fewNote}>{r.tieNote}</div>}
         {resultMode !== "none" && r.played > 0 && (
           <div className={styles.detailRow}>
             <span className={styles.detailLabel}>{copy.rankings.detail.thisSession}</span>
