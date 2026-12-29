@@ -53,12 +53,16 @@ export interface Scenario {
   /** A share of the group (rounded up, so 0.5 is half or more) is new: tier marked as a guess, though the listed tier
    * is the true one. The organizer confirms them after their first finished match ("first"), or never ("never"). */
   unconfirmed?: { share: number; confirm: "first" | "never" };
+  /** Every match lasts exactly this many minutes (default: 14 to 23 at random), so courts that start together finish together. */
+  matchMinutes?: number;
 }
 
 const clock = (min: number) => new Date(2026, 8, 30, Math.floor(min / 60), min % 60, 0, 0);
 const minutes = (hhmm: string) => parseInt(hhmm.slice(0, 2), 10) * 60 + parseInt(hhmm.slice(3), 10);
 
 export interface Night {
+  /** Who started when (minute of the clock), in order: for looking at a night by hand. */
+  starts: { t: number; ids: string[] }[];
   matches: number;
   distinctFoursomes: number;
   /** Matches that are neither a hard game nor a lower game (those repeat the same players by design), and the distinct foursomes among them. */
@@ -230,6 +234,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
   let court2Changes = 0;
   let avoidableThird = 0;
   const lastEnd = new Map<string, number>();
+  const starts: { t: number; ids: string[] }[] = [];
   const hostIds = new Set(players.slice(0, 0).map((p) => p.id));
   for (const p of players) if (p.name <= "P" + String(hostCount).padStart(2, "0") && hostCount > 0) hostIds.add(p.id);
   let hostFirstStart = NaN;
@@ -378,7 +383,8 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
       if (sug.hard || sug.lower) levelIds.add(match.id);
       if (sug.noD) reliefIds.add(match.id);
       startAt.set(match.id, t);
-      endsAt.set(match.id, t + 14 + Math.floor(random() * 10));
+      starts.push({ t, ids });
+      endsAt.set(match.id, t + (scenario.matchMinutes ?? 14 + Math.floor(random() * 10)));
       const waiting = Math.max(...players.filter((p) => p.status === "ready" && !p.isHost).map((p) => p.skipped));
       maxWait = Math.max(maxWait, waiting);
       if (courts.filter((c) => !c.paused).length === 1) waitOneCourt = Math.max(waitOneCourt, waiting);
@@ -446,6 +452,7 @@ export function playNight(scenario: Scenario, random: () => number, shuffleRoste
     unexplained,
     avgDistinctPartners: finished.reduce((sum, p) => sum + (partners.get(p.id)?.size ?? 0), 0) / finished.length,
     gamesGap: Math.max(...games) - Math.min(...games),
+    starts,
     maxInARow: Math.max(...players.map((p) => p.maxConsecutive)),
     maxWait,
     waitOneCourt,

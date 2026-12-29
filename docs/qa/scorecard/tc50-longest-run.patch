@@ -1,0 +1,28 @@
+diff --git a/src/lib/session.ts b/src/lib/session.ts
+index 7ff831f..ce2cd36 100644
+--- a/src/lib/session.ts
++++ b/src/lib/session.ts
+@@ -1065,13 +1065,19 @@ export function pickFour(
+   const rested = rest.filter((p) => p.consecutiveGames < MAX_CONSECUTIVE);
+   // rule 4: who may play a third in a row, if rule 2 holds them back
+   const third = !singleCourt && pool.length <= LOOKAHEAD_PLAYERS && rested.length >= 4 - must.length ? rest.filter((p) => p.consecutiveGames === MAX_CONSECUTIVE && (p.maxConsecutive || 0) <= MAX_CONSECUTIVE) : [];
+-  // too few rested: every rested player plays, and the places left go to a third in a row before a fourth
+-  const lead = rested.length >= 4 - must.length ? must : [...must, ...rested];
++  // too few rested: every rested player plays, and the places left go to whoever has played the fewest in a row (a third in a
++  // row before a fourth, a fourth before a fifth): the longest runs sit out first, instead of whoever the cost happens to leave
++  let lead = rested.length >= 4 - must.length ? must : [...must, ...rested];
+   if (rested.length >= 4 - must.length) rest = rested;
+   else {
+     rest = rest.filter((p) => !rested.includes(p));
+-    const onTwo = rest.filter((p) => p.consecutiveGames <= MAX_CONSECUTIVE);
+-    if (onTwo.length >= 4 - lead.length) rest = onTwo;
++    const needed = 4 - lead.length;
++    if (rest.length >= needed) {
++      const cutoff = [...rest].sort((a, b) => a.consecutiveGames - b.consecutiveGames)[needed - 1].consecutiveGames;
++      // those on a shorter run than the last place's play; that run's players are chosen among by the usual cost
++      lead = [...lead, ...rest.filter((p) => p.consecutiveGames < cutoff)];
++      rest = rest.filter((p) => p.consecutiveGames === cutoff);
++    }
+   }
+   rest = rest.slice(0, CANDIDATE_WINDOW);
+ 
