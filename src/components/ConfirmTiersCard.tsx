@@ -49,12 +49,16 @@ export function ConfirmTiersCard({ rows, guessesCountInFull, onConfirmAll, revie
             </div>
             <div className="sm-sheet-body">
               <div className={styles.sheetHint}>{copy.confirmTiers.hint}</div>
-              {rows.map((c) => (
-                <div className={styles.row} key={c.id}>
-                  <div className={styles.name}>{c.name}</div>
-                  <LevelPicker value={c.level} onChange={c.onSet} label={copy.confirmTiers.pickFor(c.name)} />
-                </div>
-              ))}
+              <div className={styles.list}>
+                {rows.map((c) => (
+                  <div className={styles.row} key={c.id}>
+                    <div className={styles.name}>{c.name}</div>
+                    <div className={styles.tiers}>
+                      <LevelPicker value={c.level} onChange={c.onSet} label={copy.confirmTiers.pickFor(c.name)} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="sm-sheet-foot">
               <button type="button" className="sm-btn sm-btn-primary sm-btn-block" onClick={onConfirmAll}>

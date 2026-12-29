@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ConfirmTierEntry } from "../types.viewmodel";
 import { copy } from "../lib/copy";
@@ -95,5 +97,39 @@ describe("ConfirmTiersCard", () => {
   it("is gone when nobody is left", () => {
     const { container } = render(card({ rows: [], reviewOpen: true }));
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("ConfirmTiersCard list layout (polish)", () => {
+  const css = readFileSync(join(__dirname, "ConfirmTiersCard.module.css"), "utf8");
+  const rule = (selector: string) => css.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[2] ?? "";
+
+  it("each player is one row: the name on the left, A B C D on the right", () => {
+    const row = rule(".row");
+    expect(row).toMatch(/display:\s*flex/);
+    expect(row).not.toMatch(/flex-direction:\s*column/);
+    expect(row).toMatch(/align-items:\s*center/);
+    expect(row).toMatch(/justify-content:\s*space-between/);
+  });
+
+  it("the rows sit close: no gap between them beyond their own padding, so 12 players are about half the height", () => {
+    expect(rule(".list")).toMatch(/display:\s*flex/);
+    expect(rule(".list")).not.toMatch(/gap:\s*[1-9]/);
+    expect(rule(".row")).toMatch(/padding:\s*4px 0/);
+  });
+
+  it("a long name wraps in the space left; the four buttons never shrink", () => {
+    expect(rule(".name")).toMatch(/min-width:\s*0/);
+    expect(rule(".name")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule(".name")).toMatch(/flex:\s*1/);
+    expect(rule(".tiers")).toMatch(/flex-shrink:\s*0/);
+  });
+
+  it("the tiers sit in their own box on the right of the name", () => {
+    render(card({ rows: [row()], reviewOpen: true }));
+    const group = screen.getByRole("group", { name: copy.confirmTiers.pickFor("Gita") });
+    expect(group.parentElement?.className).toContain("tiers");
+    expect(group.parentElement?.parentElement?.parentElement?.className).toContain("list");
+    expect(group.parentElement?.previousElementSibling?.textContent).toBe("Gita");
   });
 });
