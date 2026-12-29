@@ -375,6 +375,15 @@ const clearSkip = (p: Player): Player => {
   return next;
 };
 
+/** The name a new night gets: the one typed in, else last session's (the night put away while the wizard is open),
+ * else "New session". Spaces alone count as nothing typed. */
+function newNightName(s: { setupName: string; sessionName: string; setupBackup: { sessionName: string } | null }): string {
+  const typed = s.setupName.trim();
+  if (typed) return typed;
+  const last = s.setupBackup?.sessionName.trim();
+  return last && last !== copy.defaultSessionName ? last : s.sessionName;
+}
+
 export function useSessionStore() {
   const [state, setState] = useState<AppState>(() => {
     const persisted = load();
@@ -2594,7 +2603,7 @@ export function useSessionStore() {
       setupSchedule: "",
       setupBackup: null,
       sessionEnded: false,
-      sessionName: cur.setupName.trim() ? cur.setupName.trim() : cur.sessionName,
+      sessionName: newNightName(cur),
       sessionSchedule: cur.setupSchedule.trim() ? cur.setupSchedule.trim() : cur.sessionSchedule,
       sessionResultMode: cur.setupResultMode,
       pointsTo: pointsToOf(cur.setupPointsTo),
@@ -3624,7 +3633,8 @@ export function useSessionStore() {
       schedule: state.setupSchedule,
       onNameChange: onSetupNameChange,
       onScheduleChange: onSetupScheduleChange,
-      reviewName: state.setupName.trim() || state.sessionName,
+      namePlaceholder: newNightName({ ...state, setupName: "" }) !== copy.defaultSessionName ? newNightName({ ...state, setupName: "" }) : copy.setup.namePlaceholder,
+      reviewName: newNightName(state),
       reviewSchedule: state.setupSchedule.trim() || state.sessionSchedule,
       rosterPlayers: state.players.map((p) => ({ id: p.id, name: p.name, level: p.level, tierText: tierLabel(p) })),
       onSavePlayer: (id: string, name: string, level: SkillLevel) => {

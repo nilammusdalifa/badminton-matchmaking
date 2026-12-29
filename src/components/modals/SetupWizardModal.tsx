@@ -20,6 +20,7 @@ export function SetupWizardModal({
   onNameChange,
   onScheduleChange,
   reviewName,
+  namePlaceholder,
   reviewSchedule,
   reviewConsequence,
   reviewHasHistory,
@@ -88,7 +89,7 @@ export function SetupWizardModal({
                 type="text"
                 value={name}
                 onChange={onNameChange}
-                placeholder={copy.setup.namePlaceholder}
+                placeholder={namePlaceholder}
               />
             </label>
             <label className={styles.field}>

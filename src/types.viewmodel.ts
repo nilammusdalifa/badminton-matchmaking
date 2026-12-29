@@ -380,6 +380,8 @@ export interface SetupViewModel {
   progressWidth: string;
   name: string;
   schedule: string;
+  /** What the name box shows while empty: last session's name, which is what an empty box gets, or the example. */
+  namePlaceholder: string;
   reviewName: string;
   reviewSchedule: string;
   canBack: boolean;

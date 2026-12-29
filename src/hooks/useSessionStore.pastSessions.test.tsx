@@ -198,12 +198,13 @@ describe("starting a new session", () => {
     await waitFor(() => expect(last(pushesTo(OLD))?.mine.sessionEnded).toBe(true));
   });
 
-  it("starts again from a clean slate: nothing carries over but the PIN", async () => {
+  it("starts again from a clean slate: nothing carries over but the PIN, and the name when none is typed", async () => {
     const { result } = await openOldNight();
     startNew(result);
     expect(result.current.manage.playersCount).toBe(4);
     expect(result.current.matches.matchLogVM).toHaveLength(0);
-    expect(result.current.header.sessionName).not.toBe("Old night");
+    // a name left empty in the wizard is last session's name, not "New session" (polish, 2026-12-30)
+    expect(result.current.header.sessionName).toBe("Old night");
   });
 });
 
