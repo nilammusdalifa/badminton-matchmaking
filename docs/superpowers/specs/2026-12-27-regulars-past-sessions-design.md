@@ -289,3 +289,63 @@ whose seat was just taken away), and the three things only the owner may do use 
 | Join screen, claim results, role gating, following, starting with the group (win, lose, offline), permissions | `useSessionStore.cohost.test.tsx` (six store changes were each caught by a failing test) |
 | Account hook for a cohost's phone and the owner's actions | `useAccount.test.tsx` |
 | A phone joining a night only takes it | `useLiveSync.link.test.tsx` |
+
+## After phase 6: the 30 Dec audit (branch `fix/audit-2026-12-30`)
+
+### TC-56: a removed host keeps no access to the nights they started (rules)
+
+A night is **locked** once its `groupId` is set and that group has an `ownerUid`. For a locked night, `data`, `live/{matchId}` and
+`pin` can be written only by the group's owner and its current cohost (`groups/{id}/cohostUid` as it is now). The night's own
+`ownerUid`, its own PIN and `editorClaims` (including ones made before the removal) no longer count there. A night with no group,
+or whose group has no owner, is **not** locked and works as before. `groupId` itself was already write-once and is unchanged;
+`editorClaims`, `attempts` and `tries` are untouched (they only matter for an unlocked night).
+
+What this means in practice:
+
+- A host who started a night and is then removed can no longer write, delete, score, set a PIN or claim one on it. The owner still can.
+- Starting a night still works: the app writes `ownerUid`, then `groupId`, then saves; until `groupId` lands the night is not locked.
+  If the stamp never lands (the phone is offline), the night stays unlocked: the old rules apply to it, which is the limit of this fix.
+- **"Host for tonight"** (the night's own PIN, no group): if the owner then signs in on the same account mid-session,
+  `pushSessionOwnership` stamps the night with the account's group, the night becomes locked, and the PIN holder loses write access
+  to it at once. "Use an existing account" moves tonight to a new link instead, so the old link stays unstamped and keeps working.
+- **Delete all saved data** removes the group, so the night is no longer locked and the legacy rules apply again: the owner who
+  started the night can still run it; a night a removed host started would get its `ownerUid` access back (a corner case).
+- The app version live before this change keeps working with the new rules (its emulator tests pass against them).
+
+Test: `firebase.removedHost.emulator.test.ts` (5 tests; putting any of the three rules back makes one fail).
+
+### TC-57: a host's own player list stays apart from the group's (the phone)
+
+When a phone becomes the group's **host** (cohost), `useAccount` first sets the phone's own library aside (`hostStash.ts`,
+`smashmatch.library.ownCopy.v1`): a byte-for-byte copy of `smashmatch.library.v1`, saved and read back before the library is
+cleared. Only then does the group's library come down, and nothing of the host's own goes up (`sync()` waits until the set-aside is
+done). When the host is removed, or the account is gone, the group's copy is deleted from the phone and the own library is written
+back and checked before the stash is removed. The same happens on the next open online if the host was removed while the phone was
+off. If anything fails halfway the stash stays, a broken stash is never overwritten, and giving back can be run again.
+Limit: a second browser tab on the host's phone could merge old data back into the library; if setting aside fails, that phone
+syncs nothing at all.
+
+Tests: `hostStash.test.ts` (10), `useAccount.test.tsx` (8 more), `useSessionStore.cohost.emulator.test.tsx` (end to end).
+
+### TC-58: Manage, setup, sharing and the picture library open without signal
+
+`ManageTab`, `SetupWizardModal`, `ShareRankingsModal` and `html2canvas` are fetched in the background 1.5 s after the app opens
+(`warmUp.ts`, one part at a time, when the browser is idle, again when it comes back online). Viewers (no Manage, no setup) only
+fetch the sharing parts. `React.lazy` remembers a failure, so each part is a `lazyPart` that can be tried again alone: the
+failure panel has **Try again** (only that part is fetched again) and **Reload** only while the browser says it is online.
+No service worker. A first run (empty storage) opens the wizard at once, so it cannot be fetched ahead of time.
+
+### Wording and screens
+
+- TC-59: the Confirm tiers hint says "Teams use the tier shown until you confirm it." only while `mostlyNew()` is true (the same
+  function matchmaking uses), otherwise "A guessed tier counts as half until you confirm it."
+- TC-62: Edit match shows each player's tier ("B", "A?"), and under the teams both sides' tiers and whether they are balanced
+  or uneven, from one function (`balanceNoteFor`) shared with the court card, so the words cannot drift apart.
+- TC-48: when the listed tiers are 2 or more points apart and only a standby host makes the match even, the card says
+  "Even if the host plays easier (A+C vs A+A)".
+- Confirm tiers is one row a player; "Who's coming tonight?" shows a check mark on those who are coming; a new session left
+  unnamed takes last session's name (the name box shows it as its hint).
+
+### TC-50: not done
+
+Letting the longest run sit out first was built and measured, and not applied: see `docs/qa/scorecard/tc50-longest-run.md`.
