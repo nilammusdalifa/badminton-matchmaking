@@ -283,6 +283,8 @@ export type EditSlot = "t1A" | "t1B" | "t2A" | "t2B";
 export interface EditablePlayerOption {
   id: string;
   name: string;
+  /** Their tier as the court card shows it: "B", or "A?" while it is still a guess. */
+  tier: string;
   /** On the match this sheet is about to end (Next match): shown after everyone else. */
   finishing?: boolean;
   /** Can't be picked for this match yet, and why ("Playing on Court 2"): shown under "Still playing", disabled. */

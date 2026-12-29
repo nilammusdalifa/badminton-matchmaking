@@ -21,6 +21,7 @@ export function EditMatchModal({
   onAutoFill,
   close,
   warnings,
+  teamNote,
   endsRunningNote,
   finishingLabel,
   showAutoFill,
@@ -30,14 +31,16 @@ export function EditMatchModal({
   if (!open) return null;
   const placed = [t1A, t1B, t2A, t2B];
   const nameOf = (id: string) => editablePlayers.find((p) => p.id === id)?.name ?? "";
-  const nameButton = (p: { id: string; name: string }) => (
+  const tierOf = (id: string) => editablePlayers.find((p) => p.id === id)?.tier ?? "";
+  const nameButton = (p: { id: string; name: string; tier: string }) => (
     <button
       type="button"
       key={p.id}
       className="sm-choice"
       aria-pressed={placed.includes(p.id)}
       onClick={() => onPickPlayer(p.id)}>
-      {p.name}
+      <span className={styles.choiceName}>{p.name}</span>{" "}
+      <span className={styles.tier}>{p.tier}</span>
     </button>
   );
   const slot = (key: EditSlot, id: string, team: string, n: number) => (
@@ -45,9 +48,16 @@ export function EditMatchModal({
       type="button"
       key={key}
       className={`${styles.slot} ${id ? styles.slotFilled : ""}`}
-      aria-label={id ? copy.editMatch.slotFilled(team, n, nameOf(id)) : copy.editMatch.slotLabel(team, n)}
+      aria-label={id ? copy.editMatch.slotFilled(team, n, nameOf(id), tierOf(id)) : copy.editMatch.slotLabel(team, n)}
       onClick={() => onClearSlot(key)}>
-      {id ? nameOf(id) : copy.editMatch.choose}
+      {id ? (
+        <>
+          <span className={styles.slotName}>{nameOf(id)}</span>{" "}
+          <span className={styles.tier}>{tierOf(id)}</span>
+        </>
+      ) : (
+        copy.editMatch.choose
+      )}
     </button>
   );
   return (
@@ -83,6 +93,11 @@ export function EditMatchModal({
             {slot("t2B", t2B, copy.court.teamB, 2)}
           </div>
         </div>
+        {teamNote && (
+          <div className={styles.teamNote} aria-live="polite">
+            {teamNote}
+          </div>
+        )}
         <div className={styles.names}>
           {editablePlayers.filter((p) => !p.finishing && !p.busy).map(nameButton)}
           {finishingLabel && editablePlayers.some((p) => p.finishing) && <div className={styles.finishingLabel}>{finishingLabel}</div>}
@@ -92,7 +107,8 @@ export function EditMatchModal({
             .filter((p) => p.busy)
             .map((p) => (
               <button type="button" key={p.id} className={`sm-choice ${styles.busyChoice}`} disabled aria-pressed={false}>
-                {p.name}
+                <span className={styles.choiceName}>{p.name}</span>{" "}
+                <span className={styles.tier}>{p.tier}</span>{" "}
                 <span className={styles.busyReason}>{p.busy}</span>
               </button>
             ))}

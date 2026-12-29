@@ -565,7 +565,7 @@ export const copy = {
     autoFill: "Auto-fill",
     choose: "Choose player…",
     slotLabel: (team: string, n: number) => `${team}, player ${n}`,
-    slotFilled: (team: string, n: number, name: string) => `${team}, player ${n}: ${name}, tap to clear`,
+    slotFilled: (team: string, n: number, name: string, tier: string) => `${team}, player ${n}: ${name}, tier ${tier}, tap to clear`,
     cancel: "Cancel",
     titleQueue: (first: boolean) => `Edit match – ${first ? "Up next" : "Then"}`,
     titleCourt: (court: string) => `Edit match – Court ${court}`,

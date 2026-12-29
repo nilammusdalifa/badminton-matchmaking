@@ -116,7 +116,7 @@ describe("ending with scores missing", () => {
 
 describe("tap picker copy", () => {
   it("a filled slot says who is in it and what a tap does", () => {
-    expect(copy.editMatch.slotFilled("Team A", 1, "Ana")).toBe("Team A, player 1: Ana, tap to clear");
+    expect(copy.editMatch.slotFilled("Team A", 1, "Ana", "B")).toBe("Team A, player 1: Ana, tier B, tap to clear");
   });
 });
 

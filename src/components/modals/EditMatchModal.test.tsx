@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import { copy } from "../../lib/copy";
 import { renderText } from "../../test/renderText";
 import { EditMatchModal } from "./EditMatchModal";
 
-const people = ["ana", "bayu", "citra", "dewi", "eko"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }));
+const tiers: Record<string, string> = { ana: "A", bayu: "B", citra: "C", dewi: "B", eko: "A?" };
+const people = ["ana", "bayu", "citra", "dewi", "eko"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), tier: tiers[id] }));
 
 function props(warnings: string[] = [], over: Partial<SessionStore["editMatch"]> = {}): SessionStore["editMatch"] {
   const noop = () => {};
@@ -26,6 +29,7 @@ function props(warnings: string[] = [], over: Partial<SessionStore["editMatch"]>
     onAutoFill: noop,
     close: noop,
     warnings,
+    teamNote: null,
     endsRunningNote: null,
     finishingLabel: null,
     showAutoFill: true,
@@ -63,14 +67,14 @@ describe("EditMatchModal tap picker", () => {
     for (const [team, n] of [["Team A", 1], ["Team A", 2], ["Team B", 1], ["Team B", 2]] as const) {
       expect(screen.getByRole("button", { name: slotName(team, n) })).toBeTruthy();
     }
-    for (const p of people) expect(screen.getByRole("button", { name: p.name })).toBeTruthy();
+    for (const p of people) expect(screen.getByRole("button", { name: new RegExp("^" + p.name + "\\b") })).toBeTruthy();
   });
 
   it("a placed name shows as selected and fills its slot", () => {
     render(<EditMatchModal {...props([], { t1A: "ana" })} />);
-    expect(screen.getByRole("button", { name: "Ana", pressed: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Bayu", pressed: false })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Team A, player 1: Ana, tap to clear" }).textContent).toBe("Ana");
+    expect(screen.getByRole("button", { name: /^Ana\b/, pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Bayu\b/, pressed: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Team A, player 1: Ana, tier A, tap to clear" }).textContent).toBe("Ana A");
   });
 
   it("an empty slot invites a pick", () => {
@@ -82,17 +86,17 @@ describe("EditMatchModal tap picker", () => {
     const onPickPlayer = vi.fn();
     const onClearSlot = vi.fn();
     render(<EditMatchModal {...props([], { t1A: "ana", onPickPlayer, onClearSlot })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Citra" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Citra\b/ }));
     expect(onPickPlayer).toHaveBeenCalledTimes(1);
     expect(onPickPlayer).toHaveBeenCalledWith("citra");
-    fireEvent.click(screen.getByRole("button", { name: "Team A, player 1: Ana, tap to clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Team A, player 1: Ana, tier A, tap to clear" }));
     expect(onClearSlot).toHaveBeenCalledWith("t1A");
   });
 });
 
 describe("EditMatchModal as Next match", () => {
   it("says what starting does and groups the finishing four after the others", () => {
-    const options = [...people, { id: "xena", name: "Xena", finishing: true }];
+    const options = [...people, { id: "xena", name: "Xena", tier: "B", finishing: true }];
     const text = renderText(
       <EditMatchModal {...props([], { editablePlayers: options, endsRunningNote: "Court 1 is still playing. Starting this match ends it; add its score later.", finishingLabel: "Finishing on Court 1" })} />,
     );
@@ -147,7 +151,7 @@ describe("EditMatchModal planned matches", () => {
 
 describe("EditMatchModal, players who are still playing", () => {
   const withBusy = props([], {
-    editablePlayers: [...people, { id: "fajar", name: "Fajar", busy: "Playing on Court 2" }, { id: "gita", name: "Gita", busy: "In the match before" }],
+    editablePlayers: [...people, { id: "fajar", name: "Fajar", tier: "C", busy: "Playing on Court 2" }, { id: "gita", name: "Gita", tier: "A?", busy: "In the match before" }],
   });
 
   it("lists them under 'Still playing', each disabled with its reason, apart from the players who can be picked", () => {
@@ -157,7 +161,7 @@ describe("EditMatchModal, players who are still playing", () => {
     expect(fajar.disabled).toBe(true);
     expect(fajar.textContent).toContain("Playing on Court 2");
     expect((screen.getByRole("button", { name: /Gita/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Ana" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: /^Ana\b/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("tapping one does nothing", () => {
@@ -165,7 +169,7 @@ describe("EditMatchModal, players who are still playing", () => {
     render(<EditMatchModal {...{ ...withBusy, onPickPlayer }} />);
     fireEvent.click(screen.getByRole("button", { name: /Fajar/ }));
     expect(onPickPlayer).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ana\b/ }));
     expect(onPickPlayer).toHaveBeenCalledWith("ana");
   });
 
@@ -174,3 +178,46 @@ describe("EditMatchModal, players who are still playing", () => {
   });
 });
 
+
+describe("EditMatchModal shows tiers (TC-62)", () => {
+  it("each name on the list has its tier next to it, 'A?' while it is a guess", () => {
+    render(<EditMatchModal {...props()} />);
+    expect(screen.getByRole("button", { name: "Ana A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Eko A?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bayu B" })).toBeTruthy();
+  });
+
+  it("a filled place shows the player's tier next to the name", () => {
+    render(<EditMatchModal {...props([], { t1A: "ana", t2B: "eko" })} />);
+    const a = screen.getByRole("button", { name: /^Team A, player 1: Ana/ });
+    expect(a.textContent).toContain("Ana");
+    expect(a.textContent).toContain("A");
+    expect(screen.getByRole("button", { name: /^Team B, player 2: Eko/ }).textContent).toContain("A?");
+  });
+
+  it("a player who is still playing keeps its tier too", () => {
+    render(<EditMatchModal {...props([], { editablePlayers: [...people, { id: "fajar", name: "Fajar", tier: "C", busy: "Playing on Court 2" }] })} />);
+    expect((screen.getByRole("button", { name: /Fajar/ }) as HTMLButtonElement).textContent).toContain("C");
+  });
+
+  it("under the teams, both sides' tiers and whether they are balanced, in the court card's words", () => {
+    render(<EditMatchModal {...props([], { t1A: "ana", t1B: "citra", t2A: "bayu", t2B: "dewi", teamNote: copy.reason.balanced("", "A+C", "B+B") })} />);
+    expect(screen.getByText("Teams balanced by tier (A+C vs B+B)")).toBeTruthy();
+  });
+
+  it("an uneven match says so under the teams", () => {
+    render(<EditMatchModal {...props([], { teamNote: copy.reason.uneven("", "A+A", "D+C") })} />);
+    expect(screen.getByText("Teams are uneven (A+A vs D+C)")).toBeTruthy();
+  });
+
+  it("shows no line until all four are chosen", () => {
+    render(<EditMatchModal {...props([], { teamNote: null })} />);
+    expect(screen.queryByText(/Teams (balanced|are uneven)/)).toBeNull();
+  });
+
+  it("a long name still fits: the name can wrap and the tier never shrinks or wraps", () => {
+    const css = readFileSync(join(__dirname, "EditMatchModal.module.css"), "utf8");
+    expect(css).toMatch(/\.tier\s*\{[^}]*flex-shrink:\s*0/);
+    expect(css).toMatch(/\.slotName,\s*\.choiceName\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+});

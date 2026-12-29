@@ -1430,6 +1430,20 @@ export function liveReasons(reasons: string[], waitLead: string | undefined, pla
   return [first, ...reasons.slice(1)];
 }
 
+/** The note under a match about its two teams: their tiers as listed ("A?" while a guess) and whether they are balanced,
+ * uneven, or even only if a standby host plays easier. One rule and one set of words for the court card, the planned
+ * matches and the Edit match sheet. `prefix` is the hard, lower or no-D label that goes in front, if any. */
+export function balanceNoteFor(team1: [Player, Player], team2: [Player, Player], prefix = ""): string {
+  const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
+  // by the tiers on the card (listed, not halved for a guess, form left out), so what it says is what the umpire reads
+  const unevenTeams = teamGap(team1, team2, (p) => tierPointsOf(p.level)) >= 2;
+  // The tiers on the card can be 2 or more apart and the match still even, because a standby host plays to the team they
+  // are on: then "balanced by tier" would read as false, so it says that the host evens it out.
+  const listed = (team: [Player, Player]) => team.reduce((t, p) => t + tierPointsOf(p.level), 0);
+  const hostEvens = !unevenTeams && [...team1, ...team2].some((p) => p.isHost) && Math.abs(listed(team1) - listed(team2)) >= 2;
+  return copy.reason[unevenTeams ? "uneven" : hostEvens ? "hostEvens" : "balanced"](prefix, levels(team1), levels(team2));
+}
+
 /** The match for these four: teams, why them, and how the teams were balanced. `hardNote` / `reliefKind`
  * are set for a hard, lower or D-free game. */
 function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null, reliefKind: "upper" | "mid" | "lower" | null): Suggestion {
@@ -1451,14 +1465,7 @@ function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null
   if (everyonePlayed && familiarity === 0) reasons.push(copy.reason.newGroup);
   const streak = four.find((p) => real(p).consecutiveGames >= 2);
   if (streak) reasons.push(copy.reason.backToBack(streak.name));
-  const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
-  // by the tiers on the card (listed, not halved for a guess, form left out), so what it says is what the umpire reads
-  const unevenTeams = teamGap(split.team1, split.team2, (p) => tierPointsOf(p.level)) >= 2;
-  // The tiers on the card can be 2 or more apart and the match still even, because a standby host plays to the team they
-  // are on: then "balanced by tier" would read as false, so it says that the host evens it out.
-  const listed = (team: [Player, Player]) => team.reduce((t, p) => t + tierPointsOf(p.level), 0);
-  const hostEvens = !unevenTeams && four.some((p) => p.isHost) && Math.abs(listed(split.team1) - listed(split.team2)) >= 2;
-  const balanceNote = copy.reason[unevenTeams ? "uneven" : hostEvens ? "hostEvens" : "balanced"](hardNote ?? "", levels(split.team1), levels(split.team2));
+  const balanceNote = balanceNoteFor(split.team1, split.team2, hardNote ?? "");
   // `hard` is the all-A/B game, `lower` the all-C/D one beside it, `noD` the D-free one for a C who carried a D; each only when true
   return {
     team1: split.team1,
@@ -2804,8 +2811,8 @@ export function pickerOptions(args: { pool: Player[]; placed: Player[]; finishin
     return true;
   });
   return [
-    ...playerPriority(everyone.filter((p) => !finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name })),
-    ...playerPriority(everyone.filter((p) => finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, finishing: true })),
+    ...playerPriority(everyone.filter((p) => !finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, tier: tierLabel(p) })),
+    ...playerPriority(everyone.filter((p) => finishingIds.has(p.id))).map((p) => ({ id: p.id, name: p.name, tier: tierLabel(p), finishing: true })),
   ];
 }
 

@@ -57,6 +57,7 @@ import {
   isCourtClosingSoon,
   isCourtKeptOpen,
   isCourtPastClosing,
+  balanceNoteFor,
   isFirstRun,
   mostlyNew,
   keepCourtOpen,
@@ -3202,6 +3203,14 @@ export function useSessionStore() {
       w.kind === "waited" ? copy.editMatch.warnWaited(w.people, w.more) : w.kind === "inARow" ? copy.editMatch.warnInARow(w.names) : copy.editMatch.warnUneven(w.chosen, w.even),
     );
   }, [state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, state.editBaseline, livePlayers, state.matches]);
+  // Under the teams: both sides' tiers and whether they are balanced, once all four are chosen. The court card's rule and words.
+  const editTeamNote = useMemo<string | null>(() => {
+    if (!state.editCourtId && state.editQueueIndex === null) return null;
+    const four = [state.editT1A, state.editT1B, state.editT2A, state.editT2B].map((id) => livePlayers.find((p) => p.id === id));
+    if (four.some((p) => !p)) return null;
+    const [a, b, c, d] = four as Player[];
+    return balanceNoteFor([a, b], [c, d]);
+  }, [state.editCourtId, state.editQueueIndex, state.editT1A, state.editT1B, state.editT2A, state.editT2B, livePlayers]);
   // The match still running on the court the Next match sheet is open for.
   const editRunning = useMemo(
     () => (state.editEndsMatchId ? (state.matches.find((m) => m.id === state.editEndsMatchId && m.status === "in_progress") ?? null) : null),
@@ -3556,6 +3565,7 @@ export function useSessionStore() {
       onAutoFill: autoFillEdit,
       close: closeEdit,
       warnings: editWarnings,
+      teamNote: editTeamNote,
       endsRunningNote: state.editEndsMatchId
         ? (editRunning?.resultMode ?? "score") === "none"
           ? copy.editMatch.endsRunningNoScore(state.editCourtId || "")
