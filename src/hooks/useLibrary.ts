@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { copy } from "../lib/copy";
 import { purgeDeleted } from "../lib/accountSync";
 import { clearLibraryStorage, emptyLibrary, LIBRARY_KEY, mergeLibraries, openLibrary, parseLibraryValue, recomputeRegularStats, writeLibrary, type Library, type LibraryNotice } from "../lib/library";
+import { giveBackOwnLibrary, setAsideOwnLibrary } from "../lib/hostStash";
 import { migrateSavedState } from "../lib/libraryImport";
 import { load } from "../lib/persistence";
 import { requestPersistentStorage } from "../lib/storagePersist";
@@ -113,6 +114,42 @@ export function useLibrary(enabled: boolean) {
     setLibrary(empty);
   }, []);
 
+  /** Starts again from what is on the phone now (after the own library was put back): memory, disk state and notices. */
+  const reopen = useCallback(() => {
+    const b = boot(true);
+    libraryRef.current = b.library;
+    onDisk.current = b.stored ? b.library : null;
+    writable.current = b.writable;
+    replaceUnreadable.current = b.replaceUnreadable;
+    dropping.current = { regulars: new Set(b.dropped.regulars), sessions: new Set(b.dropped.sessions) };
+    setLibrary(b.library);
+    setStored(b.stored);
+    setProblem(b.notice);
+  }, []);
+
+  /** A host's own regulars and past sessions are put away while they work on the group's (see hostStash.ts), leaving an
+   * empty library for the group's data to come into. False when that couldn't be done safely: nothing was changed. */
+  const setAside = useCallback((): boolean => {
+    if (!enabled || !writable.current) return false;
+    // what is on screen but not yet saved is saved first, so it is part of what is put away
+    if (onDisk.current !== libraryRef.current) {
+      save(libraryRef.current);
+      if (onDisk.current !== libraryRef.current) return false;
+    }
+    const result = setAsideOwnLibrary();
+    if (!result.ok) return false;
+    if (result.cleared) clear(); // (a phone that was already set aside, and restarted, already holds the group's copy)
+    return true;
+  }, [enabled, save, clear]);
+
+  /** The host's own library comes back exactly as it was, and the group's copy leaves the phone. False when it couldn't. */
+  const giveBack = useCallback((): boolean => {
+    const result = giveBackOwnLibrary();
+    if (!result.ok) return false;
+    if (result.restored) reopen();
+    return true;
+  }, [reopen]);
+
   /** Tries the last change again (after the person made room). */
   const retry = useCallback(() => {
     onDisk.current = null;
@@ -151,6 +188,8 @@ export function useLibrary(enabled: boolean) {
     update,
     drop,
     clear,
+    setAside,
+    giveBack,
     problem,
     retry,
     dismiss,

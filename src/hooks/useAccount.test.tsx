@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addPastSession, addRegular, deleteRegular, emptyLibrary, readLibrary, writeLibrary, type PastSession } from "../lib/library";
+import { addPastSession, addRegular, deleteRegular, emptyLibrary, LIBRARY_KEY, readLibrary, writeLibrary, type PastSession } from "../lib/library";
+import { STASH_KEY } from "../lib/hostStash";
 
 // The owner's account on this phone, with Firebase faked: the test plays the account's copy and the sign-in, and records
 // what is sent. The merge rules themselves are tested in accountSync.test.ts and on the emulator.
@@ -96,7 +97,7 @@ function setup(extra: Partial<Parameters<typeof useAccount>[0]> = {}) {
   const onIdentityChanged = vi.fn();
   const hook = renderHook(() => {
     const lib = useLibrary(true);
-    const account = useAccount({ enabled: true, library: lib.library, libraryRef: lib.libraryRef, update: lib.update, drop: lib.drop, clear: lib.clear, keepIds: () => new Set(), hasLiveNight: () => false, onIdentityChanged, ...extra });
+    const account = useAccount({ enabled: true, library: lib.library, libraryRef: lib.libraryRef, update: lib.update, drop: lib.drop, clear: lib.clear, setAside: lib.setAside, giveBack: lib.giveBack, keepIds: () => new Set(), hasLiveNight: () => false, onIdentityChanged, ...extra });
     return { lib, account };
   });
   return { ...hook, onIdentityChanged };
@@ -427,5 +428,144 @@ describe("the cohost's phone and the owner's cohost controls", () => {
     await waitFor(() => expect(af.onData).not.toBeNull());
     await act(async () => result.current.account.deleteAll());
     expect(af.deleted).toEqual([]);
+  });
+});
+
+describe("a host's phone keeps its own regulars and past sessions apart from the group's", () => {
+  const anon = (uid: string) => ({ uid, email: "", isAnonymous: true, providerData: [] });
+  const seat = () => localStorage.setItem("smashmatch.cohost.v1", JSON.stringify({ groupId: "gcohost1", uid: "cohost-uid" }));
+  /** What the host had on the phone from nights of their own. */
+  const ownLibrary = () => addPastSession(addRegular(emptyLibrary(), { id: "r-own", name: "Own regular", tier: "A", tierConfirmed: true }, NOW), night("n-own"));
+  const regularIds = () => {
+    const r = readLibrary(localStorage);
+    return r.status === "ok" ? r.library.regulars.map((x) => x.id).sort() : null;
+  };
+  const sentIds = () => af.writes.flatMap((w) => [...w.regulars.map((r) => r.id), ...w.sessions.map((x) => x.id)]);
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    af.user = anon("cohost-uid");
+    af.writes = [];
+    af.subscribed = [];
+    af.onControl = null;
+    af.onData = null;
+    af.onGone = null;
+    af.controlSubscribed = [];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("nothing of the host's own goes to the group, and the phone shows only the group's", async () => {
+    writeLibrary(ownLibrary());
+    seat();
+    const { result } = setup();
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    act(() => af.onData!(remoteOf([reg("g1", "Group regular")], [night("n-group")])));
+    await waitFor(() => expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["g1"]));
+    expect(result.current.lib.library.sessions.map((x) => x.id)).toEqual(["n-group"]);
+    expect(sentIds()).not.toContain("r-own");
+    expect(sentIds()).not.toContain("n-own");
+    expect(regularIds()).toEqual(["g1"]);
+  });
+
+  it("what the host does for the group goes to the group", async () => {
+    writeLibrary(ownLibrary());
+    seat();
+    const { result } = setup();
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    act(() => af.onData!(remoteOf([])));
+    act(() => result.current.lib.update((l) => addRegular(l, { id: "r-new", name: "New for the group", tier: "B", tierConfirmed: true }, NOW + 5)));
+    await waitFor(() => expect(sentIds()).toContain("r-new"));
+    expect(sentIds()).not.toContain("r-own");
+  });
+
+  it("when the owner removes the host, the group's data leaves the phone and the host's own library is back exactly as it was", async () => {
+    writeLibrary(ownLibrary());
+    const before = localStorage.getItem(LIBRARY_KEY);
+    seat();
+    const onSeatLost = vi.fn();
+    const { result } = setup({ onSeatLost });
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    act(() => af.onData!(remoteOf([reg("g1", "Group regular")], [night("n-group")])));
+    await waitFor(() => expect(regularIds()).toEqual(["g1"]));
+    act(() => af.onControl!({ pin: null, cohostUid: null, currentSessionId: null }));
+    await waitFor(() => expect(onSeatLost).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(before);
+    expect(localStorage.getItem(STASH_KEY)).toBeNull();
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r-own"]);
+    expect(result.current.lib.library.sessions.map((x) => x.id)).toEqual(["n-own"]);
+    expect(sentIds()).not.toContain("r-own");
+  });
+
+  it("removed while the phone was off: the next time the app opens and reaches the group, the own library comes back", async () => {
+    writeLibrary(ownLibrary());
+    const own = localStorage.getItem(LIBRARY_KEY)!;
+    // what the phone looked like when it was switched off: the group's copy on it, the host's own set aside
+    localStorage.setItem(STASH_KEY, JSON.stringify({ v: 1, raw: own, at: 1 }));
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(addRegular(emptyLibrary(), { id: "g1", name: "Group regular", tier: "B", tierConfirmed: true }, NOW)));
+    seat();
+    const onSeatLost = vi.fn();
+    const { result } = setup({ onSeatLost });
+    await waitFor(() => expect(af.onControl).not.toBeNull());
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["g1"]); // offline: still the group's
+    act(() => af.onControl!({ pin: null, cohostUid: "another-uid", currentSessionId: null }));
+    await waitFor(() => expect(onSeatLost).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(own);
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r-own"]);
+    expect(sentIds()).toEqual([]);
+  });
+
+  it("a phone that has a library set aside but no seat any more (the seat was forgotten) gets its own library back when it starts", async () => {
+    writeLibrary(ownLibrary());
+    const own = localStorage.getItem(LIBRARY_KEY)!;
+    localStorage.setItem(STASH_KEY, JSON.stringify({ v: 1, raw: own, at: 1 }));
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(addRegular(emptyLibrary(), { id: "g1", name: "Group regular", tier: "B", tierConfirmed: true }, NOW)));
+    // no seat remembered
+    const { result } = setup();
+    await waitFor(() => expect(localStorage.getItem(STASH_KEY)).toBeNull());
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(own);
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r-own"]);
+  });
+
+  it("the group's data being deleted by the owner gives the own library back too", async () => {
+    writeLibrary(ownLibrary());
+    const own = localStorage.getItem(LIBRARY_KEY)!;
+    seat();
+    const { result } = setup();
+    await waitFor(() => expect(af.onGone).not.toBeNull());
+    act(() => af.onData!(remoteOf([reg("g1", "Group regular")])));
+    await waitFor(() => expect(regularIds()).toEqual(["g1"]));
+    act(() => af.onGone!());
+    await waitFor(() => expect(localStorage.getItem(LIBRARY_KEY)).toBe(own));
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r-own"]);
+  });
+
+  it("if the own library can't be set aside, it stays as it is and nothing is sent to the group", async () => {
+    writeLibrary(ownLibrary());
+    const own = localStorage.getItem(LIBRARY_KEY)!;
+    const store = memoryStorage();
+    store.items.set(LIBRARY_KEY, own);
+    store.setItem = (k: string, v: string) => {
+      if (k === STASH_KEY) throw new Error("storage full");
+      store.items.set(k, v);
+    };
+    vi.stubGlobal("localStorage", store);
+    seat();
+    const { result } = setup();
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    act(() => af.onData!(remoteOf([reg("g1", "Group regular")])));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(store.items.get(LIBRARY_KEY)).toBe(own);
+    expect(result.current.lib.library.regulars.map((r) => r.id)).toEqual(["r-own"]);
+    expect(af.writes).toEqual([]);
+  });
+
+  it("an owner's phone is not touched: its library is its own and goes to its own group", async () => {
+    writeLibrary(ownLibrary());
+    af.user = googleUser();
+    const { result } = setup();
+    await waitFor(() => expect(af.onData).not.toBeNull());
+    act(() => af.onData!(remoteOf([reg("g1", "Group regular")])));
+    await waitFor(() => expect(sentIds()).toContain("r-own"));
+    expect(localStorage.getItem(STASH_KEY)).toBeNull();
+    expect(result.current.lib.library.regulars.map((r) => r.id).sort()).toEqual(["g1", "r-own"]);
   });
 });

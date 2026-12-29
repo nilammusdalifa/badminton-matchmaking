@@ -34,6 +34,10 @@ export interface AccountOptions {
   onIdentityChanged: () => void;
   /** The owner took this phone's cohost seat away: it can no longer run the night. */
   onSeatLost?: () => void;
+  /** A host works on the group's library, not their own: their own is put away (false: it couldn't be, so nothing is synced). */
+  setAside?: () => boolean;
+  /** Their own library comes back exactly as it was and the group's copy leaves the phone. */
+  giveBack?: () => boolean;
 }
 
 export function useAccount(opts: AccountOptions) {
@@ -58,6 +62,9 @@ export function useAccount(opts: AccountOptions) {
   const againRef = useRef(false);
   const groupRef = useRef<string | null>(null);
   const ensuringRef = useRef(false);
+  // A host's phone syncs only once its own library is put away, so nothing of theirs can go to the group.
+  const holdSyncRef = useRef(false);
+  const asideDoneRef = useRef(false);
 
   useEffect(() => {
     if (!active || !auth) return;
@@ -106,6 +113,8 @@ export function useAccount(opts: AccountOptions) {
   const role: "owner" | "cohost" | null = ownerGroup ? "owner" : cohost ? "cohost" : null;
   const groupId = ownerGroup ?? cohost?.groupId ?? null;
   groupRef.current = groupId;
+  // From the first render a host phone holds back its sync; the effect below lifts it once the own library is put away.
+  if (role === "cohost" && !asideDoneRef.current) holdSyncRef.current = true;
 
   const remember = useCallback((next: AccountMeta | null) => {
     if (next) saveAccountMeta(next);
@@ -129,7 +138,7 @@ export function useAccount(opts: AccountOptions) {
   const sync = useCallback(() => {
     const gid = groupRef.current;
     const remote = remoteRef.current;
-    if (!gid || !remote || !database) return;
+    if (!gid || !remote || !database || holdSyncRef.current) return;
     if (uploadingRef.current) {
       againRef.current = true;
       return;
@@ -160,6 +169,35 @@ export function useAccount(opts: AccountOptions) {
       });
   }, []);
 
+  // A host's phone works on the group's regulars and past sessions: its own are put away first, so none of them is mixed in or
+  // sent to the group. If that can't be done safely nothing is synced from this phone at all.
+  useEffect(() => {
+    if (role !== "cohost") {
+      asideDoneRef.current = false;
+      holdSyncRef.current = false;
+      return;
+    }
+    const o = optsRef.current;
+    const ok = o.setAside ? o.setAside() : true;
+    asideDoneRef.current = ok;
+    holdSyncRef.current = !ok;
+  }, [role]);
+
+  /** Stops being a host's phone: nothing more is synced, and the own library comes back (the group's copy leaves the phone). */
+  const endHosting = useCallback(() => {
+    holdSyncRef.current = true;
+    asideDoneRef.current = false;
+    remoteRef.current = null;
+    groupRef.current = null;
+    optsRef.current.giveBack?.();
+  }, []);
+
+  // a phone that has a library put away but is not a host (the seat was lost while it was off, or forgotten): the own library comes back
+  useEffect(() => {
+    if (!enabled || !uid || role === "cohost") return;
+    optsRef.current.giveBack?.();
+  }, [enabled, uid, role]);
+
   // the group's PIN (owner only), cohost seat and current session, live
   useEffect(() => {
     setControl(null);
@@ -174,11 +212,12 @@ export function useAccount(opts: AccountOptions) {
   // the owner took the seat away (or it was never ours): this phone stops being a cohost
   useEffect(() => {
     if (role !== "cohost" || !control || !uid || control.cohostUid === uid) return;
+    endHosting();
     clearCohostMeta();
     setCohostMeta(null);
     setControl(null);
     optsRef.current.onSeatLost?.();
-  }, [role, control, uid]);
+  }, [role, control, uid, endHosting]);
 
   // the account's copy, live
   useEffect(() => {
@@ -198,12 +237,13 @@ export function useAccount(opts: AccountOptions) {
         const u = auth?.currentUser;
         if (!u) return;
         if (role === "cohost") {
+          endHosting();
           clearCohostMeta();
           setCohostMeta(null);
         } else remember({ uid: u.uid, groupId: null, detached: true });
       },
     );
-  }, [groupId, role, sync, remember]);
+  }, [groupId, role, sync, remember, endHosting]);
 
   // this phone's changes
   const { library } = opts;

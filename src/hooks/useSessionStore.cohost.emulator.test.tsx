@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { deleteAccount, ensureGroup } from "../lib/accountFirebase";
 import { type FirebasePayload, pushSessionMergedTo } from "../lib/firebaseSync";
 import { claimCurrentSession, readCohost, removeCohost } from "../lib/groupAccess";
+import { addRegular, emptyLibrary, LIBRARY_KEY, writeLibrary } from "../lib/library";
 import { makeBlankPlayer, markReady } from "../lib/session";
 import { anonymousPhone, ownerPhone, type Phone, tag, uidOf } from "../test/emulator";
 import type { Match } from "../types";
@@ -186,5 +187,24 @@ run("the app as the cohost's phone, on the Firebase emulator", () => {
     expect((await readData(A.id))!.courts).toHaveLength(1); // nothing of theirs reached the night after the removal
     void appDb;
     void tag;
+  }, 60000);
+  it("the host's own regulars stay on their phone and out of the group, and come back when the owner removes them", async () => {
+    // the host used the app on their own before: a regular of theirs, saved on the phone
+    writeLibrary(addRegular(emptyLibrary(), { id: "r-hosts-own", name: "Hosts own regular", tier: "A", tierConfirmed: true }, T0));
+    const own = localStorage.getItem(LIBRARY_KEY)!;
+    // the group has a regular of its own
+    await set(ref(owner.db, `groups/${groupId}/regulars/r-group`), { ...addRegular(emptyLibrary(), { id: "r-group", name: "Group regular", tier: "B", tierConfirmed: true }, T0).regulars[0] });
+    const A = await ownerStartsNight("Group night");
+    await joinWithPin(A.id, pin);
+    const { result } = openAsCohost();
+    await waitFor(() => expect(result.current.manage.playersCount).toBe(8), { timeout: 15000, interval: 200 });
+    const names = () => (JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { regulars: { id: string }[] }).regulars.map((r) => r.id);
+    await waitFor(() => expect(names()).toEqual(["r-group"]), { timeout: 15000, interval: 200 });
+    await new Promise((r) => setTimeout(r, 800));
+    const inGroup = Object.keys(((await get(ref(owner.db, `groups/${groupId}/regulars`))).val() ?? {}) as Record<string, unknown>);
+    expect(inGroup).toEqual(["r-group"]); // nothing of the host's own reached the group
+    await removeCohost(owner.db, groupId);
+    await waitFor(() => expect(result.current.manage.canSetup).toBe(false), { timeout: 15000, interval: 200 });
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(own);
   }, 60000);
 });

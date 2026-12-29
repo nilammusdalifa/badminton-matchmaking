@@ -5,7 +5,7 @@ import { pushSessionMergedTo } from "./firebaseSync";
 import { claimCohostSeat, removeCohost } from "./groupAccess";
 import type { PersistedState } from "./persistence";
 import { makeBlankPlayer, markReady } from "./session";
-import { anonymousPhone, googleCredential, ownerPhone, type Phone, tag, uidOf } from "../test/emulator";
+import { anonymousPhone, googleCredential, ownerPhone, type Phone, uidOf } from "../test/emulator";
 
 /**
  * A host who was removed, and the nights they started (TC-56), on the Firebase emulator with the rules in this repo. Before this

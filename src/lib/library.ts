@@ -133,7 +133,7 @@ export function newId(prefix: string, now: number): string {
 
 // ---- reading what is saved -------------------------------------------------
 
-type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const LEVELS: readonly string[] = ["A", "B", "C", "D"];
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);

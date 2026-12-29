@@ -455,6 +455,8 @@ export function useSessionStore() {
     update: lib.update,
     drop: lib.drop,
     clear: lib.clear,
+    setAside: lib.setAside,
+    giveBack: lib.giveBack,
     keepIds: () => new Set(stateRef.current.players.map((p) => p.id)),
     hasLiveNight: () => !isFirstRun(stateRef.current.players.length, stateRef.current.courts.length),
     onIdentityChanged: rekeyLiveLink,
