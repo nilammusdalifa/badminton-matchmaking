@@ -1454,7 +1454,11 @@ function suggestionFor(four: Player[], ctx: FourContext, hardNote: string | null
   const levels = (team: [Player, Player]) => team.map(tierLabel).join("+");
   // by the tiers on the card (listed, not halved for a guess, form left out), so what it says is what the umpire reads
   const unevenTeams = teamGap(split.team1, split.team2, (p) => tierPointsOf(p.level)) >= 2;
-  const balanceNote = copy.reason[unevenTeams ? "uneven" : "balanced"](hardNote ?? "", levels(split.team1), levels(split.team2));
+  // The tiers on the card can be 2 or more apart and the match still even, because a standby host plays to the team they
+  // are on: then "balanced by tier" would read as false, so it says that the host evens it out.
+  const listed = (team: [Player, Player]) => team.reduce((t, p) => t + tierPointsOf(p.level), 0);
+  const hostEvens = !unevenTeams && four.some((p) => p.isHost) && Math.abs(listed(split.team1) - listed(split.team2)) >= 2;
+  const balanceNote = copy.reason[unevenTeams ? "uneven" : hostEvens ? "hostEvens" : "balanced"](hardNote ?? "", levels(split.team1), levels(split.team2));
   // `hard` is the all-A/B game, `lower` the all-C/D one beside it, `noD` the D-free one for a C who carried a D; each only when true
   return {
     team1: split.team1,

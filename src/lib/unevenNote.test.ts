@@ -60,3 +60,40 @@ describe("the note under a match says whether the teams are balanced", () => {
     }
   });
 });
+
+// TC-48: with a standby host in the four, the listed tiers can be 2 or more points apart and the match still be even, because
+// the host plays easier or harder to suit. The card said "Teams balanced by tier" then, which reads as false (A+C vs A+A).
+describe("the note under a match a standby host evens out (TC-48)", () => {
+  const withHost = (levels: string, hostAt: number) => group(levels, (i) => (i === hostAt ? { isHost: true } : {}));
+
+  it("says the match is even if the host plays easier, when the listed tiers are 2 or more apart", () => {
+    const s = buildSuggestion(withHost("AACA", 3), [], [], [], 0)!;
+    expect(s.balanceNote).toMatch(/^Even if the host plays easier \((A\+C vs A\+A|A\+A vs A\+C)\)$/);
+  });
+
+  it("keeps a hard, lower or no-D label in front", () => {
+    expect(copy.reason.hostEvens("Hard match · ", "A+C", "A+A")).toBe("Hard match · Even if the host plays easier (A+C vs A+A)");
+  });
+
+  it("keeps 'Teams balanced by tier' when the listed tiers are already within a point, host or not", () => {
+    expect(buildSuggestion(withHost("BBBA", 3), [], [], [], 0)!.balanceNote).toMatch(/^Teams balanced by tier \(/);
+    expect(buildSuggestion(group("ABBC"), [], [], [], 0)!.balanceNote).toMatch(/^Teams balanced by tier \(/);
+  });
+
+  it("keeps 'Teams are uneven' when even the host cannot fix it, and when there is no host", () => {
+    expect(buildSuggestion(group("AAAC"), [], [], [], 0)!.balanceNote).toMatch(/^Teams are uneven \(/);
+    // the host is the C: with A+A on the other side, a host who can only play down from C cannot close the gap
+    expect(buildSuggestion(withHost("AAAC", 3), [], [], [], 0)!.balanceNote).toMatch(/^Teams are uneven \(/);
+  });
+
+  it("says it the same on a planned match", () => {
+    const players = withHost("AACAAAAC", 3);
+    const plan = planQueue({ players, matches: [], courts, requestedPairs: [], existing: [], now, enabled: true });
+    for (const item of plan) {
+      const four = [...item.team1, ...item.team2].map((id) => players.find((p) => p.id === id)!);
+      const listed = (ids: string[]) => ids.reduce((t, id) => t + { A: 3, B: 2, C: 1, D: 0 }[players.find((p) => p.id === id)!.level], 0);
+      const gap = Math.abs(listed(item.team1) - listed(item.team2));
+      if (gap >= 2 && four.some((p) => p.isHost)) expect(item.balanceNote).toMatch(/^(Even if the host plays easier|Teams are uneven) \(/);
+    }
+  });
+});
