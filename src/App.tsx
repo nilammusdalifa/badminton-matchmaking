@@ -10,19 +10,22 @@ import { ScorekeeperSheet } from "./components/modals/ScorekeeperSheet";
 import { MatchesTab } from "./components/tabs/MatchesTab";
 import { RankingsTab } from "./components/tabs/RankingsTab";
 import { SessionTab } from "./components/tabs/SessionTab";
-import { lazy, useEffect } from "react";
+import { useEffect } from "react";
 import { Lazy } from "./components/Lazy";
+import { lazyPart } from "./components/lazyPart";
 import { copy } from "./lib/copy";
 import { trackKeyboardInset } from "./lib/keyboardInset";
+import { html2canvasPart, warmUp } from "./lib/warmUp";
 import { useMyPlayer } from "./hooks/useMyPlayer";
 import { useSessionStore } from "./hooks/useSessionStore";
 import styles from "./App.module.css";
 
-// Manage, the set-up wizard and the share image are used far less than the courts, so they are fetched when first
-// opened instead of with the first screen.
-const ManageTab = lazy(() => import("./components/tabs/ManageTab").then((m) => ({ default: m.ManageTab })));
-const SetupWizardModal = lazy(() => import("./components/modals/SetupWizardModal").then((m) => ({ default: m.SetupWizardModal })));
-const ShareRankingsModal = lazy(() => import("./components/modals/ShareRankingsModal").then((m) => ({ default: m.ShareRankingsModal })));
+// Manage, the set-up wizard and the share image are used far less than the courts, so they are not part of the first
+// screen: they are fetched in the background soon after it (see warmUp below), or when first opened if that has not
+// happened yet. "Try again" on the message fetches just that part again.
+const ManageTab = lazyPart(() => import("./components/tabs/ManageTab").then((m) => ({ default: m.ManageTab })));
+const SetupWizardModal = lazyPart(() => import("./components/modals/SetupWizardModal").then((m) => ({ default: m.SetupWizardModal })));
+const ShareRankingsModal = lazyPart(() => import("./components/modals/ShareRankingsModal").then((m) => ({ default: m.ShareRankingsModal })));
 
 function App() {
   const store = useSessionStore();
@@ -30,6 +33,10 @@ function App() {
   const [youId, setYouId] = useMyPlayer();
   // Keeps bottom sheets above the on-screen keyboard (see .sm-backdrop).
   useEffect(() => trackKeyboardInset(), []);
+  // The parts used later are fetched in the background, so they open with no signal. A phone that only watches a link has
+  // no use for Manage or the set-up wizard; it still may share the rankings picture.
+  const runsTheNight = !remote.isRemoteMode;
+  useEffect(() => warmUp(runsTheNight ? [ManageTab, SetupWizardModal, ShareRankingsModal, html2canvasPart] : [ShareRankingsModal, html2canvasPart]), [runsTheNight]);
 
   // A shared `?view=` link: gate on picking a role, entering the Umpire PIN,
   // and the session actually being reachable, before showing anything else.
@@ -54,7 +61,7 @@ function App() {
       <>
         <ReviewScreen {...store.review} readOnly={isReadOnlyPlayer} />
         {store.shareRankings.open && (
-          <Lazy>
+          <Lazy onRetry={ShareRankingsModal.retry}>
             <ShareRankingsModal {...store.shareRankings} />
           </Lazy>
         )}
@@ -137,7 +144,7 @@ function App() {
           <RankingsTab {...store.rankings} hideTier={isReadOnlyPlayer} ended={sessionOver} youId={isReadOnlyPlayer ? youId : null} />
         )}
         {store.tabs.active === "manage" && !isReadOnlyPlayer && (
-          <Lazy fallback={<div className={styles.loading} role="status">{copy.lazy.loading}</div>}>
+          <Lazy onRetry={ManageTab.retry} fallback={<div className={styles.loading} role="status">{copy.lazy.loading}</div>}>
             <ManageTab {...store.manage} library={store.library} />
           </Lazy>
         )}
@@ -150,7 +157,7 @@ function App() {
           <ScorekeeperSheet {...store.scorekeeper} />
           <EditMatchModal {...store.editMatch} />
           {store.setup.open && (
-            <Lazy>
+            <Lazy onRetry={SetupWizardModal.retry}>
               <SetupWizardModal
                 {...store.setup}
                 regularChips={store.library.picker.chips}
@@ -168,7 +175,7 @@ function App() {
         </>
       )}
       {store.shareRankings.open && (
-        <Lazy>
+        <Lazy onRetry={ShareRankingsModal.retry}>
           <ShareRankingsModal {...store.shareRankings} />
         </Lazy>
       )}

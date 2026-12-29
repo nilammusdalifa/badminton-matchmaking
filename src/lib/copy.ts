@@ -372,6 +372,7 @@ export const copy = {
   lazy: {
     loading: "Loading…",
     failed: "This part did not load. Check your connection.",
+    tryAgain: "Try again",
     reload: "Reload",
   },
 
