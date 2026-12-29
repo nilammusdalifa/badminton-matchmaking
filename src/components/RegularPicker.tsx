@@ -53,7 +53,12 @@ export function RegularPicker({ chips, mode, onPick }: RegularPickerProps) {
               disabled={mode === "manage" && c.here}
               onClick={() => onPick(c.id)}
             >
-              <span className={styles.chipName}>{c.name}</span>
+              {mode === "setup" && c.here && (
+                <span className={styles.check} aria-hidden="true">
+                  ✓
+                </span>
+              )}
+              <span className={styles.chipName}>{c.name}</span>{" "}
               <span className={styles.chipTier}>{mode === "manage" && c.here ? copy.regulars.here : c.tierText}</span>
             </button>
           ))}

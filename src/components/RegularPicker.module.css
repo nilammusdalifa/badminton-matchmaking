@@ -44,6 +44,12 @@
   opacity: 0.6;
   cursor: default;
 }
+/* a check mark as well as the filled chip, so who is coming is clear without telling the colours apart */
+.check {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: var(--sm-accent);
+}
 .chipName {
   overflow-wrap: anywhere;
 }
