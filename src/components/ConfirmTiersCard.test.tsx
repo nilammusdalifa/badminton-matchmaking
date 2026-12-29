@@ -8,7 +8,7 @@ import { ConfirmTiersCard } from "./ConfirmTiersCard";
 const row = (over: Partial<ConfirmTierEntry> = {}): ConfirmTierEntry => ({ id: "a", name: "Gita", level: "B", onSet: () => {}, ...over });
 const noop = () => {};
 const card = (over: Partial<Parameters<typeof ConfirmTiersCard>[0]> = {}) => (
-  <ConfirmTiersCard rows={[row()]} onConfirmAll={noop} reviewOpen={false} onReview={noop} onCloseReview={noop} {...over} />
+  <ConfirmTiersCard rows={[row()]} guessesCountInFull={false} onConfirmAll={noop} reviewOpen={false} onReview={noop} onCloseReview={noop} {...over} />
 );
 
 afterEach(cleanup);
@@ -21,6 +21,18 @@ describe("ConfirmTiersCard", () => {
     expect(screen.getByRole("button", { name: copy.confirmTiers.confirmAll })).toBeTruthy();
     expect(screen.queryByText("Gita")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("when most of the group is new, says teams use the tier shown (a guess counts in full)", () => {
+    render(card({ guessesCountInFull: true }));
+    expect(screen.getByText("Teams use the tier shown until you confirm it.")).toBeTruthy();
+    expect(screen.queryByText(copy.confirmTiers.summaryHintHalf)).toBeNull();
+  });
+
+  it("otherwise says a guessed tier counts as half until it is confirmed (TC-59)", () => {
+    render(card({ guessesCountInFull: false }));
+    expect(screen.getByText("A guessed tier counts as half until you confirm it.")).toBeTruthy();
+    expect(screen.queryByText(copy.confirmTiers.summaryHint)).toBeNull();
   });
 
   it("says 'is a guess' for one player", () => {

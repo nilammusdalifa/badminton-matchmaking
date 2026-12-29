@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Match, Player } from "../types";
 import { addRegular, emptyLibrary, readLibrary, writeLibrary } from "../lib/library";
-import { makeBlankPlayer } from "../lib/session";
+import { makeBlankPlayer, mostlyNew } from "../lib/session";
 import { useSessionStore } from "./useSessionStore";
 
 // Phase 3: before match 1 the umpire confirms the tiers that are only a guess, one tap each.
@@ -147,5 +147,42 @@ describe("Confirm tiers", () => {
     act(() => result.current.session.confirmTiers.find((c) => c.id === "g1")!.onSet("A"));
     const saved = readLibrary(localStorage);
     expect(saved.status === "ok" && saved.library.regulars.find((r) => r.id === "g1")).toMatchObject({ tier: "A", tierConfirmed: true });
+  });
+});
+
+describe("Confirm tiers: what a guess counts for (TC-59)", () => {
+  beforeEach(() => vi.stubGlobal("localStorage", memoryStorage()));
+  afterEach(() => vi.unstubAllGlobals());
+  const group = (guessed: number, sureOnes: number) => [
+    ...Array.from({ length: guessed }, (_, i) => guess("g" + i, "Guess " + i, "B")),
+    ...Array.from({ length: sureOnes }, (_, i) => sure("s" + i, "Sure " + i, "B")),
+  ];
+
+  it("says guesses count in full when half the group or more is new, with the same answer the matchmaking uses", () => {
+    for (const [guessed, sureOnes] of [[4, 4], [5, 3], [8, 0]] as const) {
+      save(group(guessed, sureOnes));
+      const { result, unmount } = renderHook(() => useSessionStore());
+      expect(mostlyNew(group(guessed, sureOnes))).toBe(true);
+      expect(result.current.session.guessesCountInFull).toBe(true);
+      unmount();
+    }
+  });
+
+  it("says a guess counts as half when fewer than half are new", () => {
+    for (const [guessed, sureOnes] of [[1, 7], [3, 5]] as const) {
+      save(group(guessed, sureOnes));
+      const { result, unmount } = renderHook(() => useSessionStore());
+      expect(mostlyNew(group(guessed, sureOnes))).toBe(false);
+      expect(result.current.session.guessesCountInFull).toBe(false);
+      unmount();
+    }
+  });
+
+  it("changes as soon as the group does: confirming enough tiers turns full into half", () => {
+    save(group(4, 4));
+    const { result } = renderHook(() => useSessionStore());
+    expect(result.current.session.guessesCountInFull).toBe(true);
+    act(() => result.current.session.confirmTiers.find((c) => c.id === "g0")!.onSet("B"));
+    expect(result.current.session.guessesCountInFull).toBe(false);
   });
 });

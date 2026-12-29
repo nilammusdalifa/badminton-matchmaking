@@ -58,6 +58,7 @@ import {
   isCourtKeptOpen,
   isCourtPastClosing,
   isFirstRun,
+  mostlyNew,
   keepCourtOpen,
   isOverTarget,
   pointsToOf,
@@ -3409,6 +3410,8 @@ export function useSessionStore() {
       tierChecks: tierChecksVM,
       onConfirmAllTiers: confirmTiers,
       confirmTiers: confirmTiersVM,
+      // the same answer the matchmaking uses to decide whether a guessed tier counts in full or as half
+      guessesCountInFull: mostlyNew(state.players),
       onConfirmListed: confirmListed,
       tiersReviewOpen: state.tiersReviewOpen && !nobodyToConfirm,
       onReviewTiers: reviewTiers,

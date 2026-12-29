@@ -6,6 +6,8 @@ import styles from "./ConfirmTiersCard.module.css";
 
 interface ConfirmTiersCardProps {
   rows: ConfirmTierEntry[];
+  /** True while half the group or more is new: then a guessed tier counts in full for the teams, otherwise as half. */
+  guessesCountInFull: boolean;
   onConfirmAll: () => void;
   /** Whether the list of players is open. The store owns this, so a pop-up message knows a sheet is open. */
   reviewOpen: boolean;
@@ -16,7 +18,7 @@ interface ConfirmTiersCardProps {
 /** One row on top of the Session tab while any checked-in player's tier is only a guess: how many, Review, Confirm all.
  * It stays short so the courts stay on screen; Review opens the players, each with A, B, C, D, where one tap confirms a
  * tier, the listed one or another. Gone when nobody is left, and never stops a match from starting. Umpire only. */
-export function ConfirmTiersCard({ rows, onConfirmAll, reviewOpen, onReview, onCloseReview }: ConfirmTiersCardProps) {
+export function ConfirmTiersCard({ rows, guessesCountInFull, onConfirmAll, reviewOpen, onReview, onCloseReview }: ConfirmTiersCardProps) {
   const open = reviewOpen && rows.length > 0;
   const { ref, titleId } = useDialog(open, onCloseReview);
   if (rows.length === 0) return null;
@@ -25,7 +27,7 @@ export function ConfirmTiersCard({ rows, onConfirmAll, reviewOpen, onReview, onC
       <section className={styles.card} aria-label={copy.confirmTiers.title}>
         <div className={styles.text}>
           <div className={styles.title}>{copy.confirmTiers.summary(rows.length)}</div>
-          <div className={styles.hint}>{copy.confirmTiers.summaryHint}</div>
+          <div className={styles.hint}>{guessesCountInFull ? copy.confirmTiers.summaryHint : copy.confirmTiers.summaryHintHalf}</div>
         </div>
         <button type="button" className="sm-btn sm-btn-ghost sm-btn-small" onClick={onReview}>
           {copy.confirmTiers.review}

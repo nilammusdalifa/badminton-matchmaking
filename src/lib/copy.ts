@@ -901,6 +901,8 @@ export const copy = {
     summary: (n: number) => (n === 1 ? "1 tier is a guess" : `${n} tiers are guesses`),
     /** Under the summary: what a guess means for the matches. */
     summaryHint: "Teams use the tier shown until you confirm it.",
+    /** Same line when fewer than half the group is new: then a guess counts as half (see `mostlyNew`). */
+    summaryHintHalf: "A guessed tier counts as half until you confirm it.",
     review: "Review",
     close: "Close",
     hint: "Tap each player's tier to confirm it, even if it is already the one shown. You can start a match any time.",

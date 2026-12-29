@@ -51,6 +51,7 @@ export function SessionTab({
   tierChecks,
   onConfirmAllTiers,
   confirmTiers = [],
+  guessesCountInFull = false,
   onConfirmListed = () => {},
   tiersReviewOpen = false,
   onReviewTiers = () => {},
@@ -268,7 +269,7 @@ export function SessionTab({
           </div>
         </section>
       )}
-      {!readOnly && <ConfirmTiersCard rows={confirmTiers} onConfirmAll={onConfirmListed} reviewOpen={tiersReviewOpen} onReview={onReviewTiers} onCloseReview={onCloseTiersReview} />}
+      {!readOnly && <ConfirmTiersCard rows={confirmTiers} guessesCountInFull={guessesCountInFull} onConfirmAll={onConfirmListed} reviewOpen={tiersReviewOpen} onReview={onReviewTiers} onCloseReview={onCloseTiersReview} />}
       <div className={styles.section}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{copy.session.live}</h1>
