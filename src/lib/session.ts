@@ -354,6 +354,22 @@ export function isOverTarget(s1: number, s2: number, pointsTo: PointsTo = 21): b
   return (s1 >= 21 && s1 - s2 >= 2) || (s2 >= 21 && s2 - s1 >= 2) || s1 >= 30 || s2 >= 30;
 }
 
+/** What a typed or counted score says about the game, judged by that match's own points setting (QA TC-66):
+ * "ok" is a finished game that can really happen; "tie" can never be a result; "unfinished" has no winner yet;
+ * "impossible" has a winner but a score no game can end on (25-10 in a game to 21). */
+export type ScoreCheck = "ok" | "tie" | "unfinished" | "impossible";
+export function scoreCheck(s1: number, s2: number, pointsTo: PointsTo = 21): ScoreCheck {
+  if (s1 === s2) return "tie";
+  if (!isOverTarget(s1, s2, pointsTo)) return "unfinished";
+  const hi = Math.max(s1, s2);
+  const lo = Math.min(s1, s2);
+  if (pointsTo === 30) return hi === 30 ? "ok" : "impossible";
+  if (hi === 21) return "ok";
+  if (hi > 30) return "impossible";
+  // past 21 a game only goes on while it is close: 22-20, 23-21 ... and stops at 30 (30-28 or 30-29)
+  return hi === 30 ? (lo >= 28 ? "ok" : "impossible") : lo === hi - 2 ? "ok" : "impossible";
+}
+
 /** Two characters for an avatar. Two-word names use both first letters
  * ("Budi Santoso" → BS); a name ending in a number keeps it, so "P01" and
  * "P02" stay apart (P1, P2); anything else is its first two letters. */

@@ -18,6 +18,8 @@ export function ScorekeeperSheet({
   t2,
   isGameOver,
   isLikelyIncomplete,
+  isImpossible,
+  pointsTo,
   isTie,
   isEditingCompleted,
   resultMode,
@@ -112,9 +114,9 @@ export function ScorekeeperSheet({
           </div>
           {askEndedEarly ? (
             <div className={styles.endedEarly}>
-              <div className={styles.endedEarlyTitle}>{copy.scorekeeper.endedEarlyTitle}</div>
+              <div className={styles.endedEarlyTitle}>{isImpossible ? copy.scorekeeper.checkScoreTitle : copy.scorekeeper.endedEarlyTitle}</div>
               <div className={styles.endedEarlyBody}>
-                {isTie ? copy.scorekeeper.cantTie : copy.scorekeeper.unfinished}
+                {isTie ? copy.scorekeeper.cantTie : isImpossible ? copy.scorekeeper.impossible(pointsTo) : copy.scorekeeper.unfinished}
                 {copy.scorekeeper.notCountingBody}
               </div>
             </div>

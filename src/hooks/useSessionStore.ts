@@ -62,6 +62,7 @@ import {
   mostlyNew,
   keepCourtOpen,
   isOverTarget,
+  scoreCheck,
   pointsToOf,
   type PointsTo,
   lockableWaiting,
@@ -3277,7 +3278,8 @@ export function useSessionStore() {
   // be a real result (an early forfeit/injury with a genuine winner), so
   // that case only gets a soft second-tap confirmation, not a hard block.
   const skIsTie = sk ? state.scorekeeperT1 === state.scorekeeperT2 : false;
-  const skLikelyIncomplete = sk ? skIsTie || (state.scorekeeperT1 < skPointsTo && state.scorekeeperT2 < skPointsTo) : false;
+  const skCheck = sk ? scoreCheck(state.scorekeeperT1, state.scorekeeperT2, skPointsTo) : "ok";
+  const skLikelyIncomplete = skCheck !== "ok";
   const skServer = sk && state.scorekeeperServe ? serverOf(state.scorekeeperServe, { t1: state.scorekeeperT1, t2: state.scorekeeperT2 }) : null;
   const skServe = skServer ? { name: (skServer.team === "t1" ? skT1Names : skT2Names)[skServer.player], side: skServer.side } : null;
   // Server unknown (sheet reopened, page reloaded, score typed): the four
@@ -3534,6 +3536,8 @@ export function useSessionStore() {
       t2: state.scorekeeperT2,
       isGameOver: skGameOver,
       isLikelyIncomplete: skLikelyIncomplete,
+      isImpossible: skCheck === "impossible",
+      pointsTo: skPointsTo,
       isTie: skIsTie,
       isEditingCompleted: sk?.status === "completed",
       resultMode: sk?.resultMode ?? "score",

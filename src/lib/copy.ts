@@ -604,6 +604,8 @@ export const copy = {
     endedEarlyTitle: "Match ended early?",
     cantTie: "A match can't end tied. ",
     unfinished: "Looks unfinished. ",
+    checkScoreTitle: "Check the score",
+    impossible: (pointsTo: number) => `That score can't happen in a game to ${pointsTo}. `,
     notCountingBody: "Not counting it keeps everyone's wins, losses and points as they were. It still counts as a match played.",
     dontCount: "Don't count result",
     countFinal: "Count as final",

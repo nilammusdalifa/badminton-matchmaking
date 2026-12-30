@@ -16,6 +16,8 @@ const scorekeeper = (close: () => void): SessionStore["scorekeeper"] => ({
   t2: 2,
   isGameOver: false,
   isLikelyIncomplete: true,
+  isImpossible: false,
+  pointsTo: 21,
   isTie: false,
   isEditingCompleted: false,
   resultMode: "score",

@@ -302,6 +302,10 @@ export interface ScorekeeperViewModel {
   t2: number;
   isGameOver: boolean;
   isLikelyIncomplete: boolean;
+  /** A winner but a score no game can end on (25-10 in a game to 21): ask "Check the score". */
+  isImpossible: boolean;
+  /** This match's own points setting (21 or 30). */
+  pointsTo: 21 | 30;
   isEditingCompleted: boolean;
 }
 
