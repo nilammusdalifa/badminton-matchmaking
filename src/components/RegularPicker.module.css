@@ -40,9 +40,14 @@
   text-align: left;
   font-size: 16px;
 }
+/* Already here: not dimmed (dimmed text was too faint to read); a dashed outline, no fill and an accent "Here" set it apart. */
 .chip:disabled {
-  opacity: 0.6;
+  border-style: dashed;
+  background: transparent;
   cursor: default;
+}
+.chip:disabled .chipTier {
+  color: var(--sm-accent);
 }
 /* a check mark as well as the filled chip, so who is coming is clear without telling the colours apart */
 .check {

@@ -77,6 +77,8 @@ button { font-family: inherit; }
   --sm-maxw: 1100px;
   --sm-nav-h: 68px;
   --sm-danger-solid-text: #fff5f2;
+  /* the solid red button: a shade darker than --sm-danger so its text keeps 4.5:1 */
+  --sm-danger-solid: #b24634;
 }
 
 .sm-btn {
@@ -126,7 +128,7 @@ button { font-family: inherit; }
 }
 .sm-btn-danger:hover:not(:disabled) { background: var(--sm-danger-soft); }
 .sm-btn-danger-solid {
-  background: var(--sm-danger);
+  background: var(--sm-danger-solid);
   color: var(--sm-danger-solid-text);
 }
 .sm-btn-block { width: 100%; }

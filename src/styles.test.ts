@@ -97,4 +97,38 @@ describe("text contrast", () => {
   it("dark text on the accent fill is at least 4.5:1", () => {
     expect(ratio(colour("--sm-accent-on").rgb, colour("--sm-accent").rgb)).toBeGreaterThanOrEqual(4.5);
   });
+
+  // QA TC-76: text that was fainter than 4.5:1 on the phone.
+  const css = (rel: string) => readFileSync(join(__dirname, rel), "utf8");
+  const block = (source: string, selector: string) => {
+    const m = source.match(new RegExp(selector.replace(/[.[\]":*()]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
+    if (!m) throw new Error(`no rule for ${selector}`);
+    return m[1];
+  };
+  const tokenIn = (body: string, prop: string) => body.match(new RegExp(`(?:^|[\\s;])${prop}:\\s*var\\((--[\\w-]+)\\)`))?.[1];
+
+  it("the red solid button (End session) is at least 4.5:1", () => {
+    const body = block(css("styles/theme.css"), ".sm-btn-danger-solid");
+    const bgToken = tokenIn(body, "background")!;
+    expect(ratio(colour("--sm-danger-solid-text").rgb, colour(bgToken).rgb)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("an unconfirmed tier in the setup list (A?) is at least 4.5:1 on its chip", () => {
+    const token = tokenIn(block(css("components/modals/SetupWizardModal.module.css"), ".rosterChipTier"), "color")!;
+    for (const [where, under] of Object.entries({ "card surface": surface, "card fill": over("--sm-fill", surface), "page background": bg })) {
+      expect(ratio(colour(token).rgb, under), `${token} on ${where}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("a regular who is already here (Add player) is not dimmed, and still looks different from one not added", () => {
+    const source = css("components/RegularPicker.module.css");
+    const disabled = block(source, ".chip:disabled");
+    expect(disabled).not.toMatch(/opacity/);
+    // different without opacity: a dashed outline and no fill
+    expect(disabled).toMatch(/border-style:\s*dashed/);
+    // its name uses the chip's own colour; its "Here" label has a colour of its own, both readable
+    const here = tokenIn(block(source, ".chip:disabled .chipTier"), "color")!;
+    expect(ratio(colour(here).rgb, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(colour("--sm-text-2").rgb, surface)).toBeGreaterThanOrEqual(4.5);
+  });
 });
