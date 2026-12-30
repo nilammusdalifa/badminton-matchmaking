@@ -103,3 +103,21 @@ describe("CourtCard 'Assign players manually' (TC-71)", () => {
     expect(renderText(<CourtCard court={empty({ canAssign: true })} />)).toContain("Assign players manually");
   });
 });
+
+describe("CourtCard scoring button (TC-77)", () => {
+  const at = (s1: number, s2: number) => running("playing", { match: { ...running("playing").match!, s1, s2 } });
+  it("says 'Enter score' before a point is added", () => {
+    expect(renderText(<CourtCard court={at(0, 0)} />)).toContain("Enter score");
+  });
+  it("says 'Continue scoring' once a point has been added", () => {
+    const text = renderText(<CourtCard court={at(5, 3)} />);
+    expect(text).toContain("Continue scoring");
+    expect(text).not.toContain("Enter score");
+  });
+  it("says 'Save result' when the score is there", () => {
+    expect(renderText(<CourtCard court={running("scoreNeeded")} />)).toContain("Save result");
+  });
+  it("doesn't claim anything about a score this phone doesn't know yet", () => {
+    expect(renderText(<CourtCard court={running("playing", { match: { ...running("playing").match!, s1: 4, s2: 2, pointsKnown: false } })} />)).toContain("Enter score");
+  });
+});

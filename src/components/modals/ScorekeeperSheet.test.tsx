@@ -17,6 +17,7 @@ function props(overrides: Partial<SessionStore["scorekeeper"]> = {}): SessionSto
     isLikelyIncomplete: true,
     isImpossible: false,
     pointsTo: 21,
+    gamePoint: { a: false, b: false },
     isTie: false,
     isEditingCompleted: false,
     resultMode: "score",

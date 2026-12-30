@@ -209,6 +209,7 @@ export const copy = {
     playsNext: "Some play again in the next match",
     saveResult: "Save result",
     enterScore: "Enter score",
+    continueScoring: "Continue scoring",
     teamAWon: "Team A won",
     teamBWon: "Team B won",
     matchFinished: "Match finished",
@@ -604,7 +605,9 @@ export const copy = {
     fixHint: "Fix the score, then save.",
     tapHint: "Tap a team to add a point, or type a score.",
     plusOne: "+1",
-    addPointFor: (team: string, p1: string, p2: string, server?: string) => `+1 for ${team}, ${p1} and ${p2}${server ? `, ${server} serving` : ""}`,
+    addPointFor: (team: string, p1: string, p2: string, server?: string, gamePoint?: boolean) =>
+      `+1 for ${team}, ${p1} and ${p2}${server ? `, ${server} serving` : ""}${gamePoint ? ", game point" : ""}`,
+    gamePoint: "Game point",
     serving: (name: string, side: string) => `${name} serves from the ${side}`,
     /** Read out beside the shuttle mark that shows who serves. */
     servingMark: "serving",

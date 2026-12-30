@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scoreCheck } from "./session";
+import { gamePointFor, scoreCheck } from "./session";
 
 // QA TC-66: which scores save at once, and which ask first (judged by the match's own points setting).
 describe("scoreCheck", () => {
@@ -33,5 +33,28 @@ describe("scoreCheck", () => {
   it("keeps ties apart", () => {
     expect(scoreCheck(20, 20, 21)).toBe("tie");
     expect(scoreCheck(30, 30, 30)).toBe("tie");
+  });
+});
+
+// QA TC-77: which team can win with the next point.
+describe("gamePointFor", () => {
+  it("20-18 in a game to 21: Team A", () => expect(gamePointFor(20, 18, 21)).toEqual({ a: true, b: false }));
+  it("20-20: nobody (one more point only leads)", () => expect(gamePointFor(20, 20, 21)).toEqual({ a: false, b: false }));
+  it("21-20: Team A, who needs a clear two", () => expect(gamePointFor(21, 20, 21)).toEqual({ a: true, b: false }));
+  it("20-21: Team B", () => expect(gamePointFor(20, 21, 21)).toEqual({ a: false, b: true }));
+  it("29-29: both, the next point wins at the cap", () => expect(gamePointFor(29, 29, 21)).toEqual({ a: true, b: true }));
+  it("29-10 in a game to 30: Team A; 29-29 both", () => {
+    expect(gamePointFor(29, 10, 30)).toEqual({ a: true, b: false });
+    expect(gamePointFor(29, 29, 30)).toEqual({ a: true, b: true });
+  });
+  it("early in a game, and 0-0: nobody", () => {
+    expect(gamePointFor(5, 3, 21)).toEqual({ a: false, b: false });
+    expect(gamePointFor(0, 0, 21)).toEqual({ a: false, b: false });
+    expect(gamePointFor(28, 10, 30)).toEqual({ a: false, b: false });
+  });
+  it("a finished game has no game point", () => {
+    expect(gamePointFor(21, 15, 21)).toEqual({ a: false, b: false });
+    expect(gamePointFor(30, 29, 21)).toEqual({ a: false, b: false });
+    expect(gamePointFor(30, 12, 30)).toEqual({ a: false, b: false });
   });
 });

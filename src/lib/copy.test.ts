@@ -27,8 +27,8 @@ describe("copy: house style", () => {
   it("has strings to check", () => {
     expect(strings.length).toBeGreaterThan(300);
   });
-  it('says "match", never "game"', () => {
-    expect(offenders((t) => /\bgames?\b/i.test(t))).toEqual([]);
+  it('says "match", never "game" (except "game point", the badminton word for it)', () => {
+    expect(offenders((t) => /\bgames?\b(?!\s+point)/i.test(t))).toEqual([]);
   });
   it('says "umpire", never "organizer"', () => {
     expect(offenders((t) => /organi[sz]er/i.test(t))).toEqual([]);

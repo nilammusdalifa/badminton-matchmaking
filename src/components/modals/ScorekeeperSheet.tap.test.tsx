@@ -17,6 +17,7 @@ const props = (overrides: Partial<SessionStore["scorekeeper"]> = {}): SessionSto
   isLikelyIncomplete: false,
   isImpossible: false,
   pointsTo: 21,
+  gamePoint: { a: false, b: false },
   isTie: false,
   isEditingCompleted: false,
   resultMode: "score",
@@ -119,5 +120,23 @@ describe("ScorekeeperSheet team buttons", () => {
     render(<ScorekeeperSheet {...props({ serve: null, serverChoices: [{ label: "Ana", onPick() {} }] })} />);
     expect(screen.getByText("Who serves?")).toBeTruthy();
     expect(screen.getByRole("button", { name: /\+1 for Team A/ }).querySelectorAll("svg").length).toBe(0);
+  });
+
+  it("says 'Game point' on the team that can win with the next point, and on both when both can (TC-77)", () => {
+    const { rerender } = render(<ScorekeeperSheet {...props({ gamePoint: { a: true, b: false } })} />);
+    const a = screen.getByRole("button", { name: /\+1 for Team A/ });
+    const b = screen.getByRole("button", { name: /\+1 for Team B/ });
+    expect(a.closest("div")!.textContent).toContain("Game point");
+    expect(b.closest("div")!.textContent).not.toContain("Game point");
+    expect(a.getAttribute("aria-label")).toBe("+1 for Team A, Ana and Budi, game point");
+    rerender(<ScorekeeperSheet {...props({ gamePoint: { a: true, b: true } })} />);
+    expect(screen.getAllByText("Game point")).toHaveLength(2);
+    rerender(<ScorekeeperSheet {...props({ gamePoint: { a: false, b: false } })} />);
+    expect(screen.queryByText("Game point")).toBeNull();
+  });
+
+  it("no game point is shown once the match is over (TC-77)", () => {
+    render(<ScorekeeperSheet {...props({ isGameOver: true, gamePoint: { a: true, b: false } })} />);
+    expect(screen.queryByText("Game point")).toBeNull();
   });
 });

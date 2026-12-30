@@ -21,6 +21,7 @@ export function ScorekeeperSheet({
   isLikelyIncomplete,
   isImpossible,
   pointsTo,
+  gamePoint,
   isTie,
   isEditingCompleted,
   resultMode,
@@ -71,6 +72,8 @@ export function ScorekeeperSheet({
   const team = (side: "a" | "b", label: string, p1: string, p2: string, value: number, onSet: typeof setT1, onAdd: () => void) => {
     // the server is marked on their own name line, inside their team's box: an icon and words, not only a color
     const serverIndex = showServe && serve && serve.team === side ? serve.player : null;
+    // "Game point" for the team that can win with the next point, never once the match is over
+    const onGamePoint = !isGameOver && !askEndedEarly && gamePoint[side];
     const nameLine = (name: string, index: 0 | 1) => (
       <span className={styles.nameLine} data-name-line>
         {serverIndex === index && <ShuttleIcon className={styles.serverIcon} aria-hidden="true" />}
@@ -94,9 +97,10 @@ export function ScorekeeperSheet({
           className={`${styles.plusBtn} ${styles[side]}`}
           onClick={onAdd}
           disabled={isGameOver || askEndedEarly}
-          aria-label={copy.scorekeeper.addPointFor(label, p1, p2, serverIndex === null ? undefined : serverIndex === 0 ? p1 : p2)}
+          aria-label={copy.scorekeeper.addPointFor(label, p1, p2, serverIndex === null ? undefined : serverIndex === 0 ? p1 : p2, onGamePoint)}
         >
           <span className={styles.plusTeam}>{label}</span>
+          {onGamePoint && <span className={styles.gamePoint}>{copy.scorekeeper.gamePoint}</span>}
           <span className={styles.plusNames}>
             {nameLine(p1, 0)}
             {nameLine(p2, 1)}

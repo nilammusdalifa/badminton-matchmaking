@@ -87,4 +87,15 @@ describe("scorekeeper score check (TC-66)", () => {
     score(r, 21, 19);
     expect(r.current.scorekeeper.isLikelyIncomplete).toBe(true);
   });
+
+  it("game point follows the score, by the match's own rule (TC-77)", () => {
+    const r = open(21);
+    for (const [a, b, want] of [[20, 18, { a: true, b: false }], [20, 20, { a: false, b: false }], [21, 20, { a: true, b: false }], [29, 29, { a: true, b: true }]] as const) {
+      score(r, a, b);
+      expect(r.current.scorekeeper.gamePoint, `${a}-${b}`).toEqual(want);
+    }
+    const r30 = open(30);
+    score(r30, 29, 10);
+    expect(r30.current.scorekeeper.gamePoint).toEqual({ a: true, b: false });
+  });
 });

@@ -76,7 +76,7 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
               <div className={styles.actionsRow}>
                 {match.resultMode === "score" && (
                   <button className={`sm-btn ${state === "scoreNeeded" ? "sm-btn-olive" : "sm-btn-primary"} ${styles.mainBtn}`} onClick={match.onEnterScore}>
-                    {state === "scoreNeeded" ? copy.court.saveResult : copy.court.enterScore}
+                    {state === "scoreNeeded" ? copy.court.saveResult : match.pointsKnown !== false && match.s1 + match.s2 > 0 ? copy.court.continueScoring : copy.court.enterScore}
                   </button>
                 )}
                 {match.resultMode === "winner" && (
