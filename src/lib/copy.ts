@@ -708,7 +708,7 @@ export const copy = {
     /** The teams, as listed, are 2 or more tier points apart. */
     uneven: (prefix: string, a: string, b: string) => `${prefix}Teams are uneven (${a} vs ${b})`,
     /** The teams, as listed, are 2 or more tier points apart, and only a standby host in the four makes them even. */
-    hostEvens: (prefix: string, a: string, b: string) => `${prefix}Even if the host plays easier (${a} vs ${b})`,
+    hostEvens: (prefix: string, a: string, b: string) => `${prefix}Even if the standby player plays easier (${a} vs ${b})`,
     setByUmpire: "Set by the host",
     fewPlayers: (ready: number, courts: number) => `Only ${ready} players ready. Consider ${courtCount(courts)} for now.`,
   },

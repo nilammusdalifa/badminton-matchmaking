@@ -342,7 +342,7 @@ No service worker. A first run (empty storage) opens the wizard at once, so it c
 - TC-62: Edit match shows each player's tier ("B", "A?"), and under the teams both sides' tiers and whether they are balanced
   or uneven, from one function (`balanceNoteFor`) shared with the court card, so the words cannot drift apart.
 - TC-48: when the listed tiers are 2 or more points apart and only a standby host makes the match even, the card says
-  "Even if the host plays easier (A+C vs A+A)".
+  "Even if the standby player plays easier (A+C vs A+A)".
 - Confirm tiers is one row a player; "Who's coming tonight?" shows a check mark on those who are coming; a new session left
   unnamed takes last session's name (the name box shows it as its hint).
 

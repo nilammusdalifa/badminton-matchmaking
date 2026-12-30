@@ -66,13 +66,13 @@ describe("the note under a match says whether the teams are balanced", () => {
 describe("the note under a match a standby host evens out (TC-48)", () => {
   const withHost = (levels: string, hostAt: number) => group(levels, (i) => (i === hostAt ? { isHost: true } : {}));
 
-  it("says the match is even if the host plays easier, when the listed tiers are 2 or more apart", () => {
+  it("says the match is even if the standby player plays easier, when the listed tiers are 2 or more apart", () => {
     const s = buildSuggestion(withHost("AACA", 3), [], [], [], 0)!;
-    expect(s.balanceNote).toMatch(/^Even if the host plays easier \((A\+C vs A\+A|A\+A vs A\+C)\)$/);
+    expect(s.balanceNote).toMatch(/^Even if the standby player plays easier \((A\+C vs A\+A|A\+A vs A\+C)\)$/);
   });
 
   it("keeps a hard, lower or no-D label in front", () => {
-    expect(copy.reason.hostEvens("Hard match · ", "A+C", "A+A")).toBe("Hard match · Even if the host plays easier (A+C vs A+A)");
+    expect(copy.reason.hostEvens("Hard match · ", "A+C", "A+A")).toBe("Hard match · Even if the standby player plays easier (A+C vs A+A)");
   });
 
   it("keeps 'Teams balanced by tier' when the listed tiers are already within a point, host or not", () => {
@@ -93,7 +93,7 @@ describe("the note under a match a standby host evens out (TC-48)", () => {
       const four = [...item.team1, ...item.team2].map((id) => players.find((p) => p.id === id)!);
       const listed = (ids: string[]) => ids.reduce((t, id) => t + { A: 3, B: 2, C: 1, D: 0 }[players.find((p) => p.id === id)!.level], 0);
       const gap = Math.abs(listed(item.team1) - listed(item.team2));
-      if (gap >= 2 && four.some((p) => p.isHost)) expect(item.balanceNote).toMatch(/^(Even if the host plays easier|Teams are uneven) \(/);
+      if (gap >= 2 && four.some((p) => p.isHost)) expect(item.balanceNote).toMatch(/^(Even if the standby player plays easier|Teams are uneven) \(/);
     }
   });
 });
