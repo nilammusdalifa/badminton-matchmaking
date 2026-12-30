@@ -7,6 +7,7 @@ import { CohostPanel } from "../CohostPanel";
 import { PastSessionsScreen } from "../PastSessionsScreen";
 import { RecentlyDeletedScreen } from "../RecentlyDeletedScreen";
 import { RegularsScreen } from "../RegularsScreen";
+import { ConfirmModal } from "../modals/ConfirmModal";
 import { copy } from "../../lib/copy";
 import { CloudIcon, CourtIcon, HistoryIcon, PairIcon, ShareNodesIcon, StarIcon, UsersIcon } from "../icons";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -102,7 +103,26 @@ export function ManageTab({
     account: showAccount,
   };
   const active: Screen | null = screen && available[screen] ? screen : wide ? "players" : null;
-  const goMenu = () => setScreen(null);
+  const [regularDirty, setRegularDirty] = useState(false);
+  const [leaveAsk, setLeaveAsk] = useState(false);
+  const rosterDraftOf = editingId ? managePlayersVM.find((p) => p.id === editingId) : undefined;
+  const rosterDirty = !!rosterDraftOf && (draftName !== rosterDraftOf.name || draftLevel !== rosterDraftOf.level || draftHost !== rosterDraftOf.isHost || draftCounted !== rosterDraftOf.inRankings);
+  const hasUnsaved = rosterDirty || regularDirty;
+  const reallyGoMenu = () => {
+    setLeaveAsk(false);
+    setEditingId(null);
+    setScreen(null);
+  };
+  /** Back to the list of Manage pages; an edit form with changes not saved yet asks first. */
+  const goMenu = () => (hasUnsaved ? setLeaveAsk(true) : reallyGoMenu());
+  // The Manage button at the bottom, tapped while Manage is already open: back to the list (QA TC-73).
+  const goMenuRef = useRef(goMenu);
+  goMenuRef.current = goMenu;
+  useEffect(() => {
+    if (intent !== "menu") return;
+    onIntentHandled();
+    if (screen !== null) goMenuRef.current();
+  }, [intent, onIntentHandled, screen]);
 
   /** One screen of Manage: a Back button, the title (with an optional button beside it) and the content. */
   const screenFrame = (title: string, content: ReactNode, action?: ReactNode) => {
@@ -490,7 +510,7 @@ export function ManageTab({
       </>
     ));
   } else if (active === "regulars" && library) {
-    detail = <RegularsScreen regulars={library.regulars} onBack={goMenu} />;
+    detail = <RegularsScreen regulars={library.regulars} onBack={goMenu} onDirtyChange={setRegularDirty} />;
   } else if (active === "past" && library) {
     detail = (
       <>
@@ -581,6 +601,15 @@ export function ManageTab({
     <div className={styles.shell}>
       {(wide || active === null) && <div className={styles.menuCol}>{menu}</div>}
       {detail && <div className={styles.detailCol}>{detail}</div>}
+      <ConfirmModal
+        open={leaveAsk}
+        title={copy.manage.leaveTitle}
+        body={copy.manage.leaveBody}
+        actionLabel={copy.manage.leaveAction}
+        cancelLabel={copy.manage.leaveStay}
+        onConfirm={reallyGoMenu}
+        close={() => setLeaveAsk(false)}
+      />
     </div>
   );
 }

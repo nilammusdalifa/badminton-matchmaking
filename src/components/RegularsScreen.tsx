@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { copy } from "../lib/copy";
 import { normalizeName } from "../lib/library";
 import type { SessionStore } from "../hooks/useSessionStore";
@@ -11,7 +11,7 @@ type Mode = "edit" | "merge" | "delete";
 
 /** The Regulars screen in Manage: a search, then one short row a person (name, tier, last played). Tap a row for
  * Edit, Merge, Archive and Delete. One row is open at a time, with one thing asked of it (edit, merge or delete). */
-export function RegularsScreen({ regulars, onBack }: { regulars: Library["regulars"]; onBack: () => void }) {
+export function RegularsScreen({ regulars, onBack, onDirtyChange }: { regulars: Library["regulars"]; onBack: () => void; onDirtyChange?: (dirty: boolean) => void }) {
   // `open` is the row whose buttons are showing; `mode` is the one thing asked of it
   const [open, setOpen] = useState<{ id: string; mode: Mode | null } | null>(null);
   const [query, setQuery] = useState("");
@@ -35,6 +35,14 @@ export function RegularsScreen({ regulars, onBack }: { regulars: Library["regula
   };
   /** Back to just the row's buttons. */
   const closePanel = (row: Row) => setOpen({ id: row.id, mode: null });
+
+  // an edit form with changes not saved yet: Manage asks before leaving it
+  const editing = open?.mode === "edit" ? regulars.rows.find((r) => r.id === open.id) : undefined;
+  const dirty = !!editing && (draft.name !== editing.name || draft.tier !== editing.tier || draft.isHost !== editing.isHost || draft.inRankings !== editing.inRankings);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const key = normalizeName(query);
   const shown = key ? regulars.rows.filter((r) => normalizeName(r.name).includes(key)) : regulars.rows;

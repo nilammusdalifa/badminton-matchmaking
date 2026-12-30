@@ -380,6 +380,11 @@ export const copy = {
   manage: {
     title: "Manage",
     addPlayer: "Add player",
+    /** Leaving a Manage page with an edit form that has changes not saved yet. */
+    leaveTitle: "Leave without saving?",
+    leaveBody: "Your changes to this form will be lost.",
+    leaveAction: "Leave",
+    leaveStay: "Keep editing",
     addPlayerOpen: "+ Add player",
     addPlayerDone: "Done",
     courts: "Courts",

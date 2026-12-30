@@ -150,7 +150,7 @@ function App() {
         )}
       </main>
 
-      <BottomNav active={store.tabs.active} onChange={store.tabs.setActiveTab} hideManage={isReadOnlyPlayer} />
+      <BottomNav active={store.tabs.active} onChange={store.tabs.onTabTap} hideManage={isReadOnlyPlayer} />
 
       {!isReadOnlyPlayer && (
         <>

@@ -901,12 +901,20 @@ export function useSessionStore() {
   // ---- tabs -----------------------------------------------------------
   const setActiveTab = useCallback((tab: Tab) => setState((s) => ({ ...s, activeTab: tab })), []);
   // Something outside Manage asking it to open on a certain screen (QA TC-71); handled once by ManageTab.
-  const [manageIntent, setManageIntent] = useState<"addPlayers" | null>(null);
+  const [manageIntent, setManageIntent] = useState<"addPlayers" | "menu" | null>(null);
   const goAddPlayers = useCallback(() => {
     setManageIntent("addPlayers");
     setState((s) => ({ ...s, activeTab: "manage" }));
   }, []);
   const manageIntentHandled = useCallback(() => setManageIntent(null), []);
+  // A tap on a bottom tab: on the tab already open, Manage goes back to its list (QA TC-73); anywhere else it just switches.
+  const onTabTap = useCallback(
+    (tab: Tab) => {
+      if (tab === "manage" && stateRef.current.activeTab === "manage") setManageIntent("menu");
+      else setActiveTab(tab);
+    },
+    [setActiveTab],
+  );
 
   // ---- scorekeeper ------------------------------------------------------
   const openScorekeeper = useCallback(
@@ -3439,7 +3447,7 @@ export function useSessionStore() {
       onOpenSetup: openSetup,
     },
 
-    tabs: { active: state.activeTab, setActiveTab },
+    tabs: { active: state.activeTab, setActiveTab, onTabTap },
 
     session: {
       tierChecks: tierChecksVM,

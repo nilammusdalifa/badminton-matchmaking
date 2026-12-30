@@ -42,3 +42,25 @@ describe("a night with no players (TC-71)", () => {
     expect(open(4, "ready").current.session.courtsVM[0].canAssign).toBe(true);
   });
 });
+
+describe("tapping the Manage tab again (TC-73)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    window.scrollTo = vi.fn();
+    localStorage.setItem("smashmatch.v1", JSON.stringify(night(4, "ready")));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("on another tab it just switches; on Manage itself it asks Manage to go back to its list", () => {
+    const { result } = renderHook(() => useSessionStore());
+    act(() => result.current.tabs.onTabTap("manage"));
+    expect(result.current.tabs.active).toBe("manage");
+    expect(result.current.manage.intent).toBeNull();
+    act(() => result.current.tabs.onTabTap("manage"));
+    expect(result.current.manage.intent).toBe("menu");
+    act(() => result.current.manage.onIntentHandled());
+    act(() => result.current.tabs.onTabTap("matches"));
+    expect(result.current.tabs.active).toBe("matches");
+    expect(result.current.manage.intent).toBeNull();
+  });
+});
