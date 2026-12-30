@@ -431,7 +431,7 @@ export const copy = {
     shareAndHostHint: "The link lets people watch live. A host runs the night from their own phone: give them tonight's PIN, or sign in and add a permanent host.",
     /** Tonight's PIN: works without signing in. */
     tonightHost: "Host for tonight",
-    copyLink: "Copy live link",
+    copyLink: "Share live link",
     pinHint: "Give this PIN to someone you trust to run tonight with you. Only share it with hosts.",
     partnerRequests: "Partner requests",
     partnerHint: "Put two players on the same team next match.",
@@ -887,7 +887,7 @@ export const copy = {
     played: "Played",
     scoreNeeded: "Score needed",
     won: (names: string) => `${names} won`,
-    copyLink: "Copy link",
+    copyLink: "Share link",
     linkMoved: "The link of this night now shows a later one, so it can't be copied.",
     noLink: "This one has no live link.",
     delete: "Delete",
@@ -901,7 +901,12 @@ export const copy = {
   newLink: {
     title: "New link for tonight",
     body: "Tonight has its own live link. The old link keeps showing the last night's result and doesn't follow new matches.",
-    copy: "Copy link",
+    copy: "Share link",
+  },
+  /** What the phone's share menu shows with a live link. */
+  shareLink: {
+    title: "GoBadmin live link",
+    text: "Follow the matches live",
   },
 
   // ---- confirm tiers ----------------------------------------------------------

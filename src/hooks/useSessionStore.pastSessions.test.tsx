@@ -365,6 +365,16 @@ describe("Past sessions in Manage", () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("?view=" + OLD));
   });
 
+  it("shares the night's own link through the phone's share menu when there is one (TC-72)", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn();
+    vi.stubGlobal("navigator", { ...navigator, share, clipboard: { writeText } });
+    const { result } = await withTwoPast();
+    await act(async () => result.current.library.past.onCopyLink(result.current.library.past.rows[0].id));
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining("?view=" + OLD) }));
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it("deleting marks it deleted and takes it off the list", async () => {
     const { result } = await withTwoPast();
     const id = result.current.library.past.rows[0].id;

@@ -113,6 +113,7 @@ import {
   withListDefaults,
 } from "../lib/session";
 import { formatAgo, formatDate, formatDateShort } from "../lib/locale";
+import { shareOrCopy } from "../lib/shareLink";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
 import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGames";
@@ -1950,25 +1951,28 @@ export function useSessionStore() {
     },
     [updateLibrary, showToast],
   );
+  /** Opens the phone's share menu with a live link, or copies it where there is none. A closed menu says nothing. */
+  const shareLiveLink = useCallback(
+    async (url: string) => {
+      const result = await shareOrCopy(url, { title: copy.shareLink.title, text: copy.shareLink.text });
+      if (result === "copied") showToast(copy.toast.linkCopied);
+      else if (result === "failed") showToast(copy.toast.copyFailed);
+    },
+    [showToast],
+  );
   const copyPastLink = useCallback(
     (id: string) => {
       const n = libraryRef.current.sessions.find((x) => x.id === id);
       if (!n || !n.sessionId || n.linkMoved) return;
-      navigator.clipboard
-        .writeText(shareLinkFor(n.sessionId))
-        .then(() => showToast(copy.toast.linkCopied))
-        .catch(() => showToast(copy.toast.copyFailed));
+      void shareLiveLink(shareLinkFor(n.sessionId));
     },
-    [libraryRef, showToast],
+    [libraryRef, shareLiveLink],
   );
   const copyNewLink = useCallback(() => {
     const url = stateRef.current.newLinkUrl;
     if (!url) return;
-    navigator.clipboard
-      .writeText(url)
-      .then(() => showToast(copy.toast.linkCopied))
-      .catch(() => showToast(copy.toast.copyFailed));
-  }, [showToast]);
+    void shareLiveLink(url);
+  }, [shareLiveLink]);
   const dismissNewLink = useCallback(() => setState((s) => ({ ...s, newLinkUrl: null })), []);
 
   /** Rename, change the tier (which confirms it), host and rankings. Someone playing tonight is changed tonight too. */
@@ -2153,11 +2157,8 @@ export function useSessionStore() {
   // without it, they just wouldn't resolve to anything live.
   const shareUrl = shareLinkFor(viewSessionId ?? state.sessionId);
   const copyShareLink = useCallback(() => {
-    navigator.clipboard
-      .writeText(shareUrl)
-      .then(() => showToast(copy.toast.linkCopied))
-      .catch(() => showToast(copy.toast.copyFailed));
-  }, [shareUrl, showToast]);
+    void shareLiveLink(shareUrl);
+  }, [shareUrl, shareLiveLink]);
   // The 1st-place photo for the card: picked at share time, kept only while the
   // card is open (it is a picture of a person, so it isn't saved with the session).
   const [sharePhoto, setSharePhoto] = useState<{ url: string; id: number } | null>(null);

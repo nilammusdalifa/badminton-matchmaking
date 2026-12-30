@@ -137,7 +137,7 @@ describe("ManageTab: Share and host screen", () => {
       expect(text).not.toContain("Sign in to add a host");
       expect(text).not.toContain("Live sharing");
       const at = (x: string) => text.indexOf(x);
-      expect(at("Copy live link")).toBeLessThan(at("Host for tonight"));
+      expect(at("Share live link")).toBeLessThan(at("Host for tonight"));
       expect(at("Host for tonight")).toBeLessThan(at("Sign in to add a permanent host"));
     });
 
