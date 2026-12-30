@@ -36,7 +36,10 @@ export function PastSessionsScreen({ past, onBack }: { past: Past; onBack: () =>
                 <li key={i} className={`${styles.rankRow} ${r.ranked ? "" : styles.unranked}`}>
                   <span className={styles.rank}>{r.rank ?? "–"}</span>
                   <span className={styles.rankName}>{r.name}</span>
-                  <span className={styles.record}>{r.record}</span>
+                  <span className={styles.record}>
+                    {r.record}
+                    {r.score !== null && <span className={styles.score}> · {copy.past.scoreIs(r.score)}</span>}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -67,6 +70,11 @@ export function PastSessionsScreen({ past, onBack }: { past: Past; onBack: () =>
 
         <section className={styles.panel}>
           <div className={styles.actions}>
+            {detail.canShareRankings && (
+              <button type="button" className="sm-btn sm-btn-primary sm-btn-small" onClick={() => past.onShareRankings(detail.id)}>
+                {copy.past.shareRankings}
+              </button>
+            )}
             {detail.canCopyLink && (
               <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => past.onCopyLink(detail.id)}>
                 {copy.past.copyLink}

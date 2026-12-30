@@ -48,6 +48,9 @@ export interface PastPlayer {
   host: boolean;
   /** Only when false (not competing for a place). */
   inRankings?: false;
+  /** The Rankings score (0–100) they ended the night with. Saved with the night from now on; older nights don't have it and
+   * the app doesn't work one out for them. */
+  score?: number;
 }
 
 export interface PastMatch {
@@ -163,7 +166,8 @@ export function parseRegular(x: unknown): Regular | null {
 
 function parsePastPlayer(x: unknown): PastPlayer | null {
   if (!isObject(x) || typeof x.id !== "string" || typeof x.name !== "string" || typeof x.tier !== "string" || !LEVELS.includes(x.tier)) return null;
-  return { id: x.id, name: x.name, tier: x.tier as SkillLevel, confirmed: x.confirmed === true, host: x.host === true, ...(x.inRankings === false ? { inRankings: false as const } : {}) };
+  const score = typeof x.score === "number" && Number.isFinite(x.score) && x.score >= 0 && x.score <= 100 ? Math.round(x.score) : null;
+  return { id: x.id, name: x.name, tier: x.tier as SkillLevel, confirmed: x.confirmed === true, host: x.host === true, ...(x.inRankings === false ? { inRankings: false as const } : {}), ...(score !== null ? { score } : {}) };
 }
 
 function parsePair(x: unknown): [string, string] | null {

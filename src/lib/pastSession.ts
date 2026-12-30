@@ -1,7 +1,7 @@
 // A night as it is kept in the library, and read back for the Past sessions screen.
 import type { Court, Match, Player } from "../types";
 import { newId, type PastMatch, type PastPlayer, type PastSession } from "./library";
-import { buildStandings, lastActivityMs, makeBlankPlayer, matchStartedAt, pointsToOf, recomputePlayerStats, type Standings } from "./session";
+import { buildStandings, lastActivityMs, makeBlankPlayer, matchStartedAt, pointsToOf, recomputePlayerStats, scoreLabel, type Standings } from "./session";
 
 /** The parts of a live session a saved night is made from. */
 export interface NightState {
@@ -21,7 +21,16 @@ export function snapshotNight(input: { state: NightState; sessionId: string; now
   // someone on the roster who never came (still "expected") isn't part of the night
   const players: PastPlayer[] = state.players
     .filter((p) => p.status !== "expected" || played.has(p.id))
-    .map((p) => ({ id: p.id, name: p.name, tier: p.level, confirmed: !p.tierUnconfirmed, host: !!p.isHost, ...(p.inRankings === false ? { inRankings: false as const } : {}) }));
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      tier: p.level,
+      confirmed: !p.tierUnconfirmed,
+      host: !!p.isHost,
+      ...(p.inRankings === false ? { inRankings: false as const } : {}),
+      // the score on the Rankings tab at the end of the night, kept so it can be shown (and shared) later exactly as it was
+      ...(state.sessionResultMode !== "none" && p.inRankings !== false && p.rankGames > 0 ? { score: scoreLabel(p) } : {}),
+    }));
   const matches: PastMatch[] = state.matches.map((m) => ({
     id: m.id,
     num: m.num,

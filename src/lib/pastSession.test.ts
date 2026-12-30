@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player } from "../types";
-import { makeBlankPlayer } from "./session";
+import { makeBlankPlayer, scoreLabel } from "./session";
+import { parsePastSession } from "./library";
 import { nightMatches, nightPlayers, nightStandings, nightWinners, snapshotNight } from "./pastSession";
 
 const T0 = 1_798_000_000_000;
@@ -87,5 +88,49 @@ describe("reading a saved night back", () => {
   it("has no winner for a night that recorded no results", () => {
     const none = snapshotNight({ state: { ...state(), sessionResultMode: "none" as const }, sessionId: "s77", now: T0, savedFrom: "new" });
     expect(nightWinners(none)).toEqual([]);
+  });
+});
+
+describe("the score is saved with the night (TC-74)", () => {
+  const withStats = () => {
+    const s = state();
+    return {
+      ...s,
+      players: s.players.map((p) => (p.id === "c" ? { ...p, perf: 0.8, rankGames: 3 } : p.id === "d" ? { ...p, perf: -0.4, rankGames: 3 } : p.id === "b" ? { ...p, perf: 0, rankGames: 0 } : p)),
+    };
+  };
+  const night = snapshotNight({ state: withStats(), sessionId: "s77", now: T0 + 3_600_000, savedFrom: "new" });
+
+  it("each player who was ranked keeps the score they had at the end", () => {
+    const c = withStats().players.find((p) => p.id === "c")!;
+    expect(night.players.find((p) => p.id === "c")?.score).toBe(scoreLabel(c));
+    expect(night.players.find((p) => p.id === "d")?.score).toBe(scoreLabel(withStats().players.find((p) => p.id === "d")!));
+  });
+
+  it("someone with no ranked games, or kept out of the rankings, has no score", () => {
+    expect(night.players.find((p) => p.id === "b")?.score).toBeUndefined();
+    expect(night.players.find((p) => p.id === "a")?.score).toBeUndefined();
+  });
+
+  it("a night that doesn't record results keeps no scores", () => {
+    const none = snapshotNight({ state: { ...withStats(), sessionResultMode: "none" as const }, sessionId: "s77", now: T0, savedFrom: "new" });
+    expect(none.players.every((p) => p.score === undefined)).toBe(true);
+  });
+
+  it("survives being saved and read back, and an older night without scores stays without them", () => {
+    const back = parsePastSession(JSON.parse(JSON.stringify(night)))!;
+    expect(back.players.find((p) => p.id === "c")?.score).toBe(night.players.find((p) => p.id === "c")?.score);
+    const old = JSON.parse(JSON.stringify(night));
+    for (const p of old.players) delete p.score;
+    expect(parsePastSession(old)!.players.every((p) => p.score === undefined)).toBe(true);
+  });
+
+  it("ignores a score that isn't a number from 0 to 100", () => {
+    const bad = JSON.parse(JSON.stringify(night));
+    bad.players[2].score = "high";
+    bad.players[3].score = 400;
+    const back = parsePastSession(bad)!;
+    expect(back.players[2].score).toBeUndefined();
+    expect(back.players[3].score).toBeUndefined();
   });
 });

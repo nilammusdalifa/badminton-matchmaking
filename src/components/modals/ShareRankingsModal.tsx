@@ -41,7 +41,7 @@ function Shape({ points, fill, opacity = 1 }: { points: string; fill: string; op
   );
 }
 
-export function ShareRankingsModal({ open, top, early, sessionName, playersCount, matchesCompleted, close, download, cardRef, fallbackImageUrl, onOpenImage, onCloseImage, photo, onPickPhoto, onClearPhoto }: ShareRankingsProps) {
+export function ShareRankingsModal({ open, top, early, sessionName, dateMs, playersCount, matchesCompleted, close, download, cardRef, fallbackImageUrl, onOpenImage, onCloseImage, photo, onPickPhoto, onClearPhoto }: ShareRankingsProps) {
   const scale = usePreviewScale();
   const fileInput = useRef<HTMLInputElement>(null);
   // Escape steps back the way the visible button does: from the picture to the card, then closed.
@@ -49,7 +49,7 @@ export function ShareRankingsModal({ open, top, early, sessionName, playersCount
   if (!open) return null;
 
   const title = cardTitle(sessionName);
-  const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const date = new Date(dateMs ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const leader = top[0];
   // fewer players than the design's eight: spread the rows out a little
   // Everyone is on the card, one list; it grows taller (and the rows tighten) to fit them.

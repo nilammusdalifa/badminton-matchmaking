@@ -32,7 +32,8 @@
 .unranked { color: var(--sm-text-3); }
 .rank { font-weight: 800; color: var(--sm-text-3); }
 .rankName { overflow-wrap: anywhere; font-weight: 700; }
-.record { font-size: 14px; color: var(--sm-text-3); }
+.record { font-size: 14px; color: var(--sm-text-3); white-space: nowrap; }
+.score { color: var(--sm-text-2); font-weight: 700; }
 .matchList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .matchRow { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--sm-border-soft); }
 .matchRow:first-child { border-top: 0; }

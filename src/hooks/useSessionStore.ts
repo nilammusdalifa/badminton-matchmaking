@@ -18,8 +18,8 @@ import { openApp, openWatch } from "../lib/navigateApp";
 import { isGoogleUser } from "../lib/accountFirebase";
 import { loadAccountMeta } from "../lib/accountMeta";
 import { DELETED_KEEP_MS, recentlyDeleted, restoreDeleted } from "../lib/accountSync";
-import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type Regular } from "../lib/library";
-import { nightMatchCount, nightPlayerCount, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
+import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type PastSession, type Regular } from "../lib/library";
+import { nightMatchCount, nightPlayerCount, nightPlayers, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
 import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
@@ -384,6 +384,40 @@ function newNightName(s: { setupName: string; sessionName: string; setupBackup: 
   if (typed) return typed;
   const last = s.setupBackup?.sessionName.trim();
   return last && last !== copy.defaultSessionName ? last : s.sessionName;
+}
+
+/** The score a past night was saved with for one player; null for a night saved before scores were kept. */
+function savedScoreOf(n: PastSession, playerId: string): number | null {
+  return n.players.find((p) => p.id === playerId)?.score ?? null;
+}
+
+/** What the rankings picture of a past night is made of, or null when it can't be made: only a night saved with every
+ * score can be shared (an older one is never given worked-out scores). */
+function pastShareOf(n: PastSession) {
+  if (n.kind !== "full" || n.resultMode === "none") return null;
+  const standings = nightStandings(n);
+  const listed = standings.rows.filter((r) => r.player.games > 0 && r.section !== "notRanked");
+  if (listed.length === 0 || listed.some((r) => savedScoreOf(n, r.player.id) === null)) return null;
+  const top: ShareRankingEntry[] = listed.map((r, i) => ({
+    rank: i + 1,
+    medal: r.medal,
+    name: r.player.name,
+    initials: initialsFor(r.player.name),
+    level: r.player.level,
+    wins: r.player.wins,
+    losses: r.player.losses,
+    score: savedScoreOf(n, r.player.id) as number,
+  }));
+  return {
+    top,
+    highlights: buildHighlights(nightPlayers(n), n.resultMode),
+    early: standings.early,
+    sessionName: n.name,
+    sessionSchedule: n.schedule,
+    playersCount: n.players.length,
+    matchesCompleted: nightMatchCount(n),
+    dateMs: n.endedAt,
+  };
 }
 
 export function useSessionStore() {
@@ -1924,6 +1958,8 @@ export function useSessionStore() {
     [library],
   );
   /** One night opened: final rankings and every match, nothing to edit. */
+  // The past night whose rankings picture is open (null: tonight's own).
+  const [sharePastId, setSharePastId] = useState<string | null>(null);
   const pastDetail = useCallback(
     (id: string) => {
       const n = library.sessions.find((x) => x.id === id && x.deletedAt === null);
@@ -1941,16 +1977,27 @@ export function useSessionStore() {
         erasedCopy: n.savedFrom === "erase",
         rankings:
           n.kind === "summary"
-            ? (n.summary?.topRankings ?? []).map((t) => ({ rank: t.rank as number | null, name: t.name, record: `${t.wins}–${t.losses}`, ranked: true }))
-            : nightStandings(n).rows.map((r) => ({ rank: r.rank, name: r.player.name, record: `${r.player.wins}–${r.player.losses}`, ranked: r.rank !== null })),
+            ? (n.summary?.topRankings ?? []).map((t) => ({ rank: t.rank as number | null, name: t.name, record: `${t.wins}–${t.losses}`, ranked: true, score: null as number | null }))
+            : nightStandings(n).rows.map((r) => ({ rank: r.rank, name: r.player.name, record: `${r.player.wins}–${r.player.losses}`, ranked: r.rank !== null, score: savedScoreOf(n, r.player.id) })),
         matches: n.matches
           .filter((m) => m.status === "completed")
           .map((m) => ({ id: m.id, num: m.num, courtName: courtName(m.courtId), team1: m.t1.map(nameOf).join(" & "), team2: m.t2.map(nameOf).join(" & "), score: scoreOf(m) })),
         canCopyLink: firebaseConfigured && n.sessionId !== null && !n.linkMoved,
         linkMoved: !!n.linkMoved,
+        canShareRankings: pastShareOf(n) !== null,
       };
     },
     [library],
+  );
+  /** Opens the rankings picture for a past night, with the scores it was saved with. Not for one saved without them. */
+  const sharePastRankings = useCallback(
+    (id: string) => {
+      const n = libraryRef.current.sessions.find((x) => x.id === id && x.deletedAt === null);
+      if (!n || pastShareOf(n) === null) return;
+      setSharePastId(id);
+      setState((s) => ({ ...s, shareRankingsOpen: true }));
+    },
+    [libraryRef],
   );
   const deletePast = useCallback(
     (id: string) => {
@@ -2183,6 +2230,7 @@ export function useSessionStore() {
   const clearSharePhoto = useCallback(() => setSharePhoto(null), []);
   const closeShareRankings = useCallback(() => {
     setSharePhoto(null);
+    setSharePastId(null);
     setState((s) => ({ ...s, shareRankingsOpen: false }));
   }, []);
   // Saving the card as a picture. The picture is drawn as soon as the card
@@ -3377,8 +3425,20 @@ export function useSessionStore() {
     [rankingsVM],
   );
 
-  const shareHighlights = useMemo(() => buildHighlights(livePlayers, state.sessionResultMode), [livePlayers, state.sessionResultMode]);
-  const shareCardKey = JSON.stringify([shareRankingsTop, shareHighlights, standings.early, sharePhoto?.id ?? null, state.sessionName, state.sessionSchedule, state.players.length, state.completedCount]);
+  const liveShareHighlights = useMemo(() => buildHighlights(livePlayers, state.sessionResultMode), [livePlayers, state.sessionResultMode]);
+  // a past night's picture is made from what was saved with that night; otherwise it is tonight's
+  const pastShare = useMemo(() => {
+    const n = sharePastId ? library.sessions.find((x) => x.id === sharePastId && x.deletedAt === null) : undefined;
+    return n ? pastShareOf(n) : null;
+  }, [sharePastId, library]);
+  const shareTop = pastShare ? pastShare.top : shareRankingsTop;
+  const shareHighlights = pastShare ? pastShare.highlights : liveShareHighlights;
+  const shareEarly = pastShare ? pastShare.early : standings.early;
+  const shareName = pastShare ? pastShare.sessionName : state.sessionName;
+  const shareSchedule = pastShare ? pastShare.sessionSchedule : state.sessionSchedule;
+  const sharePlayersCount = pastShare ? pastShare.playersCount : state.players.length;
+  const shareMatchesCompleted = pastShare ? pastShare.matchesCompleted : state.completedCount;
+  const shareCardKey = JSON.stringify([shareTop, shareHighlights, shareEarly, sharePhoto?.id ?? null, shareName, shareSchedule, sharePlayersCount, shareMatchesCompleted, pastShare?.dateMs ?? null]);
   useEffect(() => {
     if (!state.shareRankingsOpen) {
       shareBlobRef.current = null;
@@ -3429,7 +3489,7 @@ export function useSessionStore() {
       account: accountVM,
       access: accessVM,
       deleted: deletedVM,
-      past: { rows: pastRows, detail: pastDetail, onDelete: deletePast, onCopyLink: copyPastLink },
+      past: { rows: pastRows, detail: pastDetail, onDelete: deletePast, onCopyLink: copyPastLink, onShareRankings: sharePastRankings },
       newLink: state.newLinkUrl ? { url: state.newLinkUrl, onCopy: copyNewLink, onDismiss: dismissNewLink } : null,
       picker: { chips: pickerChips, total: pickerChips.length, onPickSetup: pickForSetup, onPickManage: pickForManage },
       regulars: { rows: regularRows, onSave: saveRegular, onArchive: archiveRegularRow, onDelete: deleteRegularRow, onMerge: mergeRegularRows },
@@ -3707,13 +3767,15 @@ export function useSessionStore() {
 
     shareRankings: {
       open: state.shareRankingsOpen,
-      top: shareRankingsTop,
+      top: shareTop,
       highlights: shareHighlights,
-      early: standings.early,
-      sessionName: state.sessionName,
-      sessionSchedule: state.sessionSchedule,
-      playersCount: state.players.length,
-      matchesCompleted: state.completedCount,
+      early: shareEarly,
+      sessionName: shareName,
+      sessionSchedule: shareSchedule,
+      playersCount: sharePlayersCount,
+      matchesCompleted: shareMatchesCompleted,
+      /** The night's own date for the picture; null means today. */
+      dateMs: pastShare?.dateMs ?? null,
       close: closeShareRankings,
       download: downloadRankingsImage,
       cardRef: setShareCard,

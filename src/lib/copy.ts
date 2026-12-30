@@ -885,6 +885,9 @@ export const copy = {
     summaryOnly: "Summary only",
     summaryNote: "This one was saved before nights kept every match, so only the top of the rankings is left.",
     rankings: "Final rankings",
+    /** The score beside a player's wins and losses; a screen reader hears the word. */
+    scoreIs: (n: number) => `Score ${n}`,
+    shareRankings: "Share rankings",
     notRanked: "Not enough matches to rank",
     matches: "Matches",
     noMatches: "No matches were finished.",
