@@ -45,6 +45,13 @@ export function formatDate(ms: number): string {
   return new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(ms));
 }
 
+/** "23 Dec": a date short enough for a list row; the year only when it isn't this year. */
+export function formatDateShort(ms: number, nowMs: number = Date.now()): string {
+  const year = (t: number) => new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, year: "numeric" }).format(new Date(t));
+  const withYear = year(ms) !== year(nowMs);
+  return new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, day: "numeric", month: "short", ...(withYear ? { year: "numeric" as const } : {}) }).format(new Date(ms));
+}
+
 /** Waits and match times people can read at a glance: "45 min", "1h 20m". A
  * wait past three hours isn't a wait any more (the player left, or it's a
  * leftover from another day), so it has no figure at all: null. */

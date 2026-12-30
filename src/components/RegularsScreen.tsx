@@ -1,30 +1,43 @@
 import { useState } from "react";
 import { copy } from "../lib/copy";
+import { normalizeName } from "../lib/library";
 import type { SessionStore } from "../hooks/useSessionStore";
 import { LevelPicker } from "./LevelPicker";
 import styles from "./RegularsScreen.module.css";
 
 type Library = SessionStore["library"];
 type Row = Library["regulars"]["rows"][number];
+type Mode = "edit" | "merge" | "delete";
 
-/** The Regulars screen in Manage: rename, change a tier, merge two entries for one person, archive or delete.
- * One row is open at a time, with one thing asked of it (edit, merge or delete). */
+/** The Regulars screen in Manage: a search, then one short row a person (name, tier, last played). Tap a row for
+ * Edit, Merge, Archive and Delete. One row is open at a time, with one thing asked of it (edit, merge or delete). */
 export function RegularsScreen({ regulars, onBack }: { regulars: Library["regulars"]; onBack: () => void }) {
-  const [open, setOpen] = useState<{ id: string; mode: "edit" | "merge" | "delete" } | null>(null);
+  // `open` is the row whose buttons are showing; `mode` is the one thing asked of it
+  const [open, setOpen] = useState<{ id: string; mode: Mode | null } | null>(null);
+  const [query, setQuery] = useState("");
   const [draft, setDraft] = useState({ name: "", tier: "B" as Row["tier"], isHost: false, inRankings: true });
   const [mergeWith, setMergeWith] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
-  const start = (row: Row, mode: "edit" | "merge" | "delete") => {
+  const tapRow = (row: Row) => {
+    setMessage(null);
+    setOpen(open?.id === row.id ? null : { id: row.id, mode: null });
+  };
+  const start = (row: Row, mode: Mode) => {
     setMessage(null);
     if (open?.id === row.id && open.mode === mode) {
-      setOpen(null);
+      setOpen({ id: row.id, mode: null });
       return;
     }
     setOpen({ id: row.id, mode });
     setMergeWith("");
     if (mode === "edit") setDraft({ name: row.name, tier: row.tier, isHost: row.isHost, inRankings: row.inRankings });
   };
+  /** Back to just the row's buttons. */
+  const closePanel = (row: Row) => setOpen({ id: row.id, mode: null });
+
+  const key = normalizeName(query);
+  const shown = key ? regulars.rows.filter((r) => normalizeName(r.name).includes(key)) : regulars.rows;
 
   return (
     <div className={styles.screen}>
@@ -35,41 +48,56 @@ export function RegularsScreen({ regulars, onBack }: { regulars: Library["regula
         <h1 className={styles.title}>{copy.regulars.screenTitle}</h1>
         <span className={styles.count}>{copy.regulars.total(regulars.rows.length)}</span>
       </div>
-      {regulars.rows.length === 0 && <div className={styles.empty}>{copy.regulars.none}</div>}
+      {regulars.rows.length === 0 ? (
+        <div className={styles.empty}>{copy.regulars.none}</div>
+      ) : (
+        <input
+          className={styles.search}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={copy.regulars.search}
+          aria-label={copy.regulars.search}
+          autoComplete="off"
+        />
+      )}
+      {regulars.rows.length > 0 && shown.length === 0 && <div className={styles.empty}>{copy.regulars.noMatch}</div>}
       <div className={styles.list}>
-        {regulars.rows.map((r) => {
-          const mode = open?.id === r.id ? open.mode : null;
+        {shown.map((r) => {
+          const isOpen = open?.id === r.id;
+          const mode = isOpen ? open.mode : null;
           const others = regulars.rows.filter((x) => x.id !== r.id);
           const chosen = others.find((x) => x.id === mergeWith);
+          const last = r.lastPlayedLabel ? copy.regulars.lastPlayed(r.lastPlayedLabel) : copy.regulars.notPlayedYet;
           return (
-            <div className={`${styles.row} ${r.archived ? styles.archived : ""}`} key={r.id}>
-              <div className={styles.rowTop}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.name}>
-                    {r.name} <span className={styles.tier}>{copy.manage.tierWord(r.tierText)}</span>
+            <div className={`${styles.row} ${isOpen ? styles.rowOpen : ""} ${r.archived ? styles.archived : ""}`} key={r.id}>
+              <button type="button" className={styles.rowBtn} aria-expanded={isOpen} onClick={() => tapRow(r)}>
+                <span className={styles.rowInfo}>
+                  <span className={styles.name}>
+                    {r.name}
                     {r.isHost && <span className={styles.tag}>{copy.manage.hostTitle}</span>}
                     {r.archived && <span className={styles.tag}>{copy.regulars.archived}</span>}
-                  </div>
-                  <div className={styles.meta}>
-                    {copy.regulars.nights(r.nightsPlayed)}
-                    {r.lastPlayedLabel ? ` · ${copy.regulars.lastPlayed(r.lastPlayedLabel)}` : ""}
-                  </div>
+                  </span>
+                  <span className={styles.meta}>{last}</span>
+                </span>
+                <span className={styles.tier}>{copy.manage.tierWord(r.tierText)}</span>
+              </button>
+              {isOpen && (
+                <div className={styles.actions}>
+                  <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" aria-expanded={mode === "edit"} onClick={() => start(r, "edit")}>
+                    {copy.regulars.edit}
+                  </button>
+                  <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" aria-expanded={mode === "merge"} onClick={() => start(r, "merge")} disabled={others.length === 0}>
+                    {copy.regulars.merge}
+                  </button>
+                  <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => regulars.onArchive(r.id, !r.archived)}>
+                    {r.archived ? copy.regulars.unarchive : copy.regulars.archive}
+                  </button>
+                  <button type="button" className="sm-btn sm-btn-danger sm-btn-small" aria-expanded={mode === "delete"} onClick={() => start(r, "delete")}>
+                    {copy.regulars.delete}
+                  </button>
                 </div>
-              </div>
-              <div className={styles.actions}>
-                <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" aria-expanded={mode === "edit"} onClick={() => start(r, "edit")}>
-                  {copy.regulars.edit}
-                </button>
-                <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" aria-expanded={mode === "merge"} onClick={() => start(r, "merge")} disabled={others.length === 0}>
-                  {copy.regulars.merge}
-                </button>
-                <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => regulars.onArchive(r.id, !r.archived)}>
-                  {r.archived ? copy.regulars.unarchive : copy.regulars.archive}
-                </button>
-                <button type="button" className="sm-btn sm-btn-danger sm-btn-small" aria-expanded={mode === "delete"} onClick={() => start(r, "delete")}>
-                  {copy.regulars.delete}
-                </button>
-              </div>
+              )}
 
               {mode === "edit" && (
                 <form
@@ -104,7 +132,7 @@ export function RegularsScreen({ regulars, onBack }: { regulars: Library["regula
                     <button type="submit" className="sm-btn sm-btn-primary sm-btn-small" disabled={!draft.name.trim()}>
                       {copy.manage.save}
                     </button>
-                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setOpen(null)}>
+                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => closePanel(r)}>
                       {copy.manage.cancel}
                     </button>
                   </div>
@@ -136,7 +164,7 @@ export function RegularsScreen({ regulars, onBack }: { regulars: Library["regula
                     >
                       {chosen ? copy.regulars.mergeAction(chosen.name, r.name) : copy.regulars.merge}
                     </button>
-                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setOpen(null)}>
+                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => closePanel(r)}>
                       {copy.manage.cancel}
                     </button>
                   </div>
@@ -158,7 +186,7 @@ export function RegularsScreen({ regulars, onBack }: { regulars: Library["regula
                     >
                       {copy.regulars.deleteAction}
                     </button>
-                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => setOpen(null)}>
+                    <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => closePanel(r)}>
                       {copy.regulars.keep}
                     </button>
                   </div>

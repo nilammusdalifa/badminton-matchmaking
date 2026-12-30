@@ -764,6 +764,7 @@ export const copy = {
     back: "Back to Manage",
     nights: (n: number) => (n === 0 ? "No nights yet" : n === 1 ? "1 night" : `${n} nights`),
     lastPlayed: (date: string) => `Last played ${date}`,
+    notPlayedYet: "Not played yet",
     archived: "Archived",
     archive: "Archive",
     unarchive: "Bring back",

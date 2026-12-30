@@ -112,7 +112,7 @@ import {
   teamNames,
   withListDefaults,
 } from "../lib/session";
-import { formatAgo, formatDate } from "../lib/locale";
+import { formatAgo, formatDate, formatDateShort } from "../lib/locale";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
 import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGames";
@@ -1832,7 +1832,7 @@ export function useSessionStore() {
       inRankings: r.inRankings,
       archived: r.archived,
       nightsPlayed: r.nightsPlayed,
-      lastPlayedLabel: r.lastPlayedAt === null ? null : formatDate(r.lastPlayedAt),
+      lastPlayedLabel: r.lastPlayedAt === null ? null : formatDateShort(r.lastPlayedAt),
       here: isHere(r),
     }));
   }, [library, isHere]);
