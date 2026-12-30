@@ -280,7 +280,10 @@ describe("Erase results", () => {
     vi.stubGlobal("localStorage", memoryStorage());
     localStorage.setItem("smashmatch.identity.v1", JSON.stringify({ sessionId: OLD, sessionPin: "123456" }));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("saves a copy to Past sessions first when a match was finished, and says so in the dialog", async () => {
     const { result } = await openOldNight();
@@ -311,6 +314,10 @@ describe("Erase results", () => {
   });
 
   it("clears 'Kept open for 1 more match' and an ended night, so the court and the session are normal again", async () => {
+    // The court closes at 21:00. A real clock past that time pauses it (correctly), so the test sets its own clock:
+    // 19:00 on the phone's local clock, which is what the app compares a closing time with. Only the date is faked.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 30, 19, 0));
     const { result } = await openOldNight({
       courts: [{ id: "1", name: "Court 1", closesAt: "21:00", keepOpenFor: "21:00", keepOpenBase: 2 }],
       sessionEnded: true,
