@@ -3330,6 +3330,7 @@ export function useSessionStore() {
     state.players.filter((p) => p.status === "ready").length,
     openCourts(state.courts, state.matches, new Date()).length,
   );
+  const setupInProgress = useMemo(() => (state.setupBackup ? state.setupBackup.matches.filter((m) => m.status === "in_progress").length : 0), [state.setupBackup]);
   const activeMatchesCount = useMemo(() => state.matches.filter((m) => m.status === "in_progress").length, [state.matches]);
   // closed "score later" and still unscored: ending the night would leave them out of Rankings
   const pendingScoresCount = useMemo(() => pendingScores(state.matches).length, [state.matches]);
@@ -3654,6 +3655,9 @@ export function useSessionStore() {
       onSameAsLast: sameAsLastSession,
       reviewHasHistory: !!state.setupBackup && (state.setupBackup.completedCount > 0 || state.setupBackup.players.some((p) => p.status !== "expected")),
       reviewConsequence: copy.setup.consequence(state.setupBackup?.completedCount ?? 0),
+      // matches still on court in the night being put away: starting the new one cancels them (no score)
+      reviewInProgress: setupInProgress,
+      reviewInProgressNote: setupInProgress > 0 ? copy.setup.inProgress(setupInProgress) : "",
       canBack: state.setupStep > 0,
       isLast: state.setupStep === 3,
       close: closeSetup,

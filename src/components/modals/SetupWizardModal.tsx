@@ -20,6 +20,7 @@ export function SetupWizardModal({
   onNameChange,
   onScheduleChange,
   reviewName,
+  reviewInProgressNote,
   namePlaceholder,
   reviewSchedule,
   reviewConsequence,
@@ -281,6 +282,11 @@ export function SetupWizardModal({
               <div>{resultMode === "score" ? copy.setup.reviewScore(pointsTo) : resultMode === "winner" ? copy.setup.reviewWinner : copy.setup.reviewNone}</div>
             </div>
             {courtsCount === 0 && <div className={styles.warnNote}>{copy.setup.addCourtWarning}</div>}
+            {reviewInProgressNote && (
+              <div className={styles.warnNote} role="alert">
+                {reviewInProgressNote}
+              </div>
+            )}
             {reviewHasHistory && <div className={styles.consequence}>{reviewConsequence}</div>}
           </div>
         )}

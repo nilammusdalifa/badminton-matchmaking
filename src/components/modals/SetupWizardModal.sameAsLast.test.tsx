@@ -29,3 +29,14 @@ describe("New session, players step", () => {
     expect(screen.queryByRole("button", { name: /Same as last session/ })).toBeNull();
   });
 });
+
+describe("New session, last step (TC-69)", () => {
+  it("shows the on-court warning when matches are still running", () => {
+    render(<SetupWizardModal {...props({ step: 3, isLast: true, reviewInProgress: 2, reviewInProgressNote: "2 matches still on court. Starting now cancels them with no score.", reviewHasHistory: true, reviewConsequence: "Starts fresh." })} />);
+    expect(screen.getByText(/2 matches still on court/)).toBeTruthy();
+  });
+  it("shows no warning when none are running", () => {
+    render(<SetupWizardModal {...props({ step: 3, isLast: true, reviewInProgress: 0, reviewInProgressNote: "" })} />);
+    expect(screen.queryByText(/still on court/)).toBeNull();
+  });
+});

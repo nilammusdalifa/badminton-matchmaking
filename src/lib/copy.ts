@@ -530,8 +530,10 @@ export const copy = {
     next: "Continue",
     consequence: (archived: number) =>
       archived > 0
-        ? `Starts fresh. The last session (${matchCount(archived)}) is saved to history. Close this to go back to it instead.`
+        ? `Starts fresh. The last session (${matchCount(archived)}) is saved to Past sessions. Close this to go back to it instead.`
         : "Starts fresh. Close this to go back to the last session instead.",
+    /** The last step, when matches are still on court: starting cancels them. */
+    inProgress: (n: number) => `${matchCount(n)} still on court. Starting now cancels ${n > 1 ? "them" : "it"} with no score. Close this to finish ${n > 1 ? "them" : "it"} first.`,
   },
   scoresToAdd: {
     title: "Scores to add",
