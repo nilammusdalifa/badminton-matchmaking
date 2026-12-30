@@ -80,4 +80,16 @@ describe("ScorekeeperSheet team buttons", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save final result" }));
     expect(screen.queryByRole("button", { name: "Count as final" })).toBeNull();
   });
+
+  it("keeps the screen on while open and lets go on close (TC-67)", async () => {
+    const release = vi.fn(async () => {});
+    const request = vi.fn(async () => ({ released: false, release }));
+    vi.stubGlobal("navigator", { ...navigator, wakeLock: { request } });
+    const { rerender } = render(<ScorekeeperSheet {...props()} />);
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledWith("screen");
+    rerender(<ScorekeeperSheet {...props({ open: false })} />);
+    expect(release).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });

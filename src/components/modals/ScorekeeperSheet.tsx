@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CloseIcon } from "../icons";
 import { copy } from "../../lib/copy";
 import { useDialog } from "../../hooks/useDialog";
+import { useWakeLock } from "../../hooks/useWakeLock";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import styles from "./ScorekeeperSheet.module.css";
 
@@ -48,6 +49,8 @@ export function ScorekeeperSheet({
   }, [courtLabel, t1, t2]);
 
   const { ref, titleId } = useDialog(open, close);
+  // the screen stays on while the scoring screen is open (QA TC-67)
+  useWakeLock(open);
 
   if (!open) return null;
 
