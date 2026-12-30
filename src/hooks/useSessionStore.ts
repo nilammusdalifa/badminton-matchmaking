@@ -3281,7 +3281,9 @@ export function useSessionStore() {
   const skCheck = sk ? scoreCheck(state.scorekeeperT1, state.scorekeeperT2, skPointsTo) : "ok";
   const skLikelyIncomplete = skCheck !== "ok";
   const skServer = sk && state.scorekeeperServe ? serverOf(state.scorekeeperServe, { t1: state.scorekeeperT1, t2: state.scorekeeperT2 }) : null;
-  const skServe = skServer ? { name: (skServer.team === "t1" ? skT1Names : skT2Names)[skServer.player], side: skServer.side } : null;
+  const skServe = skServer
+    ? { name: (skServer.team === "t1" ? skT1Names : skT2Names)[skServer.player], side: skServer.side, team: skServer.team === "t1" ? ("a" as const) : ("b" as const), player: skServer.player }
+    : null;
   // Server unknown (sheet reopened, page reloaded, score typed): the four
   // players to pick from, instead of a guess.
   const skServerChoices =

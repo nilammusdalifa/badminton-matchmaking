@@ -40,7 +40,7 @@ const choices = ["Ana", "Budi", "Citra", "Dewi"].map((label) => ({ label, onPick
 
 describe("ScorekeeperSheet", () => {
   it("says who serves and from which side", () => {
-    const text = renderText(<ScorekeeperSheet {...props({ serve: { name: "Ana", side: "right" } })} />);
+    const text = renderText(<ScorekeeperSheet {...props({ serve: { name: "Ana", side: "right", team: "a", player: 0 } })} />);
     expect(text).toContain("Ana serves from the right");
     expect(text).toContain("Swap receivers");
     expect(text).not.toContain("Who serves?");
@@ -54,7 +54,7 @@ describe("ScorekeeperSheet", () => {
   });
 
   it("shows no serve line outside score mode", () => {
-    const text = renderText(<ScorekeeperSheet {...props({ resultMode: "winner", serve: { name: "Ana", side: "right" }, serverChoices: choices })} />);
+    const text = renderText(<ScorekeeperSheet {...props({ resultMode: "winner", serve: { name: "Ana", side: "right", team: "a", player: 0 }, serverChoices: choices })} />);
     expect(text).not.toContain("serves from the");
     expect(text).not.toContain("Who serves?");
   });

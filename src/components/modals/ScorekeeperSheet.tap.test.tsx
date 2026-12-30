@@ -69,7 +69,7 @@ describe("ScorekeeperSheet team buttons", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save final result" }));
     expect(saveFinal).not.toHaveBeenCalled();
     expect(screen.getByText("Check the score")).toBeTruthy();
-    expect(screen.getByText(/can't happen in a game to 21/)).toBeTruthy();
+    expect(screen.getByText(/can't happen in a match to 21/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Count as final" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Don't count result" }));
     expect(saveFinal).toHaveBeenCalledWith("early");
@@ -91,5 +91,33 @@ describe("ScorekeeperSheet team buttons", () => {
     rerender(<ScorekeeperSheet {...props({ open: false })} />);
     expect(release).toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  it("marks the server inside their team's box, with text for screen readers (TC-68)", () => {
+    render(<ScorekeeperSheet {...props({ serve: { name: "Citra", side: "left", team: "b", player: 0 } })} />);
+    const b = screen.getByRole("button", { name: /\+1 for Team B/ });
+    expect(b.getAttribute("aria-label")).toBe("+1 for Team B, Citra and Dewi, Citra serving");
+    expect(b.querySelectorAll("svg").length).toBe(1);
+    expect(b.textContent).toContain("Citra");
+    // the other team's box has no mark
+    const a = screen.getByRole("button", { name: /\+1 for Team A/ });
+    expect(a.querySelectorAll("svg").length).toBe(0);
+    expect(a.getAttribute("aria-label")).toBe("+1 for Team A, Ana and Budi");
+    // the mark is on the server's own line, not the partner's
+    const lines = b.querySelectorAll("[data-name-line]");
+    expect(lines[0].querySelector("svg")).not.toBeNull();
+    expect(lines[1].querySelector("svg")).toBeNull();
+  });
+
+  it("puts 'serves from the right' straight under the team boxes (TC-68)", () => {
+    const { container } = render(<ScorekeeperSheet {...props({ serve: { name: "Ana", side: "right", team: "a", player: 0 } })} />);
+    const grid = container.querySelector("[data-score-grid]")!;
+    expect(grid.nextElementSibling?.textContent).toContain("Ana serves from the right");
+  });
+
+  it("with no server known it keeps asking who serves, and marks nobody (TC-68)", () => {
+    render(<ScorekeeperSheet {...props({ serve: null, serverChoices: [{ label: "Ana", onPick() {} }] })} />);
+    expect(screen.getByText("Who serves?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\+1 for Team A/ }).querySelectorAll("svg").length).toBe(0);
   });
 });

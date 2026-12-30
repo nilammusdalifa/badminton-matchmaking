@@ -133,3 +133,13 @@ export function CloudIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** A shuttlecock: marks who serves. */
+export function ShuttleIcon(props: IconProps) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" strokeWidth="2" {...base} {...props}>
+      <circle cx="12" cy="19" r="2.6" />
+      <path d="M9.6 17.4 6 5.5M14.4 17.4 18 5.5M12 16.4V4.5M6 5.5c4 -2 8 -2 12 0" />
+    </svg>
+  );
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CloseIcon } from "../icons";
+import { CloseIcon, ShuttleIcon } from "../icons";
 import { copy } from "../../lib/copy";
 import { useDialog } from "../../hooks/useDialog";
 import { useWakeLock } from "../../hooks/useWakeLock";
@@ -68,33 +68,44 @@ export function ScorekeeperSheet({
 
   // The score sits on top (tap it to type); everything under it, team name and
   // players included, is one big +1 button, so a point can be added without aiming.
-  const team = (side: "a" | "b", label: string, p1: string, p2: string, value: number, onSet: typeof setT1, onAdd: () => void) => (
-    <div className={`${styles.teamCol} ${styles[side]}`}>
-      <input
-        type="number"
-        min={0}
-        max={99}
-        className={styles.scoreInput}
-        aria-label={copy.scorekeeper.scoreFor(label)}
-        value={value}
-        onChange={onSet}
-        onFocus={focusSelect}
-      />
-      <button
-        className={`${styles.plusBtn} ${styles[side]}`}
-        onClick={onAdd}
-        disabled={isGameOver || askEndedEarly}
-        aria-label={copy.scorekeeper.addPointFor(label, p1, p2)}
-      >
-        <span className={styles.plusTeam}>{label}</span>
-        <span className={styles.plusNames}>
-          <span>{p1}</span>
-          <span>{p2}</span>
-        </span>
-        <span className={styles.plusOne}>{copy.scorekeeper.plusOne}</span>
-      </button>
-    </div>
-  );
+  const team = (side: "a" | "b", label: string, p1: string, p2: string, value: number, onSet: typeof setT1, onAdd: () => void) => {
+    // the server is marked on their own name line, inside their team's box: an icon and words, not only a color
+    const serverIndex = showServe && serve && serve.team === side ? serve.player : null;
+    const nameLine = (name: string, index: 0 | 1) => (
+      <span className={styles.nameLine} data-name-line>
+        {serverIndex === index && <ShuttleIcon className={styles.serverIcon} aria-hidden="true" />}
+        <span className={styles.nameText}>{name}</span>
+        {serverIndex === index && <span className="srOnly"> {copy.scorekeeper.servingMark}</span>}
+      </span>
+    );
+    return (
+      <div className={`${styles.teamCol} ${styles[side]}`}>
+        <input
+          type="number"
+          min={0}
+          max={99}
+          className={styles.scoreInput}
+          aria-label={copy.scorekeeper.scoreFor(label)}
+          value={value}
+          onChange={onSet}
+          onFocus={focusSelect}
+        />
+        <button
+          className={`${styles.plusBtn} ${styles[side]}`}
+          onClick={onAdd}
+          disabled={isGameOver || askEndedEarly}
+          aria-label={copy.scorekeeper.addPointFor(label, p1, p2, serverIndex === null ? undefined : serverIndex === 0 ? p1 : p2)}
+        >
+          <span className={styles.plusTeam}>{label}</span>
+          <span className={styles.plusNames}>
+            {nameLine(p1, 0)}
+            {nameLine(p2, 1)}
+          </span>
+          <span className={styles.plusOne}>{copy.scorekeeper.plusOne}</span>
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="sm-backdrop">
@@ -111,7 +122,7 @@ export function ScorekeeperSheet({
           </button>
         </div>
         <div className="sm-sheet-body">
-          <div className={styles.grid}>
+          <div className={styles.grid} data-score-grid>
             {team("a", copy.court.teamA, t1p1, t1p2, t1, setT1, addT1)}
             {team("b", copy.court.teamB, t2p1, t2p2, t2, setT2, addT2)}
           </div>
