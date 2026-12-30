@@ -394,8 +394,10 @@ function pastShareOf(n: PastSession) {
   if (n.kind !== "full" || n.resultMode === "none") return null;
   const standings = nightStandings(n);
   const scores = nightScores(n);
-  const listed = standings.rows.filter((r) => r.player.games > 0 && r.section !== "notRanked");
-  if (listed.length === 0 || listed.some((r) => !scores.has(r.player.id))) return null;
+  // only people with a counted match: a match finished with "Don't count result" gives no score, and someone with only
+  // such a match is left off, as on tonight's picture
+  const listed = standings.rows.filter((r) => r.player.rankGames > 0 && r.section !== "notRanked" && scores.has(r.player.id));
+  if (listed.length === 0) return null;
   const top: ShareRankingEntry[] = listed.map((r, i) => ({
     rank: i + 1,
     medal: r.medal,
@@ -3410,7 +3412,7 @@ export function useSessionStore() {
   const shareRankingsTop = useMemo<ShareRankingEntry[]>(
     () =>
       rankingsVM
-        .filter((r) => r.matchesPlayed > 0 && r.section !== "notRanked")
+        .filter((r) => r.played > 0 && r.section !== "notRanked")
         .map((r, i) => ({
           rank: i + 1,
           medal: r.medal,
