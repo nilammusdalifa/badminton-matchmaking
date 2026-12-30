@@ -103,6 +103,7 @@ export const copy = {
 
   // ---- session tab --------------------------------------------------------
   session: {
+    addPlayers: "Add players",
     live: "Live session",
     ended: "Session ended",
     endedNote: (endsAt: string | null) => `${endsAt ? `Finished at ${endsAt}. ` : ""}Final rankings and results are below.`,

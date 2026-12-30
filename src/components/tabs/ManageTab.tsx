@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LevelPicker } from "../LevelPicker";
 import { PlayerAddForm } from "../PlayerAddForm";
 import { RegularPicker } from "../RegularPicker";
@@ -61,10 +61,12 @@ export function ManageTab({
   sessionPin,
   onCopyShareLink,
   library,
+  intent = null,
+  onIntentHandled = () => {},
 }: ManageTabProps) {
   const restoreInput = useRef<HTMLInputElement>(null);
   // Manage is a short menu; each row opens its own screen. null = the menu itself (on a phone).
-  const [screen, setScreen] = useState<Screen | null>(null);
+  const [screen, setScreen] = useState<Screen | null>(intent === "addPlayers" ? "players" : null);
   // From 1024px the menu stays on the left and the open screen sits beside it.
   const wide = useMediaQuery("(min-width: 1024px)");
 
@@ -77,7 +79,14 @@ export function ManageTab({
   const [draftCounted, setDraftCounted] = useState(true);
   // The roster's "+ Add player" opens the add form right under it, so a walk-in
   // never means scrolling past a long roster to the form further down.
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(intent === "addPlayers");
+  // "Add players" on the Session tab: open the Players screen with the form open, once (also when Manage is already mounted)
+  useEffect(() => {
+    if (intent !== "addPlayers") return;
+    setScreen("players");
+    setAddOpen(true);
+    onIntentHandled();
+  }, [intent, onIntentHandled]);
 
   const showShare = shareEnabled || library?.access.role === "cohost";
   const showLibrary = canSetup && !!library;

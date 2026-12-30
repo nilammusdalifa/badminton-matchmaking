@@ -899,6 +899,13 @@ export function useSessionStore() {
 
   // ---- tabs -----------------------------------------------------------
   const setActiveTab = useCallback((tab: Tab) => setState((s) => ({ ...s, activeTab: tab })), []);
+  // Something outside Manage asking it to open on a certain screen (QA TC-71); handled once by ManageTab.
+  const [manageIntent, setManageIntent] = useState<"addPlayers" | null>(null);
+  const goAddPlayers = useCallback(() => {
+    setManageIntent("addPlayers");
+    setState((s) => ({ ...s, activeTab: "manage" }));
+  }, []);
+  const manageIntentHandled = useCallback(() => setManageIntent(null), []);
 
   // ---- scorekeeper ------------------------------------------------------
   const openScorekeeper = useCallback(
@@ -2828,6 +2835,8 @@ export function useSessionStore() {
    * until then shows "In play": a 0–0 there could be a stale copy of a match that is already well on. */
   const pointsKnownFor = useCallback((m: Match) => !isRemoteMode || liveIds.has(m.id) || m.s1 + m.s2 > 0, [isRemoteMode, liveIds]);
 
+  // "Assign players manually" needs somebody to assign: at least 4 on the night, checked in or not (QA TC-71)
+  const enoughToAssign = state.players.filter((p) => p.status !== "left").length >= 4;
   const courtsVM = useMemo<CourtViewModel[]>(() => {
     const claimed: string[] = [];
     const now = new Date();
@@ -2918,6 +2927,7 @@ export function useSessionStore() {
             }
           : null,
         insufficientPlayers: suggestion ? undefined : { eligibleCount, missing: Math.max(0, 4 - eligibleCount) },
+        canAssign: enoughToAssign,
         // Always available on an open court — manual assignment doesn't
         // depend on a suggestion existing.
         onEdit: () => openEdit(court.id),
@@ -2946,6 +2956,7 @@ export function useSessionStore() {
     quickWin,
     quickFinish,
     suggestionReason,
+    enoughToAssign,
   ]);
 
   // The plan under the courts, minus the matches a free court has already
@@ -3448,6 +3459,7 @@ export function useSessionStore() {
       expectedCount,
       hasExpected: expectedCount > 0,
       onCheckInAll: checkInAll,
+      onAddPlayers: goAddPlayers,
       courtsVM,
       queueVM,
       plannedIds: upcoming.groups,
@@ -3473,6 +3485,8 @@ export function useSessionStore() {
     rankings: { rankingsVM, resultMode: state.sessionResultMode, early: standings.early, canEdit: canSetup, onShareRankings },
 
     manage: {
+      intent: manageIntent,
+      onIntentHandled: manageIntentHandled,
       playersCount: state.players.length,
       courtsCount: state.courts.length,
       newPlayerName: state.newPlayerName,

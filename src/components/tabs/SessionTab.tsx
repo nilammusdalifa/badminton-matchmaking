@@ -34,6 +34,7 @@ export function SessionTab({
   expectedCount,
   hasExpected,
   onCheckInAll,
+  onAddPlayers,
   courtsVM,
   queueVM,
   plannedIds,
@@ -283,6 +284,11 @@ export function SessionTab({
           <span className={`${styles.chip} ${styles.chipWaiting}`}>{copy.session.chipQueue(readyWaitingCount)}</span>
           <span className={`${styles.chip} ${styles.chipPaused}`}>{copy.session.chipResting(pausedCount)}</span>
         </div>
+        {playersCount === 0 && !readOnly && (
+          <button type="button" className="sm-btn sm-btn-primary sm-btn-block" onClick={onAddPlayers}>
+            {copy.session.addPlayers}
+          </button>
+        )}
         {fewPlayersHint && !readOnly && <div className={styles.hintNote}>{fewPlayersHint}</div>}
         {hasExpected && (
           <div className={styles.checkInBanner}>

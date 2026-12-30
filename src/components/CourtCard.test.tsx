@@ -93,3 +93,13 @@ describe("CourtCard: long player names (F17)", () => {
     expect(body).toMatch(/overflow-wrap:\s*anywhere/);
   });
 });
+
+describe("CourtCard 'Assign players manually' (TC-71)", () => {
+  const empty = (over: Partial<CourtViewModel> = {}) => ({ id: "1", name: "Court 1", state: "available", insufficientPlayers: { eligibleCount: 0, missing: 4 }, onTogglePause() {}, onEdit() {}, ...over }) as CourtViewModel;
+  it("is hidden until there are at least 4 players to put on court", () => {
+    expect(renderText(<CourtCard court={empty({ canAssign: false })} />)).not.toContain("Assign players manually");
+  });
+  it("is there once there are 4 players, checked in or not", () => {
+    expect(renderText(<CourtCard court={empty({ canAssign: true })} />)).toContain("Assign players manually");
+  });
+});

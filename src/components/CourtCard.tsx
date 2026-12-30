@@ -171,9 +171,11 @@ export function CourtCard({ court, readOnly }: CourtCardProps) {
                     ? copy.court.inQueueNeedMore(court.insufficientPlayers.eligibleCount, court.insufficientPlayers.missing)
                     : copy.court.notEnoughInQueue}
                 </div>
-                <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={court.onEdit}>
-                  {copy.court.assignManually}
-                </button>
+                {court.canAssign !== false && (
+                  <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={court.onEdit}>
+                    {copy.court.assignManually}
+                  </button>
+                )}
               </>
             )}
           </>

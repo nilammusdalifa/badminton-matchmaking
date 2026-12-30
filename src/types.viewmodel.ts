@@ -154,6 +154,9 @@ export interface CourtViewModel {
    * needed to reach four. Lets the empty state say "Need 1 more player"
    * instead of a generic "not enough players". */
   insufficientPlayers?: { eligibleCount: number; missing: number };
+  /** Whether "Assign players manually" is worth showing: there are at least 4 players on the night, checked in or
+   * not. With fewer there is nobody to assign, and the button only points at an empty list. Missing means yes. */
+  canAssign?: boolean;
   /** Present whenever the court is available — lets the organizer assign
    * players by hand instead of accepting/shuffling the auto-suggestion,
    * and still works even when there aren't enough ready players for one. */
