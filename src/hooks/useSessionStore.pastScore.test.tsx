@@ -49,11 +49,13 @@ describe("a past session's scores (TC-74)", () => {
     expect(detail(result).canShareRankings).toBe(true);
   });
 
-  it("an older night without saved scores shows none and doesn't guess, and has no Share rankings", () => {
+  it("an older night saved without scores gets them worked out from its saved matches, and can be shared", () => {
+    const saved = seed(false);
     seed(true);
     const { result } = renderHook(() => useSessionStore());
-    expect(detail(result).rankings.every((r) => r.score === null)).toBe(true);
-    expect(detail(result).canShareRankings).toBe(false);
+    const rows = detail(result).rankings;
+    for (const row of rows) expect(row.score).toBe(saved.players.find((p) => p.name === row.name)!.score);
+    expect(detail(result).canShareRankings).toBe(true);
   });
 
   it("Share rankings opens the existing picture for that night, with the saved scores and the night's own name and date", () => {
@@ -75,9 +77,12 @@ describe("a past session's scores (TC-74)", () => {
     expect(result.current.shareRankings.sessionName).toBe("Tonight");
   });
 
-  it("won't open for a night without saved scores", () => {
-    seed(true);
+  it("won't open for a summary-only night", () => {
+    const night = seed(false);
+    const summary: PastSession = { ...night, kind: "summary", matches: [], summary: { completedCount: 6, playersCount: 4, courtsCount: 1, topRankings: [{ rank: 1, name: "Aa", wins: 3, losses: 0 }] } };
+    writeLibrary(addPastSession(emptyLibrary(), summary));
     const { result } = renderHook(() => useSessionStore());
+    expect(detail(result).canShareRankings).toBe(false);
     act(() => result.current.library.past.onShareRankings("n1"));
     expect(result.current.shareRankings.open).toBe(false);
   });

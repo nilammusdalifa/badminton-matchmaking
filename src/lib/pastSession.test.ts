@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Match, Player } from "../types";
-import { makeBlankPlayer, scoreLabel } from "./session";
+import { makeBlankPlayer, recomputePlayerStats, scoreLabel } from "./session";
 import { parsePastSession } from "./library";
 import { nightMatches, nightPlayers, nightStandings, nightWinners, snapshotNight } from "./pastSession";
 
@@ -92,28 +92,29 @@ describe("reading a saved night back", () => {
 });
 
 describe("the score is saved with the night (TC-74)", () => {
-  const withStats = () => {
+  // The players the store keeps carry no results: the score has to be worked out from the matches, as Rankings does.
+  const withUncounted = () => {
     const s = state();
-    return {
-      ...s,
-      players: s.players.map((p) => (p.id === "c" ? { ...p, perf: 0.8, rankGames: 3 } : p.id === "d" ? { ...p, perf: -0.4, rankGames: 3 } : p.id === "b" ? { ...p, perf: 0, rankGames: 0 } : p)),
-    };
+    return { ...s, players: [...s.players, player("f", "Fajar", "B")], matches: [...s.matches, done(3, ["f", "a"], ["c", "d"], 9, 21, { counted: false, endedEarly: true })] };
   };
-  const night = snapshotNight({ state: withStats(), sessionId: "s77", now: T0 + 3_600_000, savedFrom: "new" });
+  const night = snapshotNight({ state: withUncounted(), sessionId: "s77", now: T0 + 3_600_000, savedFrom: "new" });
+  const shown = (id: string) => scoreLabel(recomputePlayerStats(withUncounted().players, withUncounted().matches).find((p) => p.id === id)!);
 
-  it("each player who was ranked keeps the score they had at the end", () => {
-    const c = withStats().players.find((p) => p.id === "c")!;
-    expect(night.players.find((p) => p.id === "c")?.score).toBe(scoreLabel(c));
-    expect(night.players.find((p) => p.id === "d")?.score).toBe(scoreLabel(withStats().players.find((p) => p.id === "d")!));
+  it("each player who was ranked keeps the score the Rankings tab gave them at the end", () => {
+    expect(withUncounted().players.every((p) => p.rankGames === 0)).toBe(true);
+    for (const id of ["b", "c", "d"]) expect(night.players.find((p) => p.id === id)?.score, id).toBe(shown(id));
+    // Budi won the one counted match, Citra and Dewi lost it
+    expect(night.players.find((p) => p.id === "b")?.score).toBeGreaterThan(50);
+    expect(night.players.find((p) => p.id === "c")?.score).toBeLessThan(50);
   });
 
-  it("someone with no ranked games, or kept out of the rankings, has no score", () => {
-    expect(night.players.find((p) => p.id === "b")?.score).toBeUndefined();
+  it("someone with no counted match, or kept out of the rankings, has no score", () => {
+    expect(night.players.find((p) => p.id === "f")?.score).toBeUndefined();
     expect(night.players.find((p) => p.id === "a")?.score).toBeUndefined();
   });
 
   it("a night that doesn't record results keeps no scores", () => {
-    const none = snapshotNight({ state: { ...withStats(), sessionResultMode: "none" as const }, sessionId: "s77", now: T0, savedFrom: "new" });
+    const none = snapshotNight({ state: { ...withUncounted(), sessionResultMode: "none" as const }, sessionId: "s77", now: T0, savedFrom: "new" });
     expect(none.players.every((p) => p.score === undefined)).toBe(true);
   });
 

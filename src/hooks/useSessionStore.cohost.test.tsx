@@ -373,6 +373,21 @@ describe("the owner's phone in a group", () => {
     expect(result.current.manage.sessionPin).toBe("");
   });
 
+  it("when the cohost starts a new night, the old night is kept with the scores Rankings showed (TC-74)", async () => {
+    const { result } = openOwner();
+    await waitFor(() => expect(fb.controlCb).not.toBeNull());
+    control({ pin: "246810", cohostUid: "cohost-uid", currentSessionId: A });
+    const shown = Object.fromEntries(result.current.rankings.rankingsVM.filter((x) => x.played > 0).map((x) => [x.name, x.score]));
+    expect(Object.keys(shown)).toHaveLength(8);
+    control({ pin: "246810", cohostUid: "cohost-uid", currentSessionId: B });
+    await waitFor(() => expect(lib()!.sessions).toHaveLength(1));
+    const night = lib()!.sessions[0];
+    expect(Object.fromEntries(night.players.filter((p) => p.score !== undefined).map((p) => [p.name, p.score]))).toEqual(shown);
+    const past = result.current.library.past.detail(night.id)!;
+    expect(past.canShareRankings).toBe(true);
+    expect(Object.fromEntries(past.rankings.map((x) => [x.name, x.score]))).toEqual(shown);
+  });
+
   it("when the cohost starts a new night, moves onto it, keeps the old night in Past sessions, and says so", async () => {
     const { result } = openOwner();
     await waitFor(() => expect(fb.controlCb).not.toBeNull());

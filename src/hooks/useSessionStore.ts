@@ -19,7 +19,7 @@ import { isGoogleUser } from "../lib/accountFirebase";
 import { loadAccountMeta } from "../lib/accountMeta";
 import { DELETED_KEEP_MS, recentlyDeleted, restoreDeleted } from "../lib/accountSync";
 import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type PastSession, type Regular } from "../lib/library";
-import { nightMatchCount, nightPlayerCount, nightPlayers, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
+import { nightMatchCount, nightPlayerCount, nightPlayers, nightScores, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
 import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
 import {
@@ -387,18 +387,15 @@ function newNightName(s: { setupName: string; sessionName: string; setupBackup: 
   return last && last !== copy.defaultSessionName ? last : s.sessionName;
 }
 
-/** The score a past night was saved with for one player; null for a night saved before scores were kept. */
-function savedScoreOf(n: PastSession, playerId: string): number | null {
-  return n.players.find((p) => p.id === playerId)?.score ?? null;
-}
-
-/** What the rankings picture of a past night is made of, or null when it can't be made: only a night saved with every
- * score can be shared (an older one is never given worked-out scores). */
+/** What the rankings picture of a past night is made of, or null when it can't be made (a summary-only night, one with
+ * no results, or one where nobody has a counted match). Only players with a counted match are listed, as on tonight's
+ * picture; their scores are the ones saved with the night, or worked out from its matches for an older night. */
 function pastShareOf(n: PastSession) {
   if (n.kind !== "full" || n.resultMode === "none") return null;
   const standings = nightStandings(n);
+  const scores = nightScores(n);
   const listed = standings.rows.filter((r) => r.player.games > 0 && r.section !== "notRanked");
-  if (listed.length === 0 || listed.some((r) => savedScoreOf(n, r.player.id) === null)) return null;
+  if (listed.length === 0 || listed.some((r) => !scores.has(r.player.id))) return null;
   const top: ShareRankingEntry[] = listed.map((r, i) => ({
     rank: i + 1,
     medal: r.medal,
@@ -407,7 +404,7 @@ function pastShareOf(n: PastSession) {
     level: r.player.level,
     wins: r.player.wins,
     losses: r.player.losses,
-    score: savedScoreOf(n, r.player.id) as number,
+    score: scores.get(r.player.id) as number,
   }));
   return {
     top,
@@ -1966,6 +1963,7 @@ export function useSessionStore() {
       const n = library.sessions.find((x) => x.id === id && x.deletedAt === null);
       if (!n) return null;
       const nameOf = (pid: string) => n.players.find((p) => p.id === pid)?.name ?? "?";
+      const scores = nightScores(n);
       const courtName = (cid: string) => n.courts.find((c) => c.id === cid)?.name ?? copy.courtName(cid);
       const scoreOf = (m: (typeof n.matches)[number]) =>
         m.scorePending ? copy.past.scoreNeeded : m.resultMode === "score" ? `${m.s1}–${m.s2}` : m.resultMode === "none" ? copy.past.played : copy.past.won(m.s1 > m.s2 ? m.t1.map(nameOf).join(" & ") : m.t2.map(nameOf).join(" & "));
@@ -1979,7 +1977,7 @@ export function useSessionStore() {
         rankings:
           n.kind === "summary"
             ? (n.summary?.topRankings ?? []).map((t) => ({ rank: t.rank as number | null, name: t.name, record: `${t.wins}–${t.losses}`, ranked: true, score: null as number | null }))
-            : nightStandings(n).rows.map((r) => ({ rank: r.rank, name: r.player.name, record: `${r.player.wins}–${r.player.losses}`, ranked: r.rank !== null, score: savedScoreOf(n, r.player.id) })),
+            : nightStandings(n).rows.map((r) => ({ rank: r.rank, name: r.player.name, record: `${r.player.wins}–${r.player.losses}`, ranked: r.rank !== null, score: scores.get(r.player.id) ?? null })),
         matches: n.matches
           .filter((m) => m.status === "completed")
           .map((m) => ({ id: m.id, num: m.num, courtName: courtName(m.courtId), team1: m.t1.map(nameOf).join(" & "), team2: m.t2.map(nameOf).join(" & "), score: scoreOf(m) })),

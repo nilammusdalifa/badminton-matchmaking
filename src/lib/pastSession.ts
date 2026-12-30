@@ -18,19 +18,25 @@ export function snapshotNight(input: { state: NightState; sessionId: string; now
   const { state, now } = input;
   const played = new Set<string>();
   for (const m of state.matches) for (const id of [...m.t1, ...m.t2]) played.add(id);
+  // The stored players carry no results: games, wins and the score are worked out from the matches (as the
+  // Rankings tab does), so that is where the score to keep has to come from.
+  const withStats = new Map(recomputePlayerStats(state.players, state.matches).map((p) => [p.id, p]));
   // someone on the roster who never came (still "expected") isn't part of the night
   const players: PastPlayer[] = state.players
     .filter((p) => p.status !== "expected" || played.has(p.id))
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      tier: p.level,
-      confirmed: !p.tierUnconfirmed,
-      host: !!p.isHost,
-      ...(p.inRankings === false ? { inRankings: false as const } : {}),
-      // the score on the Rankings tab at the end of the night, kept so it can be shown (and shared) later exactly as it was
-      ...(state.sessionResultMode !== "none" && p.inRankings !== false && p.rankGames > 0 ? { score: scoreLabel(p) } : {}),
-    }));
+    .map((stored) => {
+      const p = withStats.get(stored.id) ?? stored;
+      return {
+        id: p.id,
+        name: p.name,
+        tier: p.level,
+        confirmed: !p.tierUnconfirmed,
+        host: !!p.isHost,
+        ...(p.inRankings === false ? { inRankings: false as const } : {}),
+        // the score on the Rankings tab at the end of the night, kept so it can be shown (and shared) later exactly as it was
+        ...(state.sessionResultMode !== "none" && p.inRankings !== false && p.rankGames > 0 ? { score: scoreLabel(p) } : {}),
+      };
+    });
   const matches: PastMatch[] = state.matches.map((m) => ({
     id: m.id,
     num: m.num,
@@ -105,6 +111,18 @@ export function nightPlayers(night: PastSession): Player[] {
 
 export function nightStandings(night: PastSession): Standings {
   return buildStandings(nightPlayers(night), night.resultMode);
+}
+
+/** Each ranked player's score for a full night, by player id: the one kept with the night, or, for a night saved
+ * before scores were kept, worked out from its saved matches the way Rankings works it out (the matches are all
+ * there, so this is a calculation, not a guess). Nobody without a counted match has one. A summary-only night, or one
+ * that recorded no results, has none. */
+export function nightScores(night: PastSession): Map<string, number> {
+  const scores = new Map<string, number>();
+  if (night.kind !== "full" || night.resultMode === "none") return scores;
+  for (const p of nightPlayers(night)) if (p.inRankings !== false && p.rankGames > 0) scores.set(p.id, scoreLabel(p));
+  for (const p of night.players) if (p.score !== undefined && p.inRankings !== false) scores.set(p.id, p.score);
+  return scores;
 }
 
 /** First place, by name; empty when nobody is ranked (too few games, or no results were recorded). */
