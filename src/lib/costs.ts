@@ -295,3 +295,8 @@ export function reconcileCosts(local: CostBook, remote: CostBook, dropNights: st
   }
   return { book, changes };
 }
+
+/** Whether two books hold the same costs, whatever order their keys are in. */
+export function sameCostBook(a: CostBook, b: CostBook): boolean {
+  return a === b || stable(a) === stable(b);
+}
