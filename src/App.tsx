@@ -25,6 +25,7 @@ import styles from "./App.module.css";
 // happened yet. "Try again" on the message fetches just that part again.
 const ManageTab = lazyPart(() => import("./components/tabs/ManageTab").then((m) => ({ default: m.ManageTab })));
 const SetupWizardModal = lazyPart(() => import("./components/modals/SetupWizardModal").then((m) => ({ default: m.SetupWizardModal })));
+const SplitCostsSheet = lazyPart(() => import("./components/modals/SplitCostsSheet").then((m) => ({ default: m.SplitCostsSheet })));
 const ShareRankingsModal = lazyPart(() => import("./components/modals/ShareRankingsModal").then((m) => ({ default: m.ShareRankingsModal })));
 
 function App() {
@@ -36,7 +37,7 @@ function App() {
   // The parts used later are fetched in the background, so they open with no signal. A phone that only watches a link has
   // no use for Manage or the set-up wizard; it still may share the rankings picture.
   const runsTheNight = !remote.isRemoteMode;
-  useEffect(() => warmUp(runsTheNight ? [ManageTab, SetupWizardModal, ShareRankingsModal, html2canvasPart] : [ShareRankingsModal, html2canvasPart]), [runsTheNight]);
+  useEffect(() => warmUp(runsTheNight ? [ManageTab, SetupWizardModal, SplitCostsSheet, ShareRankingsModal, html2canvasPart] : [ShareRankingsModal, html2canvasPart]), [runsTheNight]);
 
   // A shared `?view=` link: gate on picking a role, entering the Umpire PIN,
   // and the session actually being reachable, before showing anything else.
@@ -48,6 +49,12 @@ function App() {
   }
 
   const isReadOnlyPlayer = remote.isRemoteMode && remote.role === "player";
+  // A night's costs, over the results screen and over the tabs; never on a phone that only watches.
+  const costsSheet = store.costs?.sheet && !isReadOnlyPlayer && (
+    <Lazy onRetry={SplitCostsSheet.retry}>
+      <SplitCostsSheet {...store.costs.sheet} />
+    </Lazy>
+  );
   const headerMode: HeaderMode = remote.isRemoteMode
     ? remote.role === "umpire"
       ? "umpire"
@@ -59,7 +66,8 @@ function App() {
   if (store.isReviewMode) {
     return (
       <>
-        <ReviewScreen {...store.review} readOnly={isReadOnlyPlayer} />
+        <ReviewScreen {...store.review} readOnly={isReadOnlyPlayer} onSplitCosts={store.costs?.canSplitTonight ? store.costs.openTonight : undefined} />
+        {costsSheet}
         {store.shareRankings.open && (
           <Lazy onRetry={ShareRankingsModal.retry}>
             <ShareRankingsModal {...store.shareRankings} />
@@ -145,7 +153,7 @@ function App() {
         )}
         {store.tabs.active === "manage" && !isReadOnlyPlayer && (
           <Lazy onRetry={ManageTab.retry} fallback={<div className={styles.loading} role="status">{copy.lazy.loading}</div>}>
-            <ManageTab {...store.manage} library={store.library} />
+            <ManageTab {...store.manage} library={store.library} onSplitCosts={store.costs?.openNight} />
           </Lazy>
         )}
       </main>
@@ -174,6 +182,7 @@ function App() {
           <ConfirmModal {...store.confirm} />
         </>
       )}
+      {costsSheet}
       {store.shareRankings.open && (
         <Lazy onRetry={ShareRankingsModal.retry}>
           <ShareRankingsModal {...store.shareRankings} />

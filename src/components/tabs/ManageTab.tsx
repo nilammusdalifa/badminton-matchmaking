@@ -17,7 +17,7 @@ import styles from "./ManageTab.module.css";
 
 type Screen = "players" | "requests" | "rules" | "share" | "regulars" | "past" | "deleted" | "account";
 
-type ManageTabProps = SessionStore["manage"] & { library?: SessionStore["library"] };
+type ManageTabProps = SessionStore["manage"] & { library?: SessionStore["library"]; /** Opens a saved night's costs; only on the phones that run the night. */ onSplitCosts?: (nightId: string) => void };
 
 export function ManageTab({
   courtsCount,
@@ -54,6 +54,7 @@ export function ManageTab({
   onOpenSetup,
   onEndSession,
   onResetSession,
+  onSplitCosts,
   resultMode,
   canSetup,
   canManageAccess,
@@ -514,7 +515,7 @@ export function ManageTab({
   } else if (active === "past" && library) {
     detail = (
       <>
-        <PastSessionsScreen past={library.past} onBack={goMenu} />
+        <PastSessionsScreen past={library.past} onBack={goMenu} onSplitCosts={onSplitCosts} />
         {/* Recently deleted lives here: it is where a deleted night or regular comes back from. */}
         <div className={styles.panel}>
           <div className={styles.panelTitle}>{copy.deleted.open}</div>

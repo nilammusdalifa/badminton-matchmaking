@@ -22,3 +22,23 @@ export async function shareOrCopy(url: string, extra: { title?: string; text?: s
     return "failed";
   }
 }
+
+/** The same, for a piece of text (no link): the share menu gets the text alone, and where there is none it is copied. */
+export async function shareOrCopyText(text: string): Promise<ShareResult> {
+  const data = { text };
+  const nav = typeof navigator === "undefined" ? undefined : navigator;
+  if (nav && typeof nav.share === "function" && (typeof nav.canShare !== "function" || nav.canShare(data))) {
+    try {
+      await nav.share(data);
+      return "shared";
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
+    }
+  }
+  try {
+    await nav!.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    return "failed";
+  }
+}

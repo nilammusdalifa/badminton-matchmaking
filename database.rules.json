@@ -111,6 +111,23 @@
           },
           ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)"
         },
+        "costs": {
+          "$nightId": {
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)",
+            "details": {
+              ".validate": "newData.hasChildren(['nightId', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!data.exists() || newData.child('updatedAt').val() >= data.child('updatedAt').val())"
+            },
+            "people": {
+              "$personId": {
+                ".validate": "newData.hasChildren(['id', 'name', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!data.exists() || newData.child('updatedAt').val() >= data.child('updatedAt').val())"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && root.child('groups').child($groupId).child('ownerUid').val() === auth.uid) || (auth != null && root.child('groups').child($groupId).child('cohostUid').val() === auth.uid)"
+        },
         "$other": {
           ".validate": false
         },

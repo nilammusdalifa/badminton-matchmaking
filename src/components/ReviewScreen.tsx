@@ -9,11 +9,13 @@ import styles from "./ReviewScreen.module.css";
 type ReviewProps = SessionStore["review"] & {
   /** View-only: no way to start a new session. */
   readOnly?: boolean;
+  /** Opens the night's costs. Only given to the phones that run the night. */
+  onSplitCosts?: () => void;
 };
 
 const MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
-export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, playersCount, courtsCount, resultMode, rankingsVM, onShareRankings, onStartNew, onReopen, readOnly }: ReviewProps) {
+export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, playersCount, courtsCount, resultMode, rankingsVM, onShareRankings, onStartNew, onReopen, onSplitCosts, readOnly }: ReviewProps) {
   const withResults = resultMode !== "none";
   // The podium only shows players who earned a medal (see buildStandings), in 2–1–3 order like a real one.
   const medalists = withResults ? rankingsVM.filter((r) => r.medal !== null) : [];
@@ -92,6 +94,11 @@ export function ReviewScreen({ sessionName, sessionSchedule, matchesCompleted, p
           {rankingsVM.some((r) => r.rank !== null) && (
             <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onShareRankings}>
               {copy.review.shareRankings}
+            </button>
+          )}
+          {!readOnly && onSplitCosts && (
+            <button className="sm-btn sm-btn-secondary sm-btn-block" onClick={onSplitCosts}>
+              {copy.costs.open}
             </button>
           )}
           {!readOnly && (

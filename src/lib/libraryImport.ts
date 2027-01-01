@@ -1,5 +1,7 @@
 // Bringing data into the library: the first run (what an older version kept), and a backup file.
 import type { Player, SessionHistoryEntry } from "../types";
+import type { CostBook, CostPerson } from "./costs";
+import { parseCostBook } from "./costsStorage";
 import {
   addRegular,
   emptyLibrary,
@@ -83,13 +85,15 @@ export function backupFileName(now: number): string {
   return `gobadmin-backup-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`;
 }
 
-/** The whole library as one JSON file's text. Deleted items are included, so restoring an older backup can't bring them back. */
-export function buildBackup(lib: Library, now: number): string {
+/** The whole library as one JSON file's text. Deleted items are included, so restoring an older backup can't bring them back.
+ * The costs, when there are any, go in a top-level `costs`; the version stays the same, and an older app simply ignores them. */
+export function buildBackup(lib: Library, now: number, costs?: CostBook): string {
   const { regulars, sessions } = lib;
-  return JSON.stringify({ kind: BACKUP_KIND, version: LIBRARY_VERSION, exportedAt: now, library: { version: LIBRARY_VERSION, regulars, sessions } }, null, 2);
+  const withCosts = costs && Object.keys(costs).length > 0 ? { costs } : {};
+  return JSON.stringify({ kind: BACKUP_KIND, version: LIBRARY_VERSION, exportedAt: now, library: { version: LIBRARY_VERSION, regulars, sessions }, ...withCosts }, null, 2);
 }
 
-export type ParsedBackup = { ok: true; library: Library; skipped: number } | { ok: false; reason: "not-json" | "not-backup" | "newer" };
+export type ParsedBackup = { ok: true; library: Library; skipped: number; costs: CostBook } | { ok: false; reason: "not-json" | "not-backup" | "newer" };
 
 export function parseBackup(text: string): ParsedBackup {
   let value: unknown;
@@ -105,7 +109,12 @@ export function parseBackup(text: string): ParsedBackup {
   const lib = library && typeof library === "object" ? { ...(library as object), version: LIBRARY_VERSION } : null;
   const parsed = parseLibraryValue(lib);
   if (!parsed) return { ok: false, reason: "not-backup" };
-  return { ok: true, library: { ...parsed.library, rejected: emptyLibrary().rejected }, skipped: parsed.library.rejected.regulars.length + parsed.library.rejected.sessions.length };
+  return {
+    ok: true,
+    library: { ...parsed.library, rejected: emptyLibrary().rejected },
+    skipped: parsed.library.rejected.regulars.length + parsed.library.rejected.sessions.length,
+    costs: parseCostBook((value as { costs?: unknown }).costs),
+  };
 }
 
 // ---- restoring ---------------------------------------------------------------
@@ -127,9 +136,9 @@ function swapIds(night: PastSession, swap: Map<string, { id: string; name: strin
   return { ...night, players, matches: night.matches.map((m) => ({ ...m, t1: [id(m.t1[0]), id(m.t1[1])], t2: [id(m.t2[0]), id(m.t2[1])] })) };
 }
 
-/** The incoming library with each regular who is already here under another id (same name) pointed at the one here,
- * so the same person isn't kept twice. Someone who played against their own namesake is left as they are. */
-function alignByName(current: Library, incoming: Library): { library: Library; sameByName: number } {
+/** Each regular in the backup who is already here under another id (same name), as the one here. Someone who played against
+ * their own namesake is left as they are. */
+export function sameNameSwap(current: Library, incoming: Library): Map<string, { id: string; name: string }> {
   const swap = new Map<string, { id: string; name: string }>();
   const taken = new Set(current.regulars.map((r) => r.id));
   for (const r of incoming.regulars) {
@@ -141,11 +150,42 @@ function alignByName(current: Library, incoming: Library): { library: Library; s
     const together = incoming.sessions.some((s) => s.matches.some((m) => [...m.t1, ...m.t2].includes(from) && [...m.t1, ...m.t2].includes(to.id)));
     if (together) swap.delete(from);
   }
+  return swap;
+}
+
+/** The incoming library with each regular who is already here under another id (same name) pointed at the one here,
+ * so the same person isn't kept twice. */
+function alignByName(current: Library, incoming: Library): { library: Library; sameByName: number } {
+  const swap = sameNameSwap(current, incoming);
   if (swap.size === 0) return { library: incoming, sameByName: 0 };
   return {
     library: { ...incoming, regulars: incoming.regulars.filter((r) => !swap.has(r.id)), sessions: incoming.sessions.map((s) => swapIds(s, swap) ?? s) },
     sameByName: swap.size,
   };
+}
+
+/** A backup's costs with the same people swapped the same way, so who paid goes with the person here. The same book when
+ * nobody is swapped. If a night has both, the newer line is kept. */
+export function alignCosts(costs: CostBook, swap: Map<string, { id: string; name: string }>): CostBook {
+  if (swap.size === 0) return costs;
+  let changed = false;
+  const out: CostBook = {};
+  for (const [nightId, night] of Object.entries(costs)) {
+    if (!Object.values(night.people).some((p) => swap.has(p.id))) {
+      out[nightId] = night;
+      continue;
+    }
+    changed = true;
+    const people: Record<string, CostPerson> = {};
+    for (const p of Object.values(night.people)) {
+      const to = swap.get(p.id);
+      const next = to ? { ...p, id: to.id, name: to.name } : p;
+      const have = people[next.id];
+      if (!have || next.updatedAt > have.updatedAt) people[next.id] = next;
+    }
+    out[nightId] = { ...night, people };
+  }
+  return changed ? out : costs;
 }
 
 export interface RestorePlan {

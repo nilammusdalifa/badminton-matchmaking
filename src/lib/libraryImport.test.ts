@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Player, SessionHistoryEntry } from "../types";
 import { addPastSession, addRegular, deleteRegular, emptyLibrary, LIBRARY_VERSION, type Library, type PastSession } from "./library";
-import { applyRestore, backupFileName, BACKUP_KIND, buildBackup, migrateSavedState, parseBackup, planRestore } from "./libraryImport";
+import type { CostBook } from "./costs";
+import { alignCosts, applyRestore, backupFileName, BACKUP_KIND, buildBackup, migrateSavedState, parseBackup, planRestore, sameNameSwap } from "./libraryImport";
 import { makeBlankPlayer } from "./session";
 
 const NOW = 1_798_000_000_000;
@@ -140,5 +141,72 @@ describe("restoring from a backup", () => {
     const played = night("n3", { matches: [{ id: "m1", num: 1, courtId: "1", status: "completed", t1: ["a", "b"], t2: ["a2", "b2"], s1: 21, s2: 5, startedAt: NOW, endedAt: null, pointsTo: 21, resultMode: "score", madeBy: "app" }] });
     const out = applyRestore(mine(), addPastSession(emptyLibrary(), played));
     expect(out.regulars.find((r) => r.id === "a")).toMatchObject({ nightsPlayed: 1, lastPlayedAt: NOW + 1000 });
+  });
+});
+
+describe("costs in a backup", () => {
+  const book = (paid: number | null): CostBook => ({
+    n1: {
+      details: { nightId: "n1", mode: "fixed", court: 0, shuttle: 0, other: 0, price: 30000, paymentNote: "Bank 123", clearedAt: 0, updatedAt: NOW },
+      people: { zz: { id: "zz", name: "Budi", included: true, custom: null, paid, updatedAt: NOW } },
+    },
+  });
+  const lib = (): Library => addRegular(emptyLibrary(), { id: "b", name: "Budi", tier: "B", tierConfirmed: true }, NOW);
+
+  it("carries the costs at the top of the file, and the library version stays the same", () => {
+    const parsed = JSON.parse(buildBackup(lib(), NOW, book(30000)));
+    expect(parsed.version).toBe(LIBRARY_VERSION);
+    expect(parsed.costs.n1.people.zz.paid).toBe(30000);
+  });
+  it("has no costs key when there are none, so the file is the one older versions make", () => {
+    expect("costs" in JSON.parse(buildBackup(lib(), NOW))).toBe(false);
+    expect("costs" in JSON.parse(buildBackup(lib(), NOW, {}))).toBe(false);
+  });
+  it("reads the costs back, and a file from before costs has none", () => {
+    const parsed = parseBackup(buildBackup(lib(), NOW, book(30000)));
+    expect(parsed.ok && parsed.costs.n1.people.zz.paid).toBe(30000);
+    const old = parseBackup(buildBackup(lib(), NOW));
+    expect(old.ok && old.costs).toEqual({});
+  });
+  it("leaves out costs that don't look right instead of refusing the file", () => {
+    const raw = JSON.parse(buildBackup(lib(), NOW, book(30000)));
+    raw.costs.junk = "text";
+    raw.costs.n1.people.bad = { id: 5 };
+    const parsed = parseBackup(JSON.stringify(raw));
+    expect(parsed.ok && Object.keys(parsed.costs)).toEqual(["n1"]);
+    expect(parsed.ok && Object.keys(parsed.costs.n1.people)).toEqual(["zz"]);
+  });
+});
+
+describe("the same person under another id", () => {
+  const mine = () => addRegular(addRegular(emptyLibrary(), { id: "a", name: "Andi", tier: "A", tierConfirmed: true }, NOW), { id: "b", name: "Budi", tier: "B", tierConfirmed: true }, NOW);
+  const theirs = () => addRegular(addRegular(emptyLibrary(), { id: "a", name: "Andi", tier: "A", tierConfirmed: true }, NOW), { id: "zz", name: "  budi ", tier: "B", tierConfirmed: true }, NOW);
+
+  it("sameNameSwap points a backup's person at the one already here", () => {
+    expect([...sameNameSwap(mine(), theirs())]).toEqual([["zz", { id: "b", name: "Budi" }]]);
+  });
+  it("leaves out someone who is here under the same id, and two of one name who played in one match", () => {
+    expect(sameNameSwap(mine(), mine()).size).toBe(0);
+    const together = addPastSession(theirs(), night("n2", { players: [], matches: [{ id: "m1", num: 1, courtId: "1", status: "completed", t1: ["zz", "a"], t2: ["b", "c"], s1: 21, s2: 10, startedAt: NOW, endedAt: null, pointsTo: 21, resultMode: "score", madeBy: "app" }] }));
+    expect(sameNameSwap(mine(), together).size).toBe(0);
+  });
+  it("alignCosts gives the costs of that person to the one here, with their name, and keeps the rest", () => {
+    const costs: CostBook = {
+      n1: {
+        details: { nightId: "n1", mode: "split", court: 0, shuttle: 0, other: 0, price: 0, paymentNote: "", clearedAt: 0, updatedAt: NOW },
+        people: {
+          zz: { id: "zz", name: "budi", included: true, custom: null, paid: 30000, updatedAt: NOW },
+          a: { id: "a", name: "Andi", included: true, custom: 0, paid: null, updatedAt: NOW },
+        },
+      },
+    };
+    const out = alignCosts(costs, sameNameSwap(mine(), theirs()));
+    expect(Object.keys(out.n1.people).sort()).toEqual(["a", "b"]);
+    expect(out.n1.people.b).toMatchObject({ id: "b", name: "Budi", paid: 30000 });
+    expect(out.n1.people.a.custom).toBe(0);
+  });
+  it("alignCosts returns the same book when nobody is swapped", () => {
+    const costs: CostBook = { n1: { details: { nightId: "n1", mode: "split", court: 0, shuttle: 0, other: 0, price: 0, paymentNote: "", clearedAt: 0, updatedAt: NOW }, people: {} } };
+    expect(alignCosts(costs, new Map())).toBe(costs);
   });
 });

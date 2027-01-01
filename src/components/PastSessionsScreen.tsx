@@ -7,7 +7,7 @@ type Past = SessionStore["library"]["past"];
 
 /** Past sessions in Manage: the nights already played, newest first. Opening one shows its final rankings and every match,
  * read-only, with "Copy link" and "Delete" (which asks first). */
-export function PastSessionsScreen({ past, onBack }: { past: Past; onBack: () => void }) {
+export function PastSessionsScreen({ past, onBack, onSplitCosts }: { past: Past; onBack: () => void; onSplitCosts?: (nightId: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const detail = openId ? past.detail(openId) : null;
@@ -73,6 +73,11 @@ export function PastSessionsScreen({ past, onBack }: { past: Past; onBack: () =>
             {detail.canShareRankings && (
               <button type="button" className="sm-btn sm-btn-primary sm-btn-small" onClick={() => past.onShareRankings(detail.id)}>
                 {copy.past.shareRankings}
+              </button>
+            )}
+            {onSplitCosts && !detail.summaryOnly && (
+              <button type="button" className="sm-btn sm-btn-secondary sm-btn-small" onClick={() => onSplitCosts(detail.id)}>
+                {copy.costs.open}
               </button>
             )}
             {detail.canCopyLink && (

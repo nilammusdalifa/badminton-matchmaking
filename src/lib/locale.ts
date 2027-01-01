@@ -52,6 +52,23 @@ export function formatDateShort(ms: number, nowMs: number = Date.now()): string 
   return new Intl.DateTimeFormat(APP_LOCALE, { timeZone: APP_TIME_ZONE, day: "numeric", month: "short", ...(withYear ? { year: "numeric" as const } : {}) }).format(new Date(ms));
 }
 
+const MAX_RP = 100_000_000;
+
+/** "Rp 150.000": whole rupiah with dots between thousands. Grouped with a regex, because `Intl` writes a
+ * non-breaking space after the symbol and a message shared to WhatsApp should carry a normal one. */
+export function formatRp(amount: number): string {
+  const n = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return `Rp ${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+/** What someone typed as an amount ("150.000", "Rp150,000", "150 000") as whole rupiah: the digits only, 0 for
+ * nothing, and never more than Rp 100.000.000. */
+export function parseRp(text: string): number {
+  const digits = text.replace(/\D/g, "");
+  if (!digits) return 0;
+  return Math.min(Number(digits), MAX_RP);
+}
+
 /** Waits and match times people can read at a glance: "45 min", "1h 20m". A
  * wait past three hours isn't a wait any more (the player left, or it's a
  * leftover from another day), so it has no figure at all: null. */

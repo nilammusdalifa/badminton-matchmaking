@@ -345,6 +345,8 @@ export function useAccount(opts: AccountOptions) {
     role,
     /** Whether this phone can reach Firebase right now. */
     connected,
+    /** Whether the phone's Firebase user is known yet (always true where there is no Firebase). Costs a host kept are only removed once it is. */
+    uidKnown: !active || uid !== null,
     /** The group's PIN, PIN holder and current session; null until they have been read (or without a group). */
     control,
     removeCohost: removeCohostNow,
