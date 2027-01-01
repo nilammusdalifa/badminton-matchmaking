@@ -185,6 +185,13 @@ export function nightPeople(night: CostNight, saved?: NightCosts): { people: Cos
   return { people, canAdd };
 }
 
+/** The newer of two copies of a night's details. At the same time, the one that cleared the night wins, so a copy that
+ * was made in the same moment as an erase can't bring the old costs back. */
+function newestDetails(a: CostDetails, b: CostDetails): CostDetails {
+  if (a.updatedAt === b.updatedAt && a.clearedAt !== b.clearedAt) return a.clearedAt > b.clearedAt ? a : b;
+  return newest(a, b);
+}
+
 function mergeNight(a: NightCosts | undefined, b: NightCosts | undefined): NightCosts | undefined {
   if (!a) return b;
   if (!b) return a;
@@ -193,9 +200,10 @@ function mergeNight(a: NightCosts | undefined, b: NightCosts | undefined): Night
   for (const id of new Set([...Object.keys(a.people), ...Object.keys(b.people)])) {
     const pa = a.people[id], pb = b.people[id];
     const p = pa && pb ? newest(pa, pb) : (pa ?? pb);
-    if (p.updatedAt >= clearedAt) people[id] = p;
+    // a line made at or before the moment the night was cleared belongs to the night that was cleared
+    if (clearedAt === 0 || p.updatedAt > clearedAt) people[id] = p;
   }
-  return { details: { ...newest(a.details, b.details), clearedAt }, people };
+  return { details: { ...newestDetails(a.details, b.details), clearedAt }, people };
 }
 
 /** Two copies of the costs, joined night by night and person by person: the newest copy of each wins, and
@@ -212,9 +220,11 @@ export function mergeCostBooks(a: CostBook, b: CostBook): CostBook {
 /** Moves a night's costs to another id (the erased copy, or the new link) and leaves the old id empty, keeping only
  * how it was charged, so the next night on it starts with the same price and payment note. The old id is marked
  * cleared, so a phone that hasn't heard yet can't bring the old costs back. With `to: null` it only clears. */
-export function moveNightCosts(book: CostBook, from: string, to: string | null, now: number): CostBook {
+export function moveNightCosts(book: CostBook, from: string, to: string | null, nowMs: number): CostBook {
   const src = book[from];
   if (!src || to === from) return book;
+  // The clear is made after everything it clears, even when edits made in a quick run were stamped a little ahead of the clock.
+  const now = Math.max(nowMs, src.details.updatedAt + 1, ...Object.values(src.people).map((p) => p.updatedAt + 1));
   const out: CostBook = {
     ...book,
     [from]: { details: { ...src.details, court: 0, shuttle: 0, other: 0, clearedAt: now, updatedAt: now }, people: {} },

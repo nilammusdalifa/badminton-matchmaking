@@ -193,6 +193,8 @@ export function useLibrary(enabled: boolean) {
     problem,
     retry,
     dismiss,
+    /** Past sessions deleted more than 30 days ago, gone from the library as the app opened: what belongs to them (their costs) goes too. */
+    purgedAtStart: start.dropped.sessions,
     /** The old summary list, only while the library hasn't been saved yet: the local save keeps it until then. */
     legacyHistoryPending: !stored && start.legacyHistory.length > 0 ? start.legacyHistory : undefined,
   };

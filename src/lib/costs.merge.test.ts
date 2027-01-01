@@ -135,6 +135,30 @@ describe("mergeCostBooks", () => {
     expect(merged.ns1.people).toEqual({});
     expect(merged.nerased.people.r1.paid).toBe(33000);
   });
+  it("a line made in the same moment as the erase belongs to the night that was erased", () => {
+    const before = tick(night("ns1", { r1: {} }), "r1", 33000, 50);
+    const after = moveNightCosts(before, "ns1", "nerased", 50);
+    expect(mergeCostBooks(after, before).ns1.people).toEqual({});
+    expect(mergeCostBooks(before, after).ns1.people).toEqual({});
+  });
+  it("old details made in the same moment as the erase don't win over the erase", () => {
+    const before = night("ns1", { r1: {} }, { court: 100000, updatedAt: 50 });
+    const after = moveNightCosts(before, "ns1", "nerased", 50);
+    expect(mergeCostBooks(after, before).ns1.details.court).toBe(0);
+    expect(mergeCostBooks(before, after).ns1.details.court).toBe(0);
+  });
+  it("an erase is newer than edits that were stamped ahead of the clock in a quick run", () => {
+    const before = tick(night("ns1", { r1: {} }, { court: 100000, updatedAt: 100 }), "r1", 33000, 102);
+    const after = moveNightCosts(before, "ns1", null, 50); // the clock says 50, the edits say 100 and 102
+    expect(after.ns1.details.clearedAt).toBeGreaterThan(102);
+    expect(mergeCostBooks(after, before).ns1.details.court).toBe(0);
+    expect(mergeCostBooks(before, after).ns1.people).toEqual({});
+  });
+  it("a line made after the erase stays", () => {
+    const after = moveNightCosts(tick(night("ns1", { r1: {} }), "r1", 33000, 40), "ns1", "nerased", 50);
+    const again = { ...after, ns1: { ...after.ns1, people: { r2: person("r2", { paid: 1000, updatedAt: 51 }) } } };
+    expect(Object.keys(mergeCostBooks(after, again).ns1.people)).toEqual(["r2"]);
+  });
   it("takes the newest copy of the same person", () => {
     const a = tick(night("ns1", { r1: {} }), "r1", 10000, 5);
     const b = tick(night("ns1", { r1: {} }), "r1", 20000, 9);

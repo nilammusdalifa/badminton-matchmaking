@@ -10,6 +10,7 @@ import { load, loadIdentity, loadUmpireSession, parsePersisted, save, saveIdenti
 import { useLiveSync } from "./useLiveSync";
 import { problemText, useLibrary } from "./useLibrary";
 import { useBackup } from "./useBackup";
+import { useCosts } from "./useCosts";
 import { useOutbox } from "./useOutbox";
 import { useAccount } from "./useAccount";
 import { loadCohostMeta, saveCohostMeta } from "../lib/cohostMeta";
@@ -19,6 +20,7 @@ import { isGoogleUser } from "../lib/accountFirebase";
 import { loadAccountMeta } from "../lib/accountMeta";
 import { DELETED_KEEP_MS, recentlyDeleted, restoreDeleted } from "../lib/accountSync";
 import { addPastSession, addRegular, archiveRegular, deletePastSession, deleteRegular, pastSessionsByDate, findRegular, findRegularByName, mergeRegulars, newId, normalizeName, regularsByRecency, tidyName, updateRegular, type PastSession, type Regular } from "../lib/library";
+import { blankDetails, calculateCosts, moveNightCosts, nightPeople, type CostBook, type CostDetails, type CostMode, type CostNight, type CostPerson, type NightCosts } from "../lib/costs";
 import { nightMatchCount, nightPlayerCount, nightPlayers, nightScores, nightStandings, nightWinners, snapshotNight } from "../lib/pastSession";
 import { endNightState, enqueueOutbox, finalCopy } from "../lib/sessionSwitch";
 import { generateSessionPin, needsPinUpgrade } from "../lib/pin";
@@ -113,7 +115,7 @@ import {
   teamNames,
   withListDefaults,
 } from "../lib/session";
-import { formatAgo, formatDate, formatDateShort } from "../lib/locale";
+import { formatAgo, formatDate, formatDateShort, parseRp } from "../lib/locale";
 import { shareOrCopy } from "../lib/shareLink";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
@@ -469,7 +471,6 @@ export function useSessionStore() {
   const lib = useLibrary(!isRemoteMode);
   const updateLibrary = lib.update;
   const libraryRef = lib.libraryRef;
-  const backup = useBackup(lib.library, updateLibrary, showToast);
   // the latest state, for actions that must read it outside a state update
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -485,10 +486,14 @@ export function useSessionStore() {
   const startingRef = useRef(false);
   // The phone became a different sign-in (the account's, or a new anonymous one after signing out): the live link it had was
   // started by the old one and is no longer its to write, so tonight carries on under a new link.
+  // The costs hook needs the account (who this phone is), and the account's callbacks need the costs: this joins them.
+  const costsApi = useRef<{ update: (change: (book: CostBook) => CostBook) => void; drop: (nightIds: string[]) => void; clear: () => void } | null>(null);
   const rekeyLiveLink = useCallback(() => {
     const s = stateRef.current;
     if (isFirstRun(s.players.length, s.courts.length)) return;
     const sessionId = newSessionId();
+    // the night carries on under a new link, and its costs go with it
+    costsApi.current?.update((book) => moveNightCosts(book, "n" + s.sessionId, "n" + sessionId, Date.now()));
     saveIdentity({ sessionId, sessionPin: s.sessionPin });
     setState((cur) => ({ ...cur, sessionId, newLinkUrl: shareLinkFor(sessionId) }));
     showToast(copy.account.linkChanged, 5000);
@@ -500,8 +505,14 @@ export function useSessionStore() {
     library: lib.library,
     libraryRef: lib.libraryRef,
     update: lib.update,
-    drop: lib.drop,
-    clear: lib.clear,
+    drop: (ids) => {
+      lib.drop(ids);
+      costsApi.current?.drop(ids.sessions); // a night that is gone for good takes its costs with it
+    },
+    clear: () => {
+      lib.clear();
+      costsApi.current?.clear();
+    },
     setAside: lib.setAside,
     giveBack: lib.giveBack,
     keepIds: () => new Set(stateRef.current.players.map((p) => p.id)),
@@ -823,6 +834,18 @@ export function useSessionStore() {
   // in) manages who the cohost is, the PIN and the saved data.
   const canSetup = !isRemoteMode && !seatLost;
   const canManageAccess = canSetup && groupRole !== "cohost";
+
+  // The costs of the nights: only on the phones that run the night (the owner's and the permanent host's), kept apart from
+  // the night, the library and the live link.
+  const costs = useCosts({ enabled: canSetup, role: groupRole, groupId: account.groupId, uidKnown: account.uidKnown, connected: account.connected, regulars: lib.library.regulars });
+  costsApi.current = { update: costs.update, drop: costs.drop, clear: costs.clear };
+  const backup = useBackup(lib.library, updateLibrary, showToast, canSetup ? { book: costs.book, update: costs.update } : null);
+  // nights deleted for good while the app was closed take their costs with them
+  const { purgedAtStart } = lib;
+  const dropCosts = costs.drop;
+  useEffect(() => {
+    if (purgedAtStart.length > 0) dropCosts(purgedAtStart);
+  }, [purgedAtStart, dropCosts]);
 
   // Reminder banner for courts whose closing time is near or past. Derived
   // from the clock each second like the photo reminder.
@@ -2466,10 +2489,16 @@ export function useSessionStore() {
     const deleting = state.confirmAction === "deleteMatch" ? state.matches.find((m) => m.id === state.pendingDeleteMatchId) : undefined;
     // Erasing the results keeps a copy of the night in Past sessions first, when at least one match was finished.
     // The link stays the same and goes on to show the new results, so the copy can't offer it (`linkMoved`).
-    if (state.confirmAction === "reset" && state.matches.some((m) => m.status === "completed")) {
+    // The costs go with the copy, under the copy's id; with no copy they are cleared, so the next night on this link starts with none.
+    if (state.confirmAction === "reset") {
       const s0 = stateRef.current;
-      const ended = endNightState(s0.players, s0.matches);
-      updateLibrary((l) => addPastSession(l, snapshotNight({ state: { ...s0, players: ended.players, matches: ended.matches }, sessionId: s0.sessionId, now, savedFrom: "erase", linkMoved: true })));
+      let copyId: string | null = null;
+      if (state.matches.some((m) => m.status === "completed")) {
+        copyId = newId("n", now);
+        const ended = endNightState(s0.players, s0.matches);
+        updateLibrary((l) => addPastSession(l, snapshotNight({ state: { ...s0, players: ended.players, matches: ended.matches }, sessionId: s0.sessionId, now, savedFrom: "erase", linkMoved: true, id: copyId ?? undefined })));
+      }
+      costsApi.current?.update((book) => moveNightCosts(book, "n" + s0.sessionId, copyId, now));
     }
     setState((s) => {
       if (s.confirmAction === "end") {
@@ -3460,6 +3489,94 @@ export function useSessionStore() {
     };
   }, [state.shareRankingsOpen, shareCardReady, shareCardKey, renderRankingsImage]);
 
+  // ---- costs ---------------------------------------------------------------------------
+  // Who sees them: the phones that run the night (`canSetup`). The sheet is for tonight's night or a saved one; its sums are
+  // in lib/costs.ts and everything it changes goes through `costs.update`, into the phone's own costs key.
+  const [costsOpen, setCostsOpen] = useState<{ nightId: string; tonight: boolean } | null>(null);
+  const tonightCostId = "n" + state.sessionId;
+  const canSplitTonight = state.matches.some((m) => m.status === "completed");
+  /** The night to split costs of, as the costs need to know it: who was on it and which matches were played. */
+  const costNightOf = (open: { nightId: string; tonight: boolean }): { night: CostNight; title: string; dateLabel: string } | null => {
+    if (open.tonight) {
+      const played = new Set(state.matches.flatMap((m) => [...m.t1, ...m.t2]));
+      // someone on the roster who never came isn't part of the night (as in the copy kept in Past sessions)
+      const players = state.players.filter((p) => p.status !== "expected" || played.has(p.id)).map((p) => ({ id: p.id, name: p.name }));
+      return { night: { id: tonightCostId, players, matches: state.matches }, title: state.sessionName.trim() || copy.past.untitled, dateLabel: formatDate(Date.now()) };
+    }
+    const n = library.sessions.find((x) => x.id === open.nightId && x.deletedAt === null);
+    if (!n || n.kind === "summary") return null;
+    return { night: { id: n.id, players: n.players.map((p) => ({ id: p.id, name: p.name })), matches: n.matches }, title: n.name.trim() || copy.past.untitled, dateLabel: formatDate(n.endedAt) };
+  };
+  const costsSheet = (open: { nightId: string; tonight: boolean }) => {
+    const info = costNightOf(open);
+    if (!info) return null;
+    const { night, title, dateLabel } = info;
+    const saved = costs.book[night.id];
+    const details = saved?.details ?? blankDetails(night.id, costs.book);
+    const { people, canAdd } = nightPeople(night, saved);
+    // an edit always counts as newer than what it changes, and as made after the night's last clear
+    const stamp = (now: number, previous: number, clearedAt: number) => Math.max(now, previous + 1, clearedAt + 1);
+    const edit = (change: (cur: NightCosts, now: number) => NightCosts | null) =>
+      costs.update((book) => {
+        const cur = book[night.id] ?? { details: blankDetails(night.id, book), people: {} };
+        const next = change(cur, Date.now());
+        return next === null ? book : { ...book, [night.id]: next };
+      });
+    const changeDetails = (patch: Partial<CostDetails>) =>
+      edit((cur, now) => ({ ...cur, details: { ...cur.details, ...patch, updatedAt: stamp(now, cur.details.updatedAt, cur.details.clearedAt) } }));
+    const personOf = (cur: NightCosts, id: string) => nightPeople(night, cur).people.find((p) => p.id === id);
+    const putPerson = (cur: NightCosts, p: CostPerson, now: number): NightCosts => ({ ...cur, people: { ...cur.people, [p.id]: { ...p, updatedAt: stamp(now, p.updatedAt, cur.details.clearedAt) } } });
+    return {
+      title,
+      dateLabel,
+      status: costs.status,
+      details,
+      result: calculateCosts(details, people),
+      canAdd,
+      setMode: (mode: CostMode) => changeDetails({ mode }),
+      setAmount: (field: "court" | "shuttle" | "other" | "price", text: string) => changeDetails({ [field]: parseRp(text) }),
+      setPaymentNote: (text: string) => changeDetails({ paymentNote: text }),
+      // null: the shared amount; 0: Free
+      setCustom: (id: string, amount: number | null) =>
+        edit((cur, now) => {
+          const p = personOf(cur, id);
+          return p ? putPerson(cur, { ...p, custom: amount === null ? null : Math.max(0, Math.round(amount)) }, now) : null;
+        }),
+      // ticking records what they owe at that moment, so a later change of the amounts doesn't take the tick away
+      setPaid: (id: string, paid: boolean) =>
+        edit((cur, now) => {
+          const all = nightPeople(night, cur).people;
+          const p = all.find((x) => x.id === id);
+          if (!p || !p.included || p.moved) return null;
+          const next = paid ? (calculateCosts(cur.details, all).rows.find((r) => r.id === id)?.owes ?? 0) : null;
+          return p.paid === next ? null : putPerson(cur, { ...p, paid: next }, now);
+        }),
+      // someone who has paid stays until they are unticked
+      setIncluded: (id: string, included: boolean) =>
+        edit((cur, now) => {
+          const p = personOf(cur, id);
+          if (p) return p.moved || p.included === included || (!included && p.paid !== null) ? null : putPerson(cur, { ...p, included }, now);
+          const player = night.players.find((x) => x.id === id);
+          return included && player ? putPerson(cur, { id, name: player.name, included: true, custom: null, paid: null, updatedAt: 0 }, now) : null;
+        }),
+      message: "",
+      onShare: async () => {},
+      onClose: () => setCostsOpen(null),
+    };
+  };
+  const costsVM = canSetup
+    ? {
+        canSplitTonight,
+        openTonight: () => {
+          if (canSplitTonight) setCostsOpen({ nightId: tonightCostId, tonight: true });
+        },
+        openNight: (nightId: string) => {
+          if (costNightOf({ nightId, tonight: false })) setCostsOpen({ nightId, tonight: false });
+        },
+        sheet: costsOpen ? costsSheet(costsOpen) : null,
+      }
+    : null;
+
   return {
     isActiveMode: !state.sessionEnded,
     isReviewMode: state.sessionEnded,
@@ -3481,6 +3598,9 @@ export function useSessionStore() {
       // Reads the link again from the start: the answer may only have been slow.
       retry: () => window.location.reload(),
     },
+
+    /** Splitting a night's costs; null on a phone that doesn't run the night. */
+    costs: costsVM,
 
     library: {
       notice: lib.problem ? problemText(lib.problem) : null,
