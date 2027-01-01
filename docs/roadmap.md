@@ -5,7 +5,7 @@ Written 1 January 2027, from `main` at `7cd83c0`. Build one step at a time, with
 | Step | What the organizer gets | Size | Status |
 | --- | --- | --- | --- |
 | 0. Check on real phones | TC-61 (Google sign-in and the permanent host on two phones), TC-67 (the screen stays on while scoring), then one real night | No code | To do |
-| 1. Split costs | Enter the costs, see each person's share, tick who paid, send it to WhatsApp | Medium | Planned, see below |
+| 1. Split costs | Enter the costs, see each person's share, tick who paid, send it to WhatsApp | Medium | Ready to release, see below |
 | 2. Open with no signal | The app opens even after a reload at a court with weak signal | Small | Idea |
 | 3. Sign-up list | Paste the WhatsApp list, set a limit, and the rest go on a waiting list | Medium | Idea |
 | 4. Indonesian | A language switch for the organizer and the players | Medium | Idea |

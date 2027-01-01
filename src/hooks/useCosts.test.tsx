@@ -133,6 +133,20 @@ describe("a host's costs", () => {
     expect(storage.getItem(HOST_COSTS_KEY)).toBe(text);
     expect(Object.keys(result.current.book)).toEqual(["group"]);
   });
+  it("a removed host whose phone now only watches the link still loses the costs it held", () => {
+    // what happens for real: the owner removes the host, the host's phone goes back to the join screen (?view=), where
+    // costs are off, and the seat note is gone
+    put(HOST_COSTS_KEY, night("group", { g1: { paid: 5000 } }));
+    renderHook(() => useCosts({ ...base, enabled: false, role: null, groupId: null }));
+    expect(storage.getItem(HOST_COSTS_KEY)).toBeNull();
+  });
+  it("a phone that still holds the seat keeps its copy while costs are off (it opened the link to watch)", () => {
+    put(HOST_COSTS_KEY, night("group", { g1: { paid: 5000 } }));
+    const text = storage.getItem(HOST_COSTS_KEY);
+    seat();
+    renderHook(() => useCosts({ ...base, enabled: false, role: null, groupId: null }));
+    expect(storage.getItem(HOST_COSTS_KEY)).toBe(text);
+  });
   it("a phone that isn't the host any more and has a leftover copy loses it once the user is known", () => {
     put(HOST_COSTS_KEY, night("group", { g1: {} }));
     renderHook(() => useCosts({ ...base, role: "owner" }));

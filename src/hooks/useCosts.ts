@@ -74,15 +74,19 @@ export function useCosts(o: CostsOptions) {
     setBook(read.book);
   }, [key, setBook]);
 
-  // a copy left from hosting goes once it is certain this phone isn't the host (never on a slow start)
+  // A copy left from hosting goes when it is certain this phone isn't the host: its seat note is gone (the owner removed the
+  // host, and the phone is back on the join screen, where costs are off), or the user is known and isn't the host.
+  // Never on a slow start while the seat note is still there.
   useEffect(() => {
-    if (!enabled || !uidKnown || role === "cohost") return;
+    const holdsSeat = !!loadCohostMeta();
+    const certainlyNotHost = enabled && uidKnown && role !== "cohost";
+    if (holdsSeat && !certainlyNotHost) return;
     try {
       localStorage.removeItem(HOST_COSTS_KEY);
     } catch {
       // nothing to remove
     }
-  }, [enabled, uidKnown, role]);
+  }, [enabled, uidKnown, role, groupId]);
 
   const save = useCallback((next: CostBook) => {
     const k = keyRef.current;

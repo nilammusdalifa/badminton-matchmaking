@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import { copy } from "../../lib/copy";
@@ -147,8 +147,9 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
           </button>
         </div>
 
+        {/* each view has its own key, so the message opens at its top and the list at its own place */}
         {previewing ? (
-          <>
+          <Fragment key="message">
             <div className={`sm-sheet-body ${styles.body}`}>
               <div className={styles.label}>{copy.costs.preview}</div>
               <pre className={styles.message}>{message}</pre>
@@ -182,9 +183,9 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
                 {copy.costs.share}
               </button>
             </div>
-          </>
+          </Fragment>
         ) : (
-          <>
+          <Fragment key="sheet">
         <div className={`sm-sheet-body ${styles.body}`}>
           <div className={styles.status} role="status">
             {statusText}
@@ -225,7 +226,7 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
             )}
           </div>
 
-          {result.payerCount > 0 && (
+          {result.payerCount > 0 && !result.problem && (
             <div className="sm-panel">
               <div className={styles.progressHead}>
                 <span className={styles.paidCount}>{copy.costs.paidCount(result.paidCount, result.payerCount)}</span>
@@ -258,7 +259,7 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
                         <span className={styles.nameText}>{r.name}</span>
                         {note && <span className={styles.note}>{note}</span>}
                       </span>
-                      <span className={styles.amount}>{r.custom === 0 ? copy.costs.free : formatRp(r.owes)}</span>
+                      <span className={styles.amount}>{r.custom === 0 ? copy.costs.free : result.problem && r.custom === null ? "–" : formatRp(r.owes)}</span>
                     </button>
                   </li>
                 );
@@ -304,7 +305,7 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
             {copy.costs.share}
           </button>
         </div>
-          </>
+          </Fragment>
         )}
       </div>
 

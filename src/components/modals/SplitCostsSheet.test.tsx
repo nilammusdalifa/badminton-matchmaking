@@ -188,6 +188,14 @@ describe("Share", () => {
     expect(share().disabled).toBe(true);
   });
 
+  it("while there is a problem, shared amounts show a dash (not Rp 0) and the progress is left out", () => {
+    render(<Harness start={{ court: 20000 }} people={everyone(3).map((p, i) => ({ ...p, custom: i < 2 ? 15000 : null }))} />);
+    expect(screen.getByRole("button", { name: /^Budi/ }).textContent).toContain("–");
+    expect(screen.getByRole("button", { name: /^Budi/ }).textContent).not.toContain("Rp 0");
+    expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Rp 15.000");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("is off when nobody is left to share the rest, and says why", () => {
     render(<Harness start={{ court: 100000 }} people={everyone(2).map((p) => ({ ...p, custom: 10000 }))} />);
     expect(screen.getByText(/Nobody is left to share/)).toBeTruthy();
@@ -203,6 +211,16 @@ describe("Share", () => {
     expect(screen.getByText(/1\. Ari: Rp 75\.000/)).toBeTruthy();
     fireEvent.click(share());
     expect(onShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("the message opens at its top, not where the list was scrolled to (it is a new scroll area)", () => {
+    render(<Harness start={{ court: 150000 }} />);
+    const listArea = document.querySelector(".sm-sheet-body");
+    fireEvent.click(share());
+    const messageArea = document.querySelector(".sm-sheet-body");
+    expect(messageArea).not.toBe(listArea);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(document.querySelector(".sm-sheet-body")).not.toBe(messageArea);
   });
 
   it("Back goes back to the sheet without sending anything", () => {
