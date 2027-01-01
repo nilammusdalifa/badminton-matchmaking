@@ -3,6 +3,8 @@
 // Costs, paid marks and payment details are private to the owner and the permanent host. They never go into
 // `PersistedState`, a `sessions/{id}` record, a `PastSession`, the live link or the rankings picture.
 
+import type { Regular } from "./library";
+
 export type CostMode = "split" | "fixed";
 
 /** What the night cost and how it is charged. One per night. */
@@ -107,4 +109,189 @@ export function calculateCosts(details: CostDetails, people: CostPerson[]): Cost
     left: rows.reduce((sum, r) => sum + r.left, 0),
     problem,
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// People, merging and moving
+
+/** One night's costs: how it is charged, and each person's line. */
+export interface NightCosts {
+  details: CostDetails;
+  people: Record<string, CostPerson>;
+}
+/** Every night's costs on a phone (or in the account), by night id. */
+export type CostBook = Record<string, NightCosts>;
+
+/** What the costs need to know about a night: who was on it and which matches were played. */
+export interface CostNight {
+  id: string;
+  players: { id: string; name: string }[];
+  matches: { status: string; t1: readonly string[]; t2: readonly string[] }[];
+}
+
+/** JSON with the keys in order, so two phones compare and choose the same copy. */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+}
+
+/** The newer of two copies of the same thing. At the same time, the larger text wins, so the answer doesn't depend on the order. */
+function newest<T extends { updatedAt: number }>(a: T, b: T): T {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+  return stable(a) >= stable(b) ? a : b;
+}
+
+/** The details a night starts with: no costs yet, and the way of charging, the price and the payment note of the
+ * night that was changed last. Nothing is saved until the first edit. */
+export function blankDetails(nightId: string, book: CostBook): CostDetails {
+  let last: CostDetails | null = null;
+  for (const n of Object.values(book)) last = last === null ? n.details : newest(last, n.details);
+  return {
+    nightId,
+    mode: last?.mode ?? "split",
+    court: 0,
+    shuttle: 0,
+    other: 0,
+    price: last?.price ?? 0,
+    paymentNote: last?.paymentNote ?? "",
+    clearedAt: 0,
+    updatedAt: 0,
+  };
+}
+
+/** The people on a night's costs, and the night's players who could still be added. What was saved for a person
+ * wins. Without it, everyone in a finished match is included (also when the result wasn't counted). */
+export function nightPeople(night: CostNight, saved?: NightCosts): { people: CostPerson[]; canAdd: { id: string; name: string }[] } {
+  const played = new Set<string>();
+  for (const m of night.matches) if (m.status === "completed") for (const id of [...m.t1, ...m.t2]) played.add(id);
+  const savedPeople = saved?.people ?? {};
+  const people: CostPerson[] = [];
+  const listed = new Set<string>();
+  for (const pl of night.players) {
+    const s = savedPeople[pl.id];
+    if (s) people.push({ ...s, name: pl.name });
+    else if (played.has(pl.id)) people.push({ id: pl.id, name: pl.name, included: true, custom: null, paid: null, updatedAt: 0 });
+    else continue;
+    listed.add(pl.id);
+  }
+  for (const s of Object.values(savedPeople)) if (!listed.has(s.id)) people.push(s);
+  const canAdd = night.players
+    .filter((pl) => {
+      const p = people.find((x) => x.id === pl.id);
+      return !(p && (p.included || p.moved));
+    })
+    .map((pl) => ({ id: pl.id, name: pl.name }));
+  return { people, canAdd };
+}
+
+function mergeNight(a: NightCosts | undefined, b: NightCosts | undefined): NightCosts | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const clearedAt = Math.max(a.details.clearedAt, b.details.clearedAt);
+  const people: Record<string, CostPerson> = {};
+  for (const id of new Set([...Object.keys(a.people), ...Object.keys(b.people)])) {
+    const pa = a.people[id], pb = b.people[id];
+    const p = pa && pb ? newest(pa, pb) : (pa ?? pb);
+    if (p.updatedAt >= clearedAt) people[id] = p;
+  }
+  return { details: { ...newest(a.details, b.details), clearedAt }, people };
+}
+
+/** Two copies of the costs, joined night by night and person by person: the newest copy of each wins, and
+ * nothing older than a night's `clearedAt` comes back. Two phones that ticked different people keep both ticks. */
+export function mergeCostBooks(a: CostBook, b: CostBook): CostBook {
+  const out: CostBook = {};
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const n = mergeNight(a[id], b[id]);
+    if (n) out[id] = n;
+  }
+  return out;
+}
+
+/** Moves a night's costs to another id (the erased copy, or the new link) and leaves the old id empty, keeping only
+ * how it was charged, so the next night on it starts with the same price and payment note. The old id is marked
+ * cleared, so a phone that hasn't heard yet can't bring the old costs back. With `to: null` it only clears. */
+export function moveNightCosts(book: CostBook, from: string, to: string | null, now: number): CostBook {
+  const src = book[from];
+  if (!src || to === from) return book;
+  const out: CostBook = {
+    ...book,
+    [from]: { details: { ...src.details, court: 0, shuttle: 0, other: 0, clearedAt: now, updatedAt: now }, people: {} },
+  };
+  if (to !== null) {
+    const moved: NightCosts = { details: { ...src.details, nightId: to, clearedAt: 0, updatedAt: now }, people: src.people };
+    out[to] = mergeNight(book[to], moved) ?? moved;
+  }
+  return out;
+}
+
+/** Follows "merged into" to the last regular. Null when there is none, or the chain runs in a circle. */
+function mergeTarget(id: string, byId: Map<string, Regular>): string | null {
+  let cur = id;
+  const seen = new Set([id]);
+  for (;;) {
+    const next = byId.get(cur)?.mergedInto;
+    if (!next) break;
+    if (seen.has(next)) return null;
+    seen.add(next);
+    cur = next;
+  }
+  return cur === id ? null : cur;
+}
+
+/** When two regulars were merged into one, joins their lines in every night: what both paid is added up. The
+ * returned book is the same object when there is nothing to do, so running it again changes nothing. */
+export function applyRegularMerges(book: CostBook, regulars: Regular[], now: number): CostBook {
+  const byId = new Map(regulars.map((r) => [r.id, r]));
+  let out = book;
+  for (const [nightId, night] of Object.entries(book)) {
+    let people = night.people;
+    for (const p of Object.values(night.people)) {
+      if (p.moved || !(p.included || p.custom !== null || p.paid !== null)) continue;
+      const target = mergeTarget(p.id, byId);
+      if (!target) continue;
+      const kept = people[target] ?? { id: target, name: byId.get(target)?.name ?? p.name, included: false, custom: null, paid: null, updatedAt: 0 };
+      people = {
+        ...people,
+        [target]: {
+          ...kept,
+          included: kept.included || p.included,
+          custom: kept.custom ?? p.custom,
+          paid: kept.paid === null && p.paid === null ? null : (kept.paid ?? 0) + (p.paid ?? 0),
+          updatedAt: now,
+        },
+        [p.id]: { ...p, included: false, custom: null, paid: null, moved: true, updatedAt: now },
+      };
+    }
+    if (people !== night.people) out = { ...out, [nightId]: { ...night, people } };
+  }
+  return out;
+}
+
+/** What to write to the account so it matches the merged costs. */
+export interface CostChanges {
+  details: CostDetails[];
+  people: { nightId: string; person: CostPerson }[];
+  removeNights: string[];
+  removePeople: { nightId: string; id: string }[];
+}
+
+/** Joins the phone's costs with the account's, without the nights to drop, and says what the account is missing.
+ * Run again on its own result, it finds nothing to change. */
+export function reconcileCosts(local: CostBook, remote: CostBook, dropNights: string[]): { book: CostBook; changes: CostChanges } {
+  const drop = new Set(dropNights);
+  const book: CostBook = {};
+  for (const [id, n] of Object.entries(mergeCostBooks(local, remote))) if (!drop.has(id)) book[id] = n;
+  const changes: CostChanges = { details: [], people: [], removeNights: [...drop].filter((id) => remote[id]), removePeople: [] };
+  for (const [nightId, n] of Object.entries(book)) {
+    const r = remote[nightId];
+    if (!r || stable(r.details) !== stable(n.details)) changes.details.push(n.details);
+    for (const [id, person] of Object.entries(n.people)) {
+      const rp = r?.people[id];
+      if (!rp || stable(rp) !== stable(person)) changes.people.push({ nightId, person });
+    }
+    for (const id of Object.keys(r?.people ?? {})) if (!n.people[id]) changes.removePeople.push({ nightId, id });
+  }
+  return { book, changes };
 }
