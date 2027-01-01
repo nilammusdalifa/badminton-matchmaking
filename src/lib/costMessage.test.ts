@@ -37,6 +37,15 @@ describe("buildCostMessage", () => {
     expect(text).toContain("Still to pay: Ari");
   });
 
+  it("someone who paid too much says so, also when they were set to free after paying", () => {
+    const r = result([row("1", "Ari", 34000, 50000), row("2", "Ayu", 0, 30000, 0), row("3", "Dewi", 34000, 34000)], 68000);
+    const text = buildCostMessage({ ...base, result: r, paymentNote: "" });
+    expect(text).toContain("1. Ari: Rp 34.000 (paid Rp 50.000, Rp 16.000 too much)");
+    expect(text).toContain("2. Ayu: free (paid Rp 30.000, Rp 30.000 too much)");
+    expect(text).toContain("3. Dewi: Rp 34.000 (paid)");
+    expect(text).not.toContain("Still to pay");
+  });
+
   it("lists several people still to pay with commas, and keeps the note's own lines", () => {
     const r = result([row("1", "Ari", 33000), row("2", "Ayu", 33000), row("3", "Budi", 33000, 33000)], 99000);
     const text = buildCostMessage({ ...base, result: r, paymentNote: "  BCA 123\nan. Host  " });

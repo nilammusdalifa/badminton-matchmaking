@@ -13,6 +13,7 @@ const fb = vi.hoisted(() => ({
   subscribed: [] as string[],
   writes: [] as CostChanges[],
   failWrites: false,
+  failNext: 0,
 }));
 vi.mock("../lib/firebase", () => ({ firebaseConfigured: true, auth: null, database: {} }));
 vi.mock("../lib/costsFirebase", () => ({
@@ -24,6 +25,10 @@ vi.mock("../lib/costsFirebase", () => ({
   }),
   writeCostChanges: vi.fn(async (_db: unknown, _gid: string, changes: CostChanges) => {
     if (fb.failWrites) throw new Error("permission-denied");
+    if (fb.failNext > 0) {
+      fb.failNext -= 1;
+      throw new Error("permission-denied");
+    }
     fb.writes.push(changes);
   }),
 }));
@@ -89,6 +94,27 @@ describe("costs on the phone", () => {
     expect(result.current.book).toEqual({});
     expect(storage.getItem(OWN_COSTS_KEY)).toBe(text);
     expect(fb.subscribed).toEqual([]);
+  });
+  it("when the phone can't keep an edit the status says so, and the next edit that can be kept clears it", () => {
+    const { result } = renderHook(() => useCosts({ ...base, groupId: null, role: null }));
+    const realSet = storage.setItem;
+    storage.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    act(() => result.current.update(() => night("ns1", { r1: { paid: 33000, updatedAt: 30 } })));
+    expect(result.current.status).toBe("unsaved");
+    expect(result.current.book.ns1.people.r1.paid).toBe(33000); // still on screen
+    storage.setItem = realSet;
+    act(() => result.current.update((b) => tick(b, "r1", 40000, 31)));
+    expect(result.current.status).toBe("phone");
+    expect(saved(OWN_COSTS_KEY).ns1.people.r1.paid).toBe(40000);
+  });
+  it("a saved text this app can't read (from a newer version) is shown as not saved, and left as it is", () => {
+    storage.setItem(OWN_COSTS_KEY, JSON.stringify({ version: 99, nights: {} }));
+    const { result } = renderHook(() => useCosts({ ...base, groupId: null, role: null }));
+    act(() => result.current.update(() => night("ns1", { r1: {} })));
+    expect(result.current.status).toBe("unsaved");
+    expect(JSON.parse(storage.getItem(OWN_COSTS_KEY) as string).version).toBe(99);
   });
   it("drop takes nights away from the phone and clear empties it", () => {
     put(OWN_COSTS_KEY, { ...night("ns1", { r1: {} }), ...night("ns2", { r2: {} }) });
@@ -203,6 +229,20 @@ describe("the account", () => {
     await waitFor(() => expect(result.current.status).toBe("phone"));
     expect(result.current.book.ns1.people.r1.paid).toBe(33000);
     expect(saved(OWN_COSTS_KEY).ns1.people.r1.paid).toBe(33000);
+    expect(fb.subscribed).toHaveLength(1);
+  });
+  it("one line refused because the other phone's was newer doesn't stop the rest from being saved", async () => {
+    // both phones ticked Ari offline; this phone also ticked Budi. Its Ari tick is refused (older), and the account then sends the other phone's.
+    put(OWN_COSTS_KEY, { ...tick(tick(night("ns1", { r1: {}, r2: {}, r3: {} }), "r1", 33000, 20), "r2", 33000, 21) });
+    fb.failNext = 1;
+    const { result } = renderHook(() => useCosts(base));
+    act(() => fb.onData?.({}));
+    await waitFor(() => expect(fb.failNext).toBe(0));
+    act(() => fb.onData?.(tick(night("ns1", { r1: {}, r2: {}, r3: {} }), "r1", 33000, 25)));
+    act(() => fb.onData?.(tick(tick(night("ns1", { r1: {}, r2: {}, r3: {} }), "r1", 33000, 25), "r3", 33000, 40)));
+    await waitFor(() => expect(result.current.status).toBe("saved"));
+    expect(fb.writes.flatMap((w) => w.people.map((p) => p.person.id))).toContain("r2");
+    expect(result.current.book.ns1.people.r3.paid).toBe(33000); // the other phone's later tick arrived
     expect(fb.subscribed).toHaveLength(1);
   });
   it("tries again when the connection comes back", async () => {

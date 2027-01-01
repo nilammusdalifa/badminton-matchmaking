@@ -9,8 +9,8 @@ import { clearCosts, HOST_COSTS_KEY, OWN_COSTS_KEY, readCosts, writeCosts } from
 import { database, firebaseConfigured } from "../lib/firebase";
 import type { Regular } from "../lib/library";
 
-/** Where the costs are: only on this phone, on their way to the account, or in the account too. */
-export type CostsStatus = "phone" | "waiting" | "saved";
+/** Where the costs are: not even kept on this phone (it is full or the saved text can't be changed), only on this phone, on their way to the account, or in the account too. */
+export type CostsStatus = "unsaved" | "phone" | "waiting" | "saved";
 
 export interface CostsOptions {
   /** Only the phones that may split costs (the owner's and the permanent host's) hold any. */
@@ -47,8 +47,10 @@ export function useCosts(o: CostsOptions) {
   const [synced, setSynced] = useState(false);
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const refusedRef = useRef(false);
+  const failuresRef = useRef(0);
   const remoteRef = useRef<CostBook | null>(null);
   const groupRef = useRef(groupId);
   groupRef.current = online ? groupId : null;
@@ -90,7 +92,9 @@ export function useCosts(o: CostsOptions) {
 
   const save = useCallback((next: CostBook) => {
     const k = keyRef.current;
-    if (k && writableRef.current) writeCosts(k, next, [...droppedRef.current]);
+    if (!k) return;
+    // the edit stays on screen either way, but the organizer is told when the phone could not keep it
+    setUnsaved(!(writableRef.current && writeCosts(k, next, [...droppedRef.current])));
   }, []);
 
   /** Joins the account's copy in and sends what it lacks. One send at a time; a change made meanwhile is sent after. */
@@ -114,15 +118,25 @@ export function useCosts(o: CostsOptions) {
     }
     uploadingRef.current = true;
     setPending(true);
+    let failed = false;
     writeCostChanges(database, gid, c)
+      .then(() => {
+        failuresRef.current = 0;
+      })
       .catch(() => {
-        // refused, or not reachable: the costs stay on the phone and it is tried again on the next start or when the connection returns
-        refusedRef.current = true;
-        setRefused(true);
+        // A line can be refused just because the other phone's copy of it is newer: the account's next copy settles that,
+        // so it is tried again with what the account has now. Only after three refusals in a row does the phone give up
+        // (the costs stay on it) until the account sends something new or the connection returns.
+        failed = true;
+        failuresRef.current += 1;
+        if (failuresRef.current >= 3) {
+          refusedRef.current = true;
+          setRefused(true);
+        }
       })
       .finally(() => {
         uploadingRef.current = false;
-        if (againRef.current && !refusedRef.current) {
+        if ((againRef.current || failed) && !refusedRef.current) {
           againRef.current = false;
           sync();
         } else {
@@ -138,6 +152,7 @@ export function useCosts(o: CostsOptions) {
     setSynced(false);
     if (!online || !database || !groupId) return;
     refusedRef.current = false;
+    failuresRef.current = 0;
     setRefused(false);
     try {
       return subscribeCosts(
@@ -146,6 +161,12 @@ export function useCosts(o: CostsOptions) {
         (remote) => {
           remoteRef.current = remote;
           for (const id of droppedRef.current) if (!remote[id]) droppedRef.current.delete(id);
+          // the account answered, so reading works: a give-up after refused saves is lifted, and it tries again with this copy
+          failuresRef.current = 0;
+          if (refusedRef.current) {
+            refusedRef.current = false;
+            setRefused(false);
+          }
           setSynced(true);
           sync();
         },
@@ -164,6 +185,7 @@ export function useCosts(o: CostsOptions) {
   useEffect(() => {
     if (!connected || !refusedRef.current) return;
     refusedRef.current = false;
+    failuresRef.current = 0;
     setRefused(false);
     setAttempt((n) => n + 1);
   }, [connected]);
@@ -204,9 +226,10 @@ export function useCosts(o: CostsOptions) {
   const clear = useCallback(() => {
     if (keyRef.current) clearCosts(keyRef.current);
     droppedRef.current = new Set();
+    setUnsaved(false);
     setBook({});
   }, [setBook]);
 
-  const status: CostsStatus = !online || refused ? "phone" : synced && !pending && connected ? "saved" : "waiting";
+  const status: CostsStatus = unsaved ? "unsaved" : !online || refused ? "phone" : synced && !pending && connected ? "saved" : "waiting";
   return { book: enabled ? book : ({} as CostBook), status, update, drop, clear };
 }

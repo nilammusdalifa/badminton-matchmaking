@@ -105,6 +105,18 @@ describe("who has paid", () => {
     expect(within(screen.getByRole("button", { name: /^Ari/ })).getByText("Paid")).toBeTruthy();
   });
 
+  it("someone who paid more than they now owe shows how much too much", () => {
+    render(<Harness start={{ court: 408000 }} people={everyone().map((p, i) => (i === 0 ? { ...p, paid: 50000 } : p))} />);
+    expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Paid Rp 50.000, Rp 16.000 too much");
+  });
+
+  it("someone who paid and was then set to Free shows what they paid as too much", () => {
+    render(<Harness start={{ court: 330000 }} people={everyone().map((p, i) => (i === 0 ? { ...p, paid: 30000, custom: 0 } : p))} />);
+    const row = screen.getByRole("button", { name: /^Ari/ });
+    expect(row.textContent).toContain("Free");
+    expect(row.textContent).toContain("Paid Rp 30.000, Rp 30.000 too much");
+  });
+
   it("everyone paid says so", () => {
     render(<Harness start={{ court: 24000 }} people={everyone(2).map((p) => ({ ...p, paid: 12000 }))} />);
     expect(screen.getByText("Everyone has paid")).toBeTruthy();
@@ -142,6 +154,18 @@ describe("one person's line", () => {
     const row = screen.getByRole("button", { name: /^Ari/ });
     expect(row.textContent).toContain("Rp 10.000");
     expect(row.textContent).toContain("Own amount");
+  });
+
+  it("clearing the own amount to type another keeps the field (it is not Free until they choose Free)", () => {
+    render(<Harness start={{ court: 330000 }} />);
+    open(/^Ari/);
+    fireEvent.click(screen.getByRole("radio", { name: "Own amount" }));
+    type("Own amount in rupiah", "");
+    expect(screen.getByLabelText("Own amount in rupiah")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Own amount" }).getAttribute("aria-checked")).toBe("true");
+    type("Own amount in rupiah", "20000");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Rp 20.000");
   });
 
   it("Remove takes them off the list", () => {
@@ -258,6 +282,12 @@ describe("where it is kept", () => {
   it("with status 'phone', says it is saved on this phone only", () => {
     render(<Harness status="phone" />);
     expect(screen.getByText("Saved on this phone only.")).toBeTruthy();
+  });
+
+  it("with status 'unsaved', says plainly that it was not saved and what to do", () => {
+    render(<Harness status="unsaved" />);
+    expect(screen.getByText(/^Not saved\./)).toBeTruthy();
+    expect(screen.queryByText("Saved on this phone only.")).toBeNull();
   });
 
   it("with status 'saved', says it is saved to the account", () => {

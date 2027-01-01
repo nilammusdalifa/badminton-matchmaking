@@ -11,11 +11,11 @@ export function buildCostMessage(o: { name: string; dateLabel: string; result: C
   const lines: string[] = [name ? `*${name}* · ${o.dateLabel}` : o.dateLabel, m.total(formatRp(result.total)), ""];
 
   result.rows.forEach((r, i) => {
-    let what: string;
-    if (r.custom === 0) what = m.free;
-    else if (r.paid === null) what = formatRp(r.owes);
-    else if (r.left > 0) what = `${formatRp(r.owes)} (${m.paidPart(formatRp(r.paid), formatRp(r.left))})`;
-    else what = `${formatRp(r.owes)} (${m.paid})`;
+    const over = r.paid !== null ? r.paid - r.owes : 0;
+    let paidNote = "";
+    if (r.paid !== null) paidNote = r.left > 0 ? m.paidPart(formatRp(r.paid), formatRp(r.left)) : over > 0 ? m.paidOver(formatRp(r.paid), formatRp(over)) : m.paid;
+    const amount = r.custom === 0 ? m.free : formatRp(r.owes);
+    const what = paidNote ? `${amount} (${paidNote})` : amount;
     lines.push(`${i + 1}. ${r.name}: ${what}`);
   });
 

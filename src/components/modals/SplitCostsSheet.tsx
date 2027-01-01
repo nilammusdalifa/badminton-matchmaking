@@ -32,7 +32,10 @@ function AmountField({ label, value, onChange }: { label: string; value: number;
 /** What a row says under the name. */
 function rowNote(r: CostRow): string {
   const parts: string[] = [];
-  if (r.paid !== null) parts.push(r.left > 0 ? copy.costs.paidPart(formatRp(r.paid), formatRp(r.left)) : copy.costs.paid);
+  if (r.paid !== null) {
+    const over = r.paid - r.owes;
+    parts.push(r.left > 0 ? copy.costs.paidPart(formatRp(r.paid), formatRp(r.left)) : over > 0 ? copy.costs.paidOver(formatRp(r.paid), formatRp(over)) : copy.costs.paid);
+  }
   if (r.custom !== null && r.custom > 0) parts.push(copy.costs.ownAmount);
   return parts.join(" · ");
 }
@@ -41,7 +44,7 @@ function rowNote(r: CostRow): string {
 function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; each: number; onClose: () => void; setCustom: (amount: number | null) => void; remove: () => void }) {
   const { ref, titleId } = useDialog(true, onClose);
   const choice = row.custom === null ? "shared" : row.custom === 0 ? "free" : "own";
-  // Choosing "Own amount" starts from what they would pay anyway; an empty field means Free.
+  // Choosing "Own amount" starts from what they would pay anyway. The field stays while it is being typed over; empty means Free once they are done.
   const [own, setOwn] = useState(choice === "own");
   const ownSelected = own || choice === "own";
   const radio = (name: string, selected: boolean, onPick: () => void, hint?: string) => (
@@ -71,11 +74,11 @@ function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; e
               setOwn(false);
               setCustom(null);
             }, formatRp(each))}
-            {radio(copy.costs.ownAmountOption, ownSelected && choice !== "free", () => {
+            {radio(copy.costs.ownAmountOption, ownSelected, () => {
               setOwn(true);
               if (row.custom === null || row.custom === 0) setCustom(each > 0 ? each : 1000);
             })}
-            {ownSelected && choice !== "free" && (
+            {ownSelected && (
               <div className={styles.ownRow}>
                 <span className={styles.rp} aria-hidden="true">
                   {copy.costs.rp}
@@ -86,12 +89,12 @@ function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; e
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="0"
-                  value={grouped(row.custom ?? 0)}
+                  value={row.custom ? grouped(row.custom) : ""}
                   onChange={(e) => setCustom(parseRp(e.target.value))}
                 />
               </div>
             )}
-            {radio(copy.costs.freeOption, choice === "free", () => {
+            {radio(copy.costs.freeOption, choice === "free" && !ownSelected, () => {
               setOwn(false);
               setCustom(0);
             })}
@@ -130,7 +133,7 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
   const blocked = result.problem !== null || result.total <= 0 || empty;
   const paidAmount = Math.max(0, result.collected - result.left);
 
-  const statusText = status === "phone" ? copy.costs.statusPhone : status === "saved" ? copy.costs.statusSaved : copy.costs.statusWaiting;
+  const statusText = status === "unsaved" ? copy.costs.statusUnsaved : status === "phone" ? copy.costs.statusPhone : status === "saved" ? copy.costs.statusSaved : copy.costs.statusWaiting;
 
   return (
     <div className="sm-backdrop">

@@ -208,8 +208,19 @@ describe("moveNightCosts", () => {
     expect(moved.ns1.people).toEqual({});
     expect(moved.ns1.details).toMatchObject({ court: 0, clearedAt: 50, updatedAt: 50, paymentNote: "Bank 123" });
   });
-  it("does nothing when the night has no costs", () => {
-    expect(moveNightCosts(book, "nope", "nerased", 50)).toBe(book);
+  it("does nothing when moving a night onto itself", () => {
+    expect(moveNightCosts(book, "ns1", "ns1", 50)).toBe(book);
+  });
+  it("a night this phone has no costs for is still marked cleared, so another phone's old costs can't land in the next night", () => {
+    const moved = moveNightCosts({}, "ns1", "nerased", 50);
+    expect(moved.ns1.people).toEqual({});
+    expect(moved.ns1.details).toMatchObject({ nightId: "ns1", court: 0, clearedAt: 50, updatedAt: 50 });
+    expect(moved.nerased).toBeUndefined();
+    // the host's phone comes back with last night's costs and a tick, stamped before the clear
+    const late = night("ns1", { r1: { paid: 33000, updatedAt: 40 } }, { court: 300000, updatedAt: 40 });
+    const joined = mergeCostBooks(moved, late);
+    expect(joined.ns1.people).toEqual({});
+    expect(joined.ns1.details.court).toBe(0);
   });
   it("doesn't change the book it was given", () => {
     const copy = JSON.parse(JSON.stringify(book));

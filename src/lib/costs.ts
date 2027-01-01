@@ -221,8 +221,13 @@ export function mergeCostBooks(a: CostBook, b: CostBook): CostBook {
  * how it was charged, so the next night on it starts with the same price and payment note. The old id is marked
  * cleared, so a phone that hasn't heard yet can't bring the old costs back. With `to: null` it only clears. */
 export function moveNightCosts(book: CostBook, from: string, to: string | null, nowMs: number): CostBook {
+  if (to === from) return book;
   const src = book[from];
-  if (!src || to === from) return book;
+  if (!src) {
+    // Nothing here to move, but another phone may hold this night's costs and not have reached the account yet: the
+    // mark says this night was cleared now, so what it sends later (stamped before) is left out of the next night.
+    return { ...book, [from]: { details: { ...blankDetails(from, book), clearedAt: nowMs, updatedAt: nowMs }, people: {} } };
+  }
   // The clear is made after everything it clears, even when edits made in a quick run were stamped a little ahead of the clock.
   const now = Math.max(nowMs, src.details.updatedAt + 1, ...Object.values(src.people).map((p) => p.updatedAt + 1));
   const out: CostBook = {
