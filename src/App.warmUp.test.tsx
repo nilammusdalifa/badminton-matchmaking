@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
-// Which parts of the app are fetched ahead (TC-58): the phone that runs the night gets Manage, set-up and the share picture;
+// Which parts of the app are fetched ahead (TC-58): the phone that runs the night gets Manage, set-up, the costs sheet and the share picture;
 // a phone that only watches a link gets only what it might use, the share picture.
 const warmUp = vi.hoisted(() => vi.fn(() => () => {}));
 vi.mock("./lib/warmUp", async (importOriginal) => ({ ...(await importOriginal<typeof import("./lib/warmUp")>()), warmUp }));
@@ -30,7 +30,7 @@ describe("App fetches the later parts ahead", () => {
     render(<App />);
     expect(warmUp).toHaveBeenCalledTimes(1);
     const parts = (warmUp.mock.calls[0] as unknown as [unknown[]])[0];
-    expect(parts).toHaveLength(4);
+    expect(parts).toHaveLength(5); // Manage, set-up, the costs sheet, the share picture and the library that draws it
   });
 
   it("a phone that only watches a link: the share picture only, no Manage and no set-up", () => {

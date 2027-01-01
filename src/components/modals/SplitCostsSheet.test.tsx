@@ -3,6 +3,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionStore } from "../../hooks/useSessionStore";
+import { buildCostMessage } from "../../lib/costMessage";
 import { blankDetails, calculateCosts, type CostDetails, type CostPerson } from "../../lib/costs";
 import { parseRp } from "../../lib/locale";
 import { PastSessionsScreen } from "../PastSessionsScreen";
@@ -36,8 +37,8 @@ function Harness({ people: first = everyone(), status = "saved", start = {}, spi
     setCustom: (id, custom) => change(id, { custom }),
     setPaid: (id, paid) => change(id, { paid: paid ? (result.rows.find((r) => r.id === id)?.owes ?? 0) : null }),
     setIncluded: (id, included) => change(id, { included }),
-    message: "",
-    onShare: async () => {},
+    message: buildCostMessage({ name: "Friday Mabar", dateLabel: "Fri 1 Jan 2027", result, paymentNote: details.paymentNote }),
+    onShare: async () => "shared",
     onClose: () => {},
     ...spies,
   };
@@ -193,11 +194,45 @@ describe("Share", () => {
     expect(share().disabled).toBe(true);
   });
 
-  it("calls onShare", () => {
-    const onShare = vi.fn(async () => {});
-    render(<Harness start={{ court: 150000 }} spies={{ onShare }} />);
+  it("first shows the message, and only then sends it", () => {
+    const onShare = vi.fn(async () => "shared" as const);
+    render(<Harness start={{ court: 150000 }} people={everyone(2)} spies={{ onShare }} />);
+    fireEvent.click(share());
+    expect(onShare).not.toHaveBeenCalled();
+    expect(screen.getByText(/^\*Friday Mabar\* · Fri 1 Jan 2027/)).toBeTruthy();
+    expect(screen.getByText(/1\. Ari: Rp 75\.000/)).toBeTruthy();
     fireEvent.click(share());
     expect(onShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("Back goes back to the sheet without sending anything", () => {
+    const onShare = vi.fn(async () => "shared" as const);
+    render(<Harness start={{ court: 150000 }} spies={{ onShare }} />);
+    fireEvent.click(share());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("Court")).toBeTruthy();
+    expect(onShare).not.toHaveBeenCalled();
+  });
+
+  it("says when the message was copied, and when even copying failed", async () => {
+    const { rerender } = render(<Harness start={{ court: 150000 }} spies={{ onShare: async () => "copied" }} />);
+    fireEvent.click(share());
+    fireEvent.click(share());
+    expect(await screen.findByText("Copied. Paste it into WhatsApp.")).toBeTruthy();
+    cleanup();
+    render(<Harness start={{ court: 150000 }} spies={{ onShare: async () => "failed" }} />);
+    fireEvent.click(share());
+    fireEvent.click(share());
+    expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
+    void rerender;
+  });
+
+  it("closing the share menu says nothing", async () => {
+    render(<Harness start={{ court: 150000 }} spies={{ onShare: async () => "cancelled" }} />);
+    fireEvent.click(share());
+    fireEvent.click(share());
+    await Promise.resolve();
+    expect(screen.queryByText(/Copied|Couldn't copy/)).toBeNull();
   });
 });
 

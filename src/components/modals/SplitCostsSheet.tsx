@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useDialog } from "../../hooks/useDialog";
 import type { SessionStore } from "../../hooks/useSessionStore";
 import { copy } from "../../lib/copy";
+import type { ShareResult } from "../../lib/shareLink";
 import type { CostRow } from "../../lib/costs";
 import { formatRp, parseRp } from "../../lib/locale";
 import styles from "./SplitCostsSheet.module.css";
@@ -114,11 +115,15 @@ function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; e
 }
 
 /** A night's costs: how it is charged, what each person owes, who has paid. Shown only on the phones that run the night. */
-export function SplitCostsSheet({ title, dateLabel, status, details, result, canAdd, setMode, setAmount, setPaymentNote, setCustom, setPaid, setIncluded, onShare, onClose }: SheetProps) {
+export function SplitCostsSheet({ title, dateLabel, status, details, result, canAdd, setMode, setAmount, setPaymentNote, setCustom, setPaid, setIncluded, message, onShare, onClose }: SheetProps) {
   const { ref, titleId } = useDialog(true, onClose);
   const noteId = useId();
   const [menuId, setMenuId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // Share shows the message first; what the phone said about sending it is shown under it.
+  const [previewing, setPreviewing] = useState(false);
+  const [outcome, setOutcome] = useState<ShareResult | null>(null);
+  const [sending, setSending] = useState(false);
   const menuRow = result.rows.find((r) => r.id === menuId) ?? null;
   const fixed = details.mode === "fixed";
   const empty = result.rows.length === 0;
@@ -142,6 +147,44 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
           </button>
         </div>
 
+        {previewing ? (
+          <>
+            <div className={`sm-sheet-body ${styles.body}`}>
+              <div className={styles.label}>{copy.costs.preview}</div>
+              <pre className={styles.message}>{message}</pre>
+              <div className={styles.outcome} role="status">
+                {outcome === "copied" ? copy.costs.copied : outcome === "failed" ? copy.costs.copyFailed : ""}
+              </div>
+            </div>
+            <div className="sm-sheet-foot">
+              <button
+                type="button"
+                className="sm-btn sm-btn-secondary sm-btn-grow"
+                onClick={() => {
+                  setPreviewing(false);
+                  setOutcome(null);
+                }}
+              >
+                {copy.costs.back}
+              </button>
+              <button
+                type="button"
+                className="sm-btn sm-btn-primary sm-btn-grow"
+                disabled={sending}
+                onClick={() => {
+                  setSending(true);
+                  void Promise.resolve(onShare())
+                    .then(setOutcome)
+                    .catch(() => setOutcome("failed"))
+                    .finally(() => setSending(false));
+                }}
+              >
+                {copy.costs.share}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
         <div className={`sm-sheet-body ${styles.body}`}>
           <div className={styles.status} role="status">
             {statusText}
@@ -257,10 +300,12 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
         </div>
 
         <div className="sm-sheet-foot">
-          <button type="button" className="sm-btn sm-btn-primary sm-btn-block" disabled={blocked} onClick={() => void onShare()}>
+          <button type="button" className="sm-btn sm-btn-primary sm-btn-block" disabled={blocked} onClick={() => setPreviewing(true)}>
             {copy.costs.share}
           </button>
         </div>
+          </>
+        )}
       </div>
 
       {menuRow && (

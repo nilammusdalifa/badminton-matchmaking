@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copy } from "../lib/copy";
+import { formatRp } from "../lib/locale";
 import { mergeCostBooks, type CostBook } from "../lib/costs";
 import { HOST_COSTS_KEY, OWN_COSTS_KEY, readCosts } from "../lib/costsStorage";
 import { addRegular, emptyLibrary } from "../lib/library";
@@ -40,6 +41,20 @@ describe("costs follow a night", () => {
     localStorage.setItem(KEY, JSON.stringify(fresh()));
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("the message to share is the night's own list, with who has paid and where to pay", () => {
+    const { result } = renderHook(() => useSessionStore());
+    playNight(result, 6);
+    open(result);
+    enterCosts(result);
+    const first = sheet(result).result.rows[0];
+    act(() => sheet(result).setPaid(first.id, true));
+    const text = sheet(result).message;
+    expect(text.split("\n")[0]).toMatch(/^\*Wednesday\* · /);
+    expect(text).toContain("Total: Rp 385.000");
+    expect(text).toContain(`1. ${first.name}: ${formatRp(first.owes)} (paid)`);
+    expect(text).toContain("Pay to:\nBank 123");
+  });
 
   it("costs entered on the results screen are there in Past sessions after a new session", async () => {
     const { result } = renderHook(() => useSessionStore());

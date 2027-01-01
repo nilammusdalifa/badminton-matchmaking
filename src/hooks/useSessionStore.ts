@@ -116,7 +116,8 @@ import {
   withListDefaults,
 } from "../lib/session";
 import { formatAgo, formatDate, formatDateShort, parseRp } from "../lib/locale";
-import { shareOrCopy } from "../lib/shareLink";
+import { shareOrCopy, shareOrCopyText } from "../lib/shareLink";
+import { buildCostMessage } from "../lib/costMessage";
 import { afterRally, serverOf, startServe, swapReceiversInSteps, type ServeState, type Team } from "../lib/serve";
 import { copy } from "../lib/copy";
 import { effectiveHardEvery, hardEveryOf, type HardEvery } from "../lib/hardGames";
@@ -3526,12 +3527,14 @@ export function useSessionStore() {
       edit((cur, now) => ({ ...cur, details: { ...cur.details, ...patch, updatedAt: stamp(now, cur.details.updatedAt, cur.details.clearedAt) } }));
     const personOf = (cur: NightCosts, id: string) => nightPeople(night, cur).people.find((p) => p.id === id);
     const putPerson = (cur: NightCosts, p: CostPerson, now: number): NightCosts => ({ ...cur, people: { ...cur.people, [p.id]: { ...p, updatedAt: stamp(now, p.updatedAt, cur.details.clearedAt) } } });
+    const result = calculateCosts(details, people);
+    const message = buildCostMessage({ name: info.title, dateLabel, result, paymentNote: details.paymentNote });
     return {
       title,
       dateLabel,
       status: costs.status,
       details,
-      result: calculateCosts(details, people),
+      result,
       canAdd,
       setMode: (mode: CostMode) => changeDetails({ mode }),
       setAmount: (field: "court" | "shuttle" | "other" | "price", text: string) => changeDetails({ [field]: parseRp(text) }),
@@ -3559,8 +3562,8 @@ export function useSessionStore() {
           const player = night.players.find((x) => x.id === id);
           return included && player ? putPerson(cur, { id, name: player.name, included: true, custom: null, paid: null, updatedAt: 0 }, now) : null;
         }),
-      message: "",
-      onShare: async () => {},
+      message,
+      onShare: () => shareOrCopyText(message),
       onClose: () => setCostsOpen(null),
     };
   };

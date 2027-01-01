@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { shareOrCopy } from "./shareLink";
+import { shareOrCopy, shareOrCopyText } from "./shareLink";
 
 // QA TC-72: Share opens the phone's share menu; where it can't, the link is copied.
 const URL_ = "https://gobadmin.netlify.app/?view=abc";
@@ -54,5 +54,40 @@ describe("shareOrCopy", () => {
     expect(await shareOrCopy(URL_)).toBe("failed");
     stub({});
     expect(await shareOrCopy(URL_)).toBe("failed");
+  });
+});
+
+describe("shareOrCopyText", () => {
+  const TEXT = "*Night* · Wed\nTotal: Rp 385.000";
+  it("opens the share menu with the text alone, and copies nothing", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn();
+    stub({ share, clipboard: { writeText } });
+    expect(await shareOrCopyText(TEXT)).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ text: TEXT });
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("closing the share menu gives 'cancelled' and no error", async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException("closed", "AbortError"));
+    const writeText = vi.fn();
+    stub({ share, clipboard: { writeText } });
+    expect(await shareOrCopyText(TEXT)).toBe("cancelled");
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("copies the text where there is no share menu", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stub({ clipboard: { writeText } });
+    expect(await shareOrCopyText(TEXT)).toBe("copied");
+    expect(writeText).toHaveBeenCalledWith(TEXT);
+  });
+
+  it("copies when the share menu fails for another reason, and says 'failed' when copying fails too", async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException("nope", "NotAllowedError"));
+    stub({ share, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    expect(await shareOrCopyText(TEXT)).toBe("copied");
+    stub({ share, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
+    expect(await shareOrCopyText(TEXT)).toBe("failed");
   });
 });

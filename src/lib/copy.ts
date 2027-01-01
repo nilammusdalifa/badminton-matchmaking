@@ -921,6 +921,19 @@ export const copy = {
     statusPhone: "Saved on this phone only.",
     statusSaved: "Saved to your account",
     statusWaiting: "Saving…",
+    // the message that is shared to WhatsApp
+    message: {
+      total: (amount: string) => `Total: ${amount}`,
+      free: "free",
+      paid: "paid",
+      paidPart: (paid: string, left: string) => `paid ${paid}, ${left} left`,
+      stillToPay: (names: string) => `Still to pay: ${names}`,
+      payTo: "Pay to:",
+    },
+    preview: "This is what will be sent:",
+    back: "Back",
+    copied: "Copied. Paste it into WhatsApp.",
+    copyFailed: "Couldn't copy. Select the message above and copy it.",
   },
 
   past: {
