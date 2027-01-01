@@ -1,0 +1,277 @@
+/* The costs of a night. Everything is in the phone's width: names wrap, amounts never do, and the
+   Share button stays in the sheet's foot (see .sm-sheet-foot) whatever the keyboard does. */
+.menuBackdrop {
+  /* above the sheet it opened from */
+  z-index: 41;
+}
+.headText {
+  min-width: 0;
+  flex: 1;
+}
+.sub {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--sm-text-3);
+  overflow-wrap: anywhere;
+}
+.body {
+  gap: 12px;
+}
+.status {
+  font-size: 13px;
+  color: var(--sm-text-4);
+}
+
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sm-fill);
+}
+.mode {
+  flex: 1;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sm-text-3);
+  font-family: var(--font-body), sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.modeOn {
+  background: var(--sm-accent);
+  color: var(--sm-accent-on);
+}
+
+.fieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.label {
+  font-size: 14px;
+  color: var(--sm-text-3);
+}
+.field,
+.ownRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--sm-border);
+  background: var(--sm-fill);
+}
+.rp {
+  color: var(--sm-text-4);
+  font-size: 16px;
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--sm-text);
+  font-family: inherit;
+  /* 16px or more, so the phone doesn't zoom in when the field is tapped */
+  font-size: 16px;
+}
+.field:focus-within,
+.ownRow:focus-within,
+.textarea:focus {
+  border-color: var(--sm-accent);
+}
+.textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--sm-border);
+  background: var(--sm-fill);
+  color: var(--sm-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: vertical;
+  outline: none;
+}
+
+.each {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--sm-text);
+}
+.problem {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--sm-danger-text);
+}
+.progressHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.paidCount {
+  font-weight: 800;
+  color: var(--sm-text);
+}
+.bar {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--sm-fill);
+  overflow: hidden;
+}
+.barFill {
+  display: block;
+  height: 100%;
+  background: var(--sm-accent);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  border-top: 1px solid var(--sm-border-soft);
+}
+.tick,
+.tickSpace {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tickDot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--sm-text-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sm-accent-on);
+}
+.tickOn {
+  background: var(--sm-accent);
+  border-color: var(--sm-accent);
+}
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 0 0;
+  border: none;
+  background: transparent;
+  color: var(--sm-text);
+  font-family: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+}
+.nameText {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.note {
+  font-size: 13px;
+  color: var(--sm-text-3);
+  overflow-wrap: anywhere;
+}
+.amount {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.addList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.addName {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 4px;
+  border: none;
+  border-top: 1px solid var(--sm-border-soft);
+  background: transparent;
+  color: var(--sm-text);
+  font-family: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--sm-text-4);
+}
+.optionOn .dot {
+  border-color: var(--sm-accent);
+  background: radial-gradient(circle, var(--sm-accent) 0 5px, transparent 6px);
+}
+.optionName {
+  flex: 1;
+}
+.optionHint {
+  color: var(--sm-text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hint {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sm-text-3);
+}
