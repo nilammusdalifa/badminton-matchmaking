@@ -41,7 +41,7 @@ function rowNote(r: CostRow): string {
 }
 
 /** One person's line: the shared amount, their own, free, or off the list. */
-function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; each: number; onClose: () => void; setCustom: (amount: number | null) => void; remove: () => void }) {
+function PersonMenu({ row, each, onClose, setCustom, remove, payRest }: { row: CostRow; each: number; onClose: () => void; setCustom: (amount: number | null) => void; remove: () => void; payRest: () => void }) {
   const { ref, titleId } = useDialog(true, onClose);
   const choice = row.custom === null ? "shared" : row.custom === 0 ? "free" : "own";
   // Choosing "Own amount" starts from what they would pay anyway. The field stays while it is being typed over; empty means Free once they are done.
@@ -99,6 +99,11 @@ function PersonMenu({ row, each, onClose, setCustom, remove }: { row: CostRow; e
               setCustom(0);
             })}
           </div>
+          {row.paid !== null && row.left > 0 && (
+            <button type="button" className="sm-btn sm-btn-secondary sm-btn-block" onClick={payRest}>
+              {copy.costs.paidRest}
+            </button>
+          )}
           {row.paid !== null ? (
             <div className={styles.hint}>{copy.costs.removePaid}</div>
           ) : (
@@ -319,6 +324,10 @@ export function SplitCostsSheet({ title, dateLabel, status, details, result, can
           each={result.each}
           onClose={() => setMenuId(null)}
           setCustom={(amount) => setCustom(menuRow.id, amount)}
+          payRest={() => {
+            setPaid(menuRow.id, true); // a tick again records everything they owe now
+            setMenuId(null);
+          }}
           remove={() => {
             setIncluded(menuRow.id, false);
             setMenuId(null);

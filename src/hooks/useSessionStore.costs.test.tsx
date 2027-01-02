@@ -40,7 +40,10 @@ describe("costs follow a night", () => {
     localStorage.setItem("smashmatch.identity.v1", JSON.stringify({ sessionId: LINK, sessionPin: "123456" }));
     localStorage.setItem(KEY, JSON.stringify(fresh()));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("the message to share is the night's own list, with who has paid and where to pay", () => {
     const { result } = renderHook(() => useSessionStore());
@@ -54,6 +57,41 @@ describe("costs follow a night", () => {
     expect(text).toContain("Total: Rp 385.000");
     expect(text).toContain(`1. ${first.name}: ${formatRp(first.owes)} (paid)`);
     expect(text).toContain("Pay to:\nBank 123");
+  });
+
+  it("the date is the night's last activity, not today: a day later the sheet, the message and Past sessions still agree", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-02T05:00:00Z")); // Sat 2 Jan, midday in Jakarta
+    const { result } = renderHook(() => useSessionStore());
+    playNight(result, 6);
+    open(result);
+    expect(sheet(result).dateLabel).toBe("Sat, 2 Jan 2027");
+    act(() => sheet(result).onClose());
+    vi.setSystemTime(new Date("2027-01-03T05:00:00Z")); // the next day
+    open(result);
+    expect(sheet(result).dateLabel).toBe("Sat, 2 Jan 2027");
+    expect(sheet(result).message.split("\n")[0]).toContain("Sat, 2 Jan 2027");
+    act(() => sheet(result).onClose());
+    await startNewSession(result);
+    act(() => result.current.costs!.openNight(lib()!.sessions[0].id));
+    expect(sheet(result).dateLabel).toBe("Sat, 2 Jan 2027");
+    expect(sheet(result).message.split("\n")[0]).toContain("Sat, 2 Jan 2027");
+  });
+
+  it("a night that runs past midnight is dated by its last activity, everywhere the same", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-02T16:30:00Z")); // 23:30 in Jakarta
+    const { result } = renderHook(() => useSessionStore());
+    playNight(result, 3);
+    vi.setSystemTime(new Date("2027-01-02T17:20:00Z")); // 00:20 on Sun 3 Jan
+    play(result, 21, 16);
+    vi.setSystemTime(new Date("2027-01-04T09:00:00Z")); // two days later, when the host opens the costs
+    open(result);
+    expect(sheet(result).dateLabel).toBe("Sun, 3 Jan 2027");
+    act(() => sheet(result).onClose());
+    await startNewSession(result);
+    act(() => result.current.costs!.openNight(lib()!.sessions[0].id));
+    expect(sheet(result).dateLabel).toBe("Sun, 3 Jan 2027");
   });
 
   it("costs entered on the results screen are there in Past sessions after a new session", async () => {
@@ -251,6 +289,25 @@ describe("costs follow a night", () => {
     expect(sheet(result).result.rows.find((r) => r.id === b.id)?.custom).toBeNull();
     act(() => sheet(result).setPaid(c.id, false));
     expect(sheet(result).result.rows.find((r) => r.id === c.id)?.paid).toBeNull();
+  });
+
+  it("Paid the rest: ticking again records everything they owe now, after the amounts changed", () => {
+    const { result } = renderHook(() => useSessionStore());
+    playNight(result, 6);
+    open(result);
+    act(() => sheet(result).setAmount("court", "330000"));
+    const id = sheet(result).result.rows[0].id;
+    const share = sheet(result).result.each;
+    act(() => sheet(result).setPaid(id, true));
+    expect(sheet(result).result.rows.find((r) => r.id === id)?.paid).toBe(share);
+    act(() => sheet(result).setAmount("shuttle", "120000")); // costs went up: they owe more now
+    const owesNow = sheet(result).result.rows.find((r) => r.id === id)!;
+    expect(owesNow.owes).toBeGreaterThan(share);
+    expect(owesNow.left).toBe(owesNow.owes - share);
+    act(() => sheet(result).setPaid(id, true));
+    const after = sheet(result).result.rows.find((r) => r.id === id)!;
+    expect(after.paid).toBe(after.owes);
+    expect(after.left).toBe(0);
   });
 
   it("the way of charging and the price", () => {
