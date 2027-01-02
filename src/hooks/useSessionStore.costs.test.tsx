@@ -291,6 +291,25 @@ describe("costs follow a night", () => {
     expect(sheet(result).result.rows.find((r) => r.id === c.id)?.paid).toBeNull();
   });
 
+  it("Paid the rest: ticking again records everything they owe now, after the amounts changed", () => {
+    const { result } = renderHook(() => useSessionStore());
+    playNight(result, 6);
+    open(result);
+    act(() => sheet(result).setAmount("court", "330000"));
+    const id = sheet(result).result.rows[0].id;
+    const share = sheet(result).result.each;
+    act(() => sheet(result).setPaid(id, true));
+    expect(sheet(result).result.rows.find((r) => r.id === id)?.paid).toBe(share);
+    act(() => sheet(result).setAmount("shuttle", "120000")); // costs went up: they owe more now
+    const owesNow = sheet(result).result.rows.find((r) => r.id === id)!;
+    expect(owesNow.owes).toBeGreaterThan(share);
+    expect(owesNow.left).toBe(owesNow.owes - share);
+    act(() => sheet(result).setPaid(id, true));
+    const after = sheet(result).result.rows.find((r) => r.id === id)!;
+    expect(after.paid).toBe(after.owes);
+    expect(after.left).toBe(0);
+  });
+
   it("the way of charging and the price", () => {
     const { result } = renderHook(() => useSessionStore());
     play(result, 21, 12);

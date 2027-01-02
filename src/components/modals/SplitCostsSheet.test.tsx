@@ -168,6 +168,44 @@ describe("one person's line", () => {
     expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Rp 20.000");
   });
 
+  describe("Paid the rest", () => {
+    const partPaid = (paid: number) => everyone().map((p, i) => (i === 0 ? { ...p, paid } : p));
+
+    it("is in the menu of someone who ticked but still owes, and records everything they owe now", () => {
+      render(<Harness start={{ court: 408000 }} people={partPaid(30000)} />); // each owes 34.000
+      expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Paid Rp 30.000, Rp 4.000 left");
+      open(/^Ari/);
+      fireEvent.click(within(screen.getByRole("dialog", { name: /^Ari/ })).getByRole("button", { name: "Paid the rest" }));
+      expect(screen.queryByRole("dialog", { name: /^Ari/ })).toBeNull(); // closed, and the row shows it
+      const row = screen.getByRole("button", { name: /^Ari/ });
+      expect(row.textContent).toContain("Paid");
+      expect(row.textContent).not.toContain("left");
+      expect(screen.getByRole("button", { name: "Paid: Ari" }).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByText("1 of 12 paid")).toBeTruthy();
+      expect(screen.getByText("Rp 374.000 left")).toBeTruthy(); // 408.000 - 34.000
+    });
+
+    it("is not there for someone who hasn't ticked, someone who paid it all, or someone who paid too much", () => {
+      render(<Harness start={{ court: 408000 }} people={everyone().map((p, i) => (i === 1 ? { ...p, paid: 34000 } : i === 2 ? { ...p, paid: 50000 } : p))} />);
+      for (const name of [/^Ari/, /^Ayu/, /^Budi/]) {
+        open(name);
+        expect(within(screen.getAllByRole("dialog").slice(-1)[0]).queryByRole("button", { name: "Paid the rest" })).toBeNull();
+        expect(screen.getByRole("radio", { name: /^Shared amount/ })).toBeTruthy(); // the menu did open
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      }
+    });
+
+    it("the tick and untick still work as before", () => {
+      render(<Harness start={{ court: 408000 }} people={partPaid(30000)} />);
+      fireEvent.click(screen.getByRole("button", { name: "Paid: Ari" })); // untick
+      expect(screen.getByRole("button", { name: "Paid: Ari" }).getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByRole("button", { name: /^Ari/ }).textContent).not.toContain("Paid");
+      fireEvent.click(screen.getByRole("button", { name: "Paid: Ari" })); // tick: what they owe
+      expect(screen.getByRole("button", { name: /^Ari/ }).textContent).toContain("Paid");
+      expect(screen.getByText("1 of 12 paid")).toBeTruthy();
+    });
+  });
+
   it("Remove takes them off the list", () => {
     render(<Harness start={{ court: 330000 }} />);
     open(/^Ari/);

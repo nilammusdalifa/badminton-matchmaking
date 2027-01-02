@@ -918,6 +918,7 @@ export const copy = {
     freeOption: "Free",
     remove: "Remove from costs",
     removePaid: "They have paid. Untick them first to remove them.",
+    paidRest: "Paid the rest",
     personOwes: (owes: string) => `Owes ${owes}`,
     statusUnsaved: "Not saved. This phone has no room to keep it. Free up space, then change a number to try again.",
     statusPhone: "Saved on this phone only.",
