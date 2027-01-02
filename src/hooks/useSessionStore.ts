@@ -3502,7 +3502,10 @@ export function useSessionStore() {
       const played = new Set(state.matches.flatMap((m) => [...m.t1, ...m.t2]));
       // someone on the roster who never came isn't part of the night (as in the copy kept in Past sessions)
       const players = state.players.filter((p) => p.status !== "expected" || played.has(p.id)).map((p) => ({ id: p.id, name: p.name }));
-      return { night: { id: tonightCostId, players, matches: state.matches }, title: state.sessionName.trim() || copy.past.untitled, dateLabel: formatDate(Date.now()) };
+      // dated as Past sessions will date it (snapshotNight): by the night's last activity, so the sheet, the message and Past sessions agree
+      const ended = endNightState(state.players, state.matches);
+      const endedAt = lastActivityMs(ended.matches, ended.players) ?? Date.now();
+      return { night: { id: tonightCostId, players, matches: state.matches }, title: state.sessionName.trim() || copy.past.untitled, dateLabel: formatDate(endedAt) };
     }
     const n = library.sessions.find((x) => x.id === open.nightId && x.deletedAt === null);
     if (!n || n.kind === "summary") return null;
